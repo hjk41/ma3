@@ -272,6 +272,7 @@
       "outputSchema": {
         "$defs": {
           "Evidence": {
+            "additionalProperties": false,
             "description": "A piece of supporting evidence.",
             "properties": {
               "kind": {
@@ -471,6 +472,7 @@
             "type": "object"
           },
           "Step": {
+            "additionalProperties": false,
             "description": "A single actionable step.",
             "properties": {
               "action": {
@@ -489,6 +491,7 @@
             "type": "object"
           },
           "Target": {
+            "additionalProperties": false,
             "description": "The product / component a record applies to.",
             "properties": {
               "component": {
@@ -659,10 +662,11 @@
       }
     },
     {
-      "description": "Record a reusable, verified conclusion after finishing a task. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.",
+      "description": "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.",
       "inputSchema": {
         "$defs": {
           "Evidence": {
+            "additionalProperties": false,
             "description": "A piece of supporting evidence.",
             "properties": {
               "kind": {
@@ -704,6 +708,7 @@
             "type": "string"
           },
           "LinkSpec": {
+            "additionalProperties": false,
             "description": "A link from the record being created to an existing record.",
             "properties": {
               "kind": {
@@ -730,6 +735,7 @@
             "type": "string"
           },
           "Step": {
+            "additionalProperties": false,
             "description": "A single actionable step.",
             "properties": {
               "action": {
@@ -748,6 +754,7 @@
             "type": "object"
           },
           "Target": {
+            "additionalProperties": false,
             "description": "The product / component a record applies to.",
             "properties": {
               "component": {
@@ -972,7 +979,7 @@
       }
     },
     {
-      "description": "Confirm, refute, clear or flag a ma3 record after trying it in your environment. Use confirm when a found solution worked, refute when it was wrong, and flag for privacy, secrets, illegal content or spam.",
+      "description": "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam.",
       "inputSchema": {
         "$defs": {
           "AttestVerdict": {
@@ -1217,6 +1224,7 @@
             "type": "object"
           },
           "Evidence": {
+            "additionalProperties": false,
             "description": "A piece of supporting evidence.",
             "properties": {
               "kind": {
@@ -1270,6 +1278,7 @@
             "type": "string"
           },
           "Step": {
+            "additionalProperties": false,
             "description": "A single actionable step.",
             "properties": {
               "action": {
@@ -1288,6 +1297,7 @@
             "type": "object"
           },
           "Target": {
+            "additionalProperties": false,
             "description": "The product / component a record applies to.",
             "properties": {
               "component": {

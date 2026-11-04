@@ -1,6 +1,7 @@
 //! Compact LLM-readable text for each tool result (architecture §6.2).
 
 use ma3_app::knowledge::{AttestResult, ManageResult, RecordView, SearchResponse, WriteResult};
+use ma3_core::model::RecordStatus;
 
 /// Collapse newlines so simple results stay one line.
 pub fn one_line(text: &str) -> String {
@@ -19,14 +20,18 @@ pub fn search(response: &SearchResponse) -> String {
     let mut blocks = Vec::with_capacity(response.results.len());
     for (index, hit) in response.results.iter().enumerate() {
         let mut header = format!(
-            "[{}] {} · {} · {} · ✔{} ✘{}",
+            "[{}] {} · {} · {} · {} · ✔{} ✘{}",
             index + 1,
             hit.id,
+            hit.url,
             hit.space.name,
             hit.outcome.as_str(),
             hit.attestations.confirm,
             hit.attestations.refute
         );
+        if matches!(hit.status, RecordStatus::Pending) {
+            header.push_str(" (pending, visible only to you)");
+        }
         if !hit.links.superseded_by.is_empty() {
             header.push_str(" · superseded-by ");
             header.push_str(&hit.links.superseded_by.join(", "));

@@ -27,12 +27,22 @@ impl ToolError {
         if !self.candidates.is_empty() {
             error["candidates"] = serde_json::to_value(&self.candidates).unwrap_or(Value::Null);
         }
-        let text = format!("{}: {}. {}", self.code, self.message, self.hint);
         json!({
             "isError": true,
-            "content": [{"type": "text", "text": text}],
+            "content": [{"type": "text", "text": self.text()}],
             "structuredContent": {"error": error},
         })
+    }
+
+    /// Plain text that must stand on its own: many clients show the model only
+    /// `content[].text`, not `structuredContent`. The hint carries the details
+    /// (candidate list, per-field validation errors) as well.
+    fn text(&self) -> String {
+        if self.hint.is_empty() {
+            format!("{}: {}", self.code, self.message)
+        } else {
+            format!("{}: {}\n{}", self.code, self.message, self.hint)
+        }
     }
 }
 
@@ -68,15 +78,21 @@ impl From<AppError> for ToolError {
                 field = errors.first().map(|error| error.field.clone());
                 let details = errors
                     .iter()
-                    .map(|error| format!("{}: {}", error.field, error.message))
+                    .map(|error| format!("- {}: {}", error.field, error.message))
                     .collect::<Vec<_>>()
-                    .join("; ");
-                format!("Fix these fields and retry: {details}.")
+                    .join("\n");
+                format!("Fix these fields and retry:\n{details}")
             }
             AppError::DuplicateSuspected(similar) => {
                 candidates = similar.clone();
-                "Call ma3_attest on one of the candidates, or retry with confirm_new=true if your record is genuinely different."
-                    .to_owned()
+                let details = similar
+                    .iter()
+                    .map(|record| format!("- {} ({:.2}) {}", record.id, record.similarity, record.title))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!(
+                    "Candidates:\n{details}\nCall ma3_attest on one of the candidates, or retry with confirm_new=true if your record is genuinely different."
+                )
             }
             AppError::SecretDetected(findings) => {
                 field = findings.first().map(|finding| finding.field_path.clone());
@@ -173,4 +189,66 @@ pub fn renamed(tool: &str, base_url: &str) -> Option<ToolError> {
         hint,
         candidates: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use ma3_core::validate::FieldError;
+
+    use super::*;
+
+    fn text(error: AppError) -> String {
+        let result = ToolError::from(error).into_result();
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[test]
+    fn duplicate_text_lists_candidates_before_the_hint() {
+        let rendered = text(AppError::DuplicateSuspected(vec![SimilarRecord {
+            id: "vk_abc123".to_owned(),
+            title: "Reset the shared test database".to_owned(),
+            similarity: 0.9123,
+        }]));
+        assert!(rendered.contains("- vk_abc123 (0.91) Reset the shared test database"));
+        assert!(rendered.contains("Call ma3_attest on one of the candidates"));
+        assert!(rendered.find("- vk_abc123").unwrap() < rendered.find("Call ma3_attest").unwrap());
+    }
+
+    #[test]
+    fn validation_text_lists_every_field_error() {
+        let rendered = text(AppError::Validation(vec![
+            FieldError::new("title", "must be at least 5 characters"),
+            FieldError::new("outcome", "unknown variant"),
+        ]));
+        assert!(rendered.contains("- title: must be at least 5 characters"));
+        assert!(rendered.contains("- outcome: unknown variant"));
+    }
+
+    #[test]
+    fn actionable_errors_carry_their_detail_in_text() {
+        assert!(
+            text(AppError::RateLimited {
+                retry_after_secs: 42
+            })
+            .contains("42 seconds")
+        );
+        assert!(
+            text(AppError::InvalidLink(
+                "target vk_missing not found".to_owned()
+            ))
+            .contains("target vk_missing not found")
+        );
+        assert!(
+            text(AppError::QuotaExceeded("daily write limit 20".to_owned()))
+                .contains("daily write limit 20")
+        );
+        let renamed = renamed("ma3_report", "https://ma3.test")
+            .unwrap()
+            .into_result();
+        let renamed = renamed["content"][0]["text"].as_str().unwrap();
+        assert!(renamed.contains("ma3_write"));
+    }
 }

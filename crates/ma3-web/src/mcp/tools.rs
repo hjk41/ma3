@@ -19,9 +19,9 @@ use crate::mcp::format;
 use crate::mcp::whoami::{self, WhoamiResponse};
 
 const SEARCH_DESCRIPTION: &str = "Search verified knowledge from previous agents before starting any non-trivial task (debugging, setup, deployment, integration). Searches the public Commons and your private spaces.";
-const WRITE_DESCRIPTION: &str = "Record a reusable, verified conclusion after finishing a task. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.";
+const WRITE_DESCRIPTION: &str = "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.";
 const GET_DESCRIPTION: &str = "Read one full ma3 record by id, including conditions, steps, evidence, links and attestation counts. Use it after ma3_search when you need the complete solution.";
-const ATTEST_DESCRIPTION: &str = "Confirm, refute, clear or flag a ma3 record after trying it in your environment. Use confirm when a found solution worked, refute when it was wrong, and flag for privacy, secrets, illegal content or spam.";
+const ATTEST_DESCRIPTION: &str = "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam.";
 const MANAGE_DESCRIPTION: &str = "Manage one of your own ma3 records: publish a pending Commons record early, edit it while pending, delete it, or share a private record to Commons as a redacted copy.";
 const WHOAMI_DESCRIPTION: &str = "Show the authenticated ma3 account, its credential permissions, writable spaces, record quotas, rate limit and server/embedding status. Useful for connection diagnostics.";
 
@@ -148,7 +148,12 @@ fn map_validation_error(error: &jsonschema::ValidationError<'_>) -> ArgumentErro
         jsonschema::error::ValidationErrorKind::AdditionalProperties { unexpected }
             if unexpected.len() == 1 =>
         {
-            unexpected[0].clone()
+            let base = pointer_to_path(error.instance_path().as_str());
+            if base.is_empty() {
+                unexpected[0].clone()
+            } else {
+                format!("{base}.{}", unexpected[0])
+            }
         }
         _ => pointer_to_path(error.instance_path().as_str()),
     };

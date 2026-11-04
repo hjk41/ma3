@@ -262,6 +262,7 @@ wire_enum! {
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[serde(deny_unknown_fields)]
 pub struct Step {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -272,6 +273,7 @@ pub struct Step {
 #[derive(
     Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[serde(deny_unknown_fields)]
 pub struct Evidence {
     pub kind: EvidenceKind,
     pub summary: String,
@@ -288,6 +290,7 @@ pub struct Evidence {
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[serde(deny_unknown_fields)]
 pub struct Target {
     pub product: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -298,6 +301,7 @@ pub struct Target {
 #[derive(
     Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[serde(deny_unknown_fields)]
 pub struct LinkSpec {
     pub kind: LinkKind,
     pub target_id: RecordId,

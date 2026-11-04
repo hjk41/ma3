@@ -304,3 +304,84 @@ async fn read_only_does_not_apply_to_reads(pool: PgPool) {
     let search = search.body.unwrap();
     assert_eq!(search["result"]["isError"], json!(null));
 }
+
+#[sqlx::test(migrations = false)]
+async fn nested_unknown_fields_report_the_exact_path(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let response = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({
+            "title": TITLE,
+            "summary": SUMMARY,
+            "outcome": "resolved",
+            "steps": [{"action": "x", "rationale": "y"}],
+        }),
+    )
+    .await;
+    assert_eq!(response.status, axum::http::StatusCode::OK);
+    let body = response.body.unwrap();
+    assert_eq!(body["error"]["code"], -32602);
+    let paths: Vec<&str> = body["error"]["data"]["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|error| error["path"].as_str().unwrap())
+        .collect();
+    assert!(
+        paths.contains(&"steps[0].rationale"),
+        "paths were {paths:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn search_text_has_url_and_pending_marker(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let mut arguments = write_arguments();
+    arguments["scope"] = json!("commons");
+    let written = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        arguments,
+    )
+    .await;
+    let written = written.body.unwrap();
+    assert_eq!(written["result"]["structuredContent"]["status"], "pending");
+    let record_id = written["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let found = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_search",
+        json!({"query": TITLE}),
+    )
+    .await;
+    let found = found.body.unwrap();
+    let results = found["result"]["structuredContent"]["results"]
+        .as_array()
+        .unwrap();
+    let hit = results
+        .iter()
+        .find(|hit| hit["id"] == record_id)
+        .expect("pending record is visible to its author");
+    let url = hit["url"].as_str().unwrap().to_owned();
+    assert!(url.contains(&record_id));
+    let text = content_text(&found);
+    assert!(text.contains(&url), "text was {text}");
+    assert!(
+        text.contains("(pending, visible only to you)"),
+        "text was {text}"
+    );
+}
