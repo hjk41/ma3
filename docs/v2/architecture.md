@@ -792,14 +792,14 @@ Wilson       L, Ub = wilson_bounds(U, D, z=1.96)   （n = U + D，可为小数�
   unknown        其他（含 n=0）
 
 rel_eff = clearly_wrong ? min(rel, rel_min - δ) : rel
-q       = +0.02 (verified) | −0.02 (leaning_wrong) | 0
-        + 0.01·min(1, rep(author)/10)            作者声誉微调
-        + 0.02 (记录在私有空间)                    私有优先（L4-4）
+q       = +0.015 (verified) | −0.015 (leaning_wrong) | 0
+        + 0.005·min(1, rep(author)/10)           作者声誉微调
+        + 0.01 (记录在私有空间)                    私有优先（L4-4）
 final   = rel_eff + q
 排序键   (clearly_wrong 在后, final desc, published_at desc, id)
 ```
 
-- 约束：`2·max|q| < ε < δ`（启动时校验，沿用 v1 `RankingConfig::validate`），保证正确性信号只在相关度接近时改变顺序。
+- 约束：两条记录之间 q 的最大差值 `q_verified + q_author_max + q_private + q_lean < ε < δ`（默认 0.045 < 0.05 < 0.10，启动时校验），保证正确性信号只在相关度差距小于 ε 时改变顺序。
 - 默认不返回 `clearly_wrong`；`dead_end` 不参与降权，仅在结果中标注。
 - explain（各分量）只在 `/admin/search-lab` 可见。
 
