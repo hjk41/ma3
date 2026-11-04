@@ -9,7 +9,8 @@ pub mod users;
 
 pub use grants::{list_grants, revoke_grant};
 pub use keys::{
-    CreatedKey, authenticate_key, create_key, delete_key, list_keys, reveal_key, update_key,
+    CreatedKey, authenticate_key, create_key, delete_key, key_expires_at, list_keys, reveal_key,
+    update_key,
 };
 pub use local::{create_local_user, verify_local_login};
 pub use oauth::authenticate_oauth;
@@ -17,7 +18,7 @@ pub use sessions::{
     CreatedSession, SESSION_COOKIE_NAME, SessionCookie, authenticate_session, create_session,
     revoke_session,
 };
-pub use users::{LoginOutcome, login_or_signup, set_handle};
+pub use users::{LoginOutcome, login_or_signup, profile, set_handle};
 
 use ma3_core::model::UserId;
 use ma3_core::policy::{Actor, Restriction};

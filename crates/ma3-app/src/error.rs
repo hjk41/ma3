@@ -9,7 +9,7 @@ use ma3_core::validate::FieldError;
 use serde::{Deserialize, Serialize};
 
 /// A candidate returned with `duplicate_suspected` or `similar` hints.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SimilarRecord {
     pub id: String,
     pub title: String,

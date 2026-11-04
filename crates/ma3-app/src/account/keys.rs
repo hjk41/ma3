@@ -127,6 +127,13 @@ pub async fn create_key(
     Ok(CreatedKey { key, plaintext })
 }
 
+/// Expiry of a key, if one is set.
+pub async fn key_expires_at(ctx: &AppCtx, key_id: &str) -> AppResult<Option<DateTime<Utc>>> {
+    Ok(credentials::find_by_id(&ctx.pool, key_id)
+        .await?
+        .and_then(|key| key.expires_at))
+}
+
 /// All keys belonging to a user.
 pub async fn list_keys(ctx: &AppCtx, user_id: &str) -> AppResult<Vec<ApiKeyRow>> {
     Ok(credentials::list(&ctx.pool, user_id).await?)

@@ -42,3 +42,6 @@ fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] 
 regex = "1"
 askama = "0.12"
 async-trait = "0.1"
+schemars = { version = "1", features = ["derive", "chrono04"] }
+jsonschema = { version = "0.60", default-features = false }
+serde_path_to_error = "0.1"

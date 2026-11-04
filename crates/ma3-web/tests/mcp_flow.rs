@@ -1,0 +1,306 @@
+mod mcp_support;
+
+use mcp_support::{
+    SUMMARY, TITLE, content_text, error_code, initialize, readonly_key, request, rpc, setup,
+    tools_call, write_arguments,
+};
+use serde_json::json;
+use sqlx::PgPool;
+
+async fn session_id(env: &mcp_support::TestEnv) -> String {
+    let response = initialize(env.app.clone(), "2025-06-18", Some(("flow-agent", "1.0"))).await;
+    assert_eq!(response.status, axum::http::StatusCode::OK);
+    response
+        .headers
+        .get("mcp-session-id")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[sqlx::test(migrations = false)]
+async fn agent_loop_search_write_attest_get_dedupe(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let empty = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_search",
+        json!({"query": "zzzz-no-such-topic-anywhere"}),
+    )
+    .await;
+    assert_eq!(empty.status, axum::http::StatusCode::OK);
+    let empty = empty.body.unwrap();
+    assert_eq!(
+        content_text(&empty),
+        "No matching records. If you solve this task, consider ma3_write."
+    );
+    assert_eq!(empty["result"]["structuredContent"]["results"], json!([]));
+
+    let written = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        write_arguments(),
+    )
+    .await;
+    assert_eq!(written.status, axum::http::StatusCode::OK);
+    let written = written.body.unwrap();
+    let record_id = written["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        written["result"]["structuredContent"]["status"],
+        "published"
+    );
+    assert!(content_text(&written).starts_with("Recorded vk_"));
+
+    let found = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_search",
+        json!({"query": TITLE}),
+    )
+    .await;
+    let found = found.body.unwrap();
+    let results = found["result"]["structuredContent"]["results"]
+        .as_array()
+        .unwrap();
+    assert!(results.iter().any(|hit| hit["id"] == record_id));
+    assert!(content_text(&found).contains(&record_id));
+
+    let attested = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_attest",
+        json!({"record_id": record_id, "verdict": "confirm", "note": "worked here"}),
+    )
+    .await;
+    let attested = attested.body.unwrap();
+    assert_eq!(error_code(&attested), "");
+    assert_eq!(
+        attested["result"]["structuredContent"]["attestations"]["confirm"],
+        1
+    );
+    assert_eq!(attested["result"]["structuredContent"]["mine"], "confirm");
+
+    let fetched = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_get",
+        json!({"id": record_id}),
+    )
+    .await;
+    let fetched = fetched.body.unwrap();
+    assert_eq!(
+        fetched["result"]["structuredContent"]["attestations"]["confirm"],
+        1
+    );
+    assert!(content_text(&fetched).contains(TITLE));
+
+    let duplicate = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        write_arguments(),
+    )
+    .await;
+    let duplicate = duplicate.body.unwrap();
+    assert_eq!(duplicate["result"]["isError"], true);
+    assert_eq!(error_code(&duplicate), "duplicate_suspected");
+    let candidates = duplicate["result"]["structuredContent"]["error"]["candidates"]
+        .as_array()
+        .unwrap();
+    assert!(
+        candidates
+            .iter()
+            .any(|candidate| candidate["id"] == record_id)
+    );
+
+    let mut forced = write_arguments();
+    forced["confirm_new"] = json!(true);
+    let forced = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        forced,
+    )
+    .await;
+    let forced = forced.body.unwrap();
+    assert_ne!(error_code(&forced), "duplicate_suspected");
+    assert_eq!(forced["result"]["isError"], json!(null));
+    assert!(
+        forced["result"]["structuredContent"]["id"]
+            .as_str()
+            .unwrap()
+            .starts_with("vk_")
+    );
+
+    let client: Option<String> = sqlx::query_scalar("SELECT client FROM records WHERE id = $1")
+        .bind(&record_id)
+        .fetch_one(&env.ctx.pool)
+        .await
+        .unwrap();
+    assert_eq!(client.as_deref(), Some("flow-agent@1.0"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn commons_secret_is_rejected_with_field_path(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let response = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({
+            "title": "Leaked AKIAIOSFODNN7EXAMPLE token",
+            "summary": SUMMARY,
+            "outcome": "info",
+            "scope": "commons",
+        }),
+    )
+    .await;
+    let body = response.body.unwrap();
+    assert_eq!(body["result"]["isError"], true);
+    assert_eq!(error_code(&body), "secret_detected");
+    let hint = body["result"]["structuredContent"]["error"]["hint"]
+        .as_str()
+        .unwrap();
+    assert!(hint.contains("title"), "hint was {hint}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn invalid_arguments_report_every_path(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let response = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({"summary": SUMMARY, "outcome": "bogus", "extra": "nope"}),
+    )
+    .await;
+    assert_eq!(response.status, axum::http::StatusCode::OK);
+    let body = response.body.unwrap();
+    assert_eq!(body["error"]["code"], -32602);
+    let errors = body["error"]["data"]["errors"].as_array().unwrap();
+    let paths: Vec<&str> = errors
+        .iter()
+        .map(|error| error["path"].as_str().unwrap())
+        .collect();
+    assert!(paths.contains(&"title"), "paths were {paths:?}");
+    assert!(paths.contains(&"outcome"), "paths were {paths:?}");
+    assert!(paths.contains(&"extra"), "paths were {paths:?}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn renamed_read_only_and_whoami(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let renamed = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_report",
+        json!({}),
+    )
+    .await;
+    let renamed = renamed.body.unwrap();
+    assert_eq!(error_code(&renamed), "tool_renamed");
+    let hint = renamed["result"]["structuredContent"]["error"]["hint"]
+        .as_str()
+        .unwrap();
+    assert!(hint.contains("ma3_write"));
+    assert!(hint.contains("/connect"));
+
+    let read_only = readonly_key(&env).await;
+    let denied = tools_call(
+        env.app.clone(),
+        &read_only,
+        Some(&session),
+        "ma3_write",
+        json!({
+            "title": "Another reusable finding",
+            "summary": SUMMARY,
+            "outcome": "resolved",
+        }),
+    )
+    .await;
+    let denied = denied.body.unwrap();
+    assert_eq!(error_code(&denied), "read_only_credential");
+
+    let whoami = tools_call(env.app, &env.key, Some(&session), "ma3_whoami", json!({})).await;
+    let whoami = whoami.body.unwrap();
+    assert_eq!(
+        whoami["result"]["structuredContent"]["user"]["handle"],
+        "mcp_tester"
+    );
+    assert_eq!(
+        whoami["result"]["structuredContent"]["credential"]["type"],
+        "api_key"
+    );
+    assert_eq!(
+        whoami["result"]["structuredContent"]["credential"]["spaces"],
+        "all"
+    );
+    assert_eq!(
+        whoami["result"]["structuredContent"]["server"]["embedding"],
+        "ok"
+    );
+    assert!(content_text(&whoami).contains("@mcp_tester"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn whoami_reports_key_expiry_and_space_restriction(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+    let key = mcp_support::restricted_expiring_key(&env).await;
+
+    let whoami = tools_call(env.app, &key, Some(&session), "ma3_whoami", json!({})).await;
+    let whoami = whoami.body.unwrap();
+    assert_eq!(
+        whoami["result"]["structuredContent"]["credential"]["spaces"],
+        json!(["personal"])
+    );
+    assert!(
+        whoami["result"]["structuredContent"]["credential"]["expires_at"]
+            .as_str()
+            .is_some()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn read_only_does_not_apply_to_reads(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+    let read_only = readonly_key(&env).await;
+
+    let search = rpc(
+        env.app,
+        request(
+            1,
+            "tools/call",
+            json!({"name": "ma3_search", "arguments": {"query": "anything"}}),
+        ),
+        Some(&read_only),
+        Some(&session),
+    )
+    .await;
+    let search = search.body.unwrap();
+    assert_eq!(search["result"]["isError"], json!(null));
+}
