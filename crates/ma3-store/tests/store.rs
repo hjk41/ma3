@@ -54,6 +54,7 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "spaces",
         "subscriptions",
         "users",
+        "write_idempotency",
     ];
     assert_eq!(tables, expected);
 

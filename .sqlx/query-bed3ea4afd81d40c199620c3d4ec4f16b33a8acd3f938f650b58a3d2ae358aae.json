@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE jobs\n        SET done_at = now(), locked_until = NULL, locked_by = NULL\n        WHERE done_at IS NULL\n          AND (dedupe_key = 'publish:' || $1 OR dedupe_key LIKE 'publish:' || $1 || ':%')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bed3ea4afd81d40c199620c3d4ec4f16b33a8acd3f938f650b58a3d2ae358aae"
+}

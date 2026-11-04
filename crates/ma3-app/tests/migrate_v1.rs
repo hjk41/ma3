@@ -308,7 +308,7 @@ async fn migrates_the_fixture_end_to_end(pool: PgPool) {
     assert_eq!(steps[0]["action"], "set npm prefix");
     assert_eq!(steps[0]["detail"], "avoid writing to system dirs");
     assert_eq!(evidence[0]["kind"], "log");
-    assert_eq!(evidence[0]["reference"], "https://example.test/log");
+    assert_eq!(evidence[0]["ref"], "https://example.test/log");
     assert_eq!(environment["os"], "linux");
     assert_eq!(environment["versions"]["node"], "20.1.0");
     assert_eq!(extra["goal"], "install a global package");

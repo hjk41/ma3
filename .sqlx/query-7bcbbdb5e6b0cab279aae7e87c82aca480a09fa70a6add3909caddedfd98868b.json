@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(*) FILTER (WHERE verdict = 'confirm') AS \"confirm!\",\n            count(*) FILTER (WHERE verdict = 'refute') AS \"refute!\"\n        FROM attestations\n        WHERE record_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "confirm!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "refute!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7bcbbdb5e6b0cab279aae7e87c82aca480a09fa70a6add3909caddedfd98868b"
+}

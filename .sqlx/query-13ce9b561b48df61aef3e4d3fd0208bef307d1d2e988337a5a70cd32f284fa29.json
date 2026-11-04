@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id FROM records\n        WHERE space_id = ANY($1)\n          AND (status = 'published' OR (status = 'pending' AND author_id = $2))\n          AND ($3::text[] IS NULL OR tags @> $3)\n          AND ($4::text IS NULL OR lower(target_product) = lower($4))\n          AND EXISTS (\n              SELECT 1 FROM unnest($5::text[]) AS tok\n              WHERE search_text ILIKE '%' || tok || '%'\n          )\n        ORDER BY id\n        LIMIT $6\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "TextArray",
+        "Text",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "13ce9b561b48df61aef3e4d3fd0208bef307d1d2e988337a5a70cd32f284fa29"
+}

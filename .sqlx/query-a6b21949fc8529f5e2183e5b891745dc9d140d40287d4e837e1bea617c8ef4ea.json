@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id AS \"id!\", r.space_id AS \"space_id!\", s.kind AS \"space_kind!\",\n               COALESCE(CASE s.kind\n                   WHEN 'commons' THEN 'Commons'\n                   WHEN 'personal' THEN 'personal'\n                   ELSE o.name\n               END, 'organization') AS \"space_name!\",\n               r.author_id AS \"author_id!\", u.handle::text AS \"author_handle!\",\n               r.status AS \"status!\", r.title AS \"title!\", r.summary AS \"summary!\",\n               r.outcome AS \"outcome!\", r.tags AS \"tags!\",\n               r.published_at, r.created_at AS \"created_at!\"\n        FROM records r\n        JOIN spaces s ON s.id = r.space_id\n        LEFT JOIN orgs o ON o.id = s.owner_org_id\n        JOIN users u ON u.id = r.author_id\n        WHERE r.id = ANY($1) AND r.space_id = ANY($2)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "space_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "space_kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "space_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "author_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "author_handle!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "title!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "summary!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "outcome!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "tags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 11,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a6b21949fc8529f5e2183e5b891745dc9d140d40287d4e837e1bea617c8ef4ea"
+}

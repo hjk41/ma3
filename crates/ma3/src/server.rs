@@ -96,16 +96,30 @@ pub fn init_tracing(json: bool) {
 
 /// Run the HTTP server plus background worker and scheduler until shutdown.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
-    let pool = db::connect(
-        &config.database_url,
-        u32::try_from(config.worker_concurrency).unwrap_or(u32::MAX),
-    )
-    .await?;
+    // HTTP handlers and job workers share the pool; size it for both.
+    let pool_size = u32::try_from(config.worker_concurrency)
+        .unwrap_or(u32::MAX)
+        .saturating_add(16)
+        .max(20);
+    let pool = db::connect(&config.database_url, pool_size).await?;
 
     let token = CancellationToken::new();
     let mut ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
     if let Some(idp) = build_idp(&config)? {
         ctx = ctx.with_idp(idp);
+    }
+    if let Some(embedding) = &config.embedding {
+        match ma3_app::adapters::DashScopeEmbedder::new(
+            &embedding.base_url,
+            embedding.api_key.clone(),
+            embedding.model.clone(),
+            usize::from(embedding.dim),
+        ) {
+            Ok(embedder) => ctx = ctx.with_embedder(Arc::new(embedder)),
+            Err(error) => {
+                tracing::warn!(error = %error, "embedding provider is not usable; running lexical-only")
+            }
+        }
     }
 
     let mut registry = JobRegistry::new();
@@ -127,6 +141,12 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let scheduler_task =
         tokio::spawn(async move { jobs::run_scheduler(scheduler_pool, scheduler_token).await });
 
+    let reputation_token = token.clone();
+    let reputation_pool = pool.clone();
+    let reputation_task = tokio::spawn(async move {
+        ma3_app::knowledge::jobs::run_scheduler(reputation_pool, reputation_token).await
+    });
+
     let app = router_with_ctx(ctx);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(
@@ -144,6 +164,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     token.cancel();
     let _ = worker_task.await;
     let _ = scheduler_task.await;
+    let _ = reputation_task.await;
 
     Ok(())
 }

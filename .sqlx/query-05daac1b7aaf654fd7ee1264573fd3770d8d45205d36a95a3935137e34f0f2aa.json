@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT l.target_id\n        FROM record_links l\n        JOIN records r ON r.id = l.source_id\n        WHERE l.kind = 'supersedes'\n          AND l.target_id = ANY($1)\n          AND r.status = 'published'\n          AND r.space_id = ANY($2)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "05daac1b7aaf654fd7ee1264573fd3770d8d45205d36a95a3935137e34f0f2aa"
+}

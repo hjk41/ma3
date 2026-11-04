@@ -6,10 +6,10 @@
 use ma3_core::policy::Denied;
 use ma3_core::secrets::FieldFinding;
 use ma3_core::validate::FieldError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A candidate returned with `duplicate_suspected` or `similar` hints.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SimilarRecord {
     pub id: String,
     pub title: String,
