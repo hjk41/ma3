@@ -157,7 +157,7 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle")
+                .uri("/settings/handle?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", ORIGIN)
                 .header("content-type", "application/x-www-form-urlencoded")
@@ -173,7 +173,7 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle")
+                .uri("/settings/handle?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", "http://evil.example")
                 .header("content-type", "application/x-www-form-urlencoded")
@@ -191,7 +191,7 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle")
+                .uri("/settings/handle?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", ORIGIN)
                 .header("content-type", "application/x-www-form-urlencoded")
@@ -220,7 +220,7 @@ async fn session_cookie_renders_handle_page(pool: PgPool) {
     let response = ma3_web::router(ctx)
         .oneshot(
             Request::builder()
-                .uri("/settings/handle")
+                .uri("/settings/handle?lang=en-US")
                 .header("cookie", format!("ma3_session={}", session.session_id))
                 .body(Body::empty())
                 .unwrap(),

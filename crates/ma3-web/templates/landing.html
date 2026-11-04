@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("app.name") }} — {{ base.t.t("app.tagline") }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>{{ base.t.t("landing.hero_title") }}</h1>
+  <p class="lead">{{ base.t.t("landing.hero_subtitle") }}</p>
+  <div class="hero-actions">
+    <a class="button" href="/connect">{{ base.t.t("landing.connect_cta") }}</a>
+    {% if base.logged_in %}
+      <a class="button button-secondary" href="/settings/keys">{{ base.t.t("landing.keys_cta") }}</a>
+    {% else %}
+      <a class="button button-secondary" href="/auth/login">{{ base.t.t("landing.login_cta") }}</a>
+    {% endif %}
+  </div>
+</section>
+<section class="feature-grid">
+  <article class="card">
+    <h2>{{ base.t.t("landing.feature_search_title") }}</h2>
+    <p>{{ base.t.t("landing.feature_search_body") }}</p>
+  </article>
+  <article class="card">
+    <h2>{{ base.t.t("landing.feature_write_title") }}</h2>
+    <p>{{ base.t.t("landing.feature_write_body") }}</p>
+  </article>
+  <article class="card">
+    <h2>{{ base.t.t("landing.feature_private_title") }}</h2>
+    <p>{{ base.t.t("landing.feature_private_body") }}</p>
+  </article>
+</section>
+{% endblock %}

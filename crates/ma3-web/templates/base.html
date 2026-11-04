@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="{{ base.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
+  <link rel="icon" href="/static/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/theme.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner topbar-row">
+      <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}">
+        <img src="/static/brand.svg" width="30" height="30" alt="">
+        <span class="brand-name">{{ base.t.t("app.name") }}</span>
+      </a>
+      <nav class="topnav" aria-label="{{ base.t.t("nav.main") }}">
+        <a href="/connect">{{ base.t.t("nav.connect") }}</a>
+        {% if base.logged_in %}<a href="/settings/keys">{{ base.t.t("nav.keys") }}</a>{% endif %}
+      </nav>
+      <div class="topbar-actions">
+        <span class="locale-switch">
+          <a href="?lang=en-US">{{ base.t.t("locale.en") }}</a>
+          <span aria-hidden="true">/</span>
+          <a href="?lang=zh-CN">{{ base.t.t("locale.zh") }}</a>
+        </span>
+        {% if base.logged_in %}
+          <span class="user-handle">{{ base.handle }}</span>
+          <form class="inline-form" method="post" action="/auth/logout">
+            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+            <button type="submit" class="link-button">{{ base.t.t("common.logout") }}</button>
+          </form>
+        {% else %}
+          <a class="button button-small" href="/auth/login">{{ base.t.t("common.login") }}</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <div class="footer-inner">{{ base.t.t("footer.text") }}</div>
+  </footer>
+</body>
+</html>

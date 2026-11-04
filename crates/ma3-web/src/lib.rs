@@ -32,6 +32,7 @@ pub fn router(ctx: AppCtx) -> Router {
         )
         .merge(oauth::router())
         .merge(mcp::router())
+        .merge(pages::router())
         .layer(axum::middleware::from_fn_with_state(
             rate,
             middleware::rate_limit,

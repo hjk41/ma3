@@ -1,0 +1,214 @@
+//! Server-rendered pages and htmx partial endpoints.
+//!
+//! Templates are compile-time checked by askama; handlers are thin adapters
+//! over the services in `ma3-app`.
+
+pub mod base;
+pub mod connect;
+pub mod i18n;
+pub mod keys;
+pub mod record;
+mod record_view;
+
+use askama::Template;
+use axum::Router;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use ma3_app::context::AppCtx;
+use serde::Deserialize;
+
+use crate::middleware::AuthContext;
+
+use base::{PageBase, page_base};
+use i18n::I18n;
+
+/// `?lang=` locale override.
+#[derive(Debug, Deserialize, Default)]
+pub struct LangQuery {
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+fn render<T: Template>(template: &T) -> Response {
+    match template.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "template render failed");
+            (StatusCode::INTERNAL_SERVER_ERROR, "template error").into_response()
+        }
+    }
+}
+
+/// Landing page (`GET /`).
+#[derive(Template)]
+#[template(path = "landing.html")]
+struct LandingPage {
+    base: PageBase,
+}
+
+async fn landing(
+    State(ctx): State<AppCtx>,
+    headers: axum::http::HeaderMap,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+) -> Response {
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
+    render(&LandingPage { base })
+}
+
+/// Login page (`GET /auth/login` when no IdP is configured).
+#[derive(Template)]
+#[template(path = "login.html")]
+struct LoginPage {
+    base: PageBase,
+    error: String,
+    next: String,
+}
+
+/// Render the local login form. `error_key` is an i18n key, if any.
+pub async fn render_login(
+    ctx: &AppCtx,
+    headers: &axum::http::HeaderMap,
+    lang: Option<&str>,
+    error_key: Option<&str>,
+    next: &str,
+) -> Response {
+    let base = page_base(ctx, headers, lang, None).await;
+    let error = error_key
+        .map(|key| base.t.t(key).to_owned())
+        .unwrap_or_default();
+    render(&LoginPage {
+        base,
+        error,
+        next: next.to_owned(),
+    })
+}
+
+/// Handle setup page.
+#[derive(Template)]
+#[template(path = "handle.html")]
+struct HandlePage {
+    base: PageBase,
+    handle: String,
+    next: String,
+    temporary: bool,
+    updated: bool,
+    error: String,
+}
+
+/// Render the handle form. `error_key` is an i18n key, if any.
+#[allow(clippy::too_many_arguments)]
+pub async fn render_handle(
+    ctx: &AppCtx,
+    headers: &axum::http::HeaderMap,
+    lang: Option<&str>,
+    actor: &ma3_app::actor::RequestActor,
+    handle: &str,
+    next: &str,
+    temporary: bool,
+    updated: bool,
+    error_key: Option<&str>,
+) -> Response {
+    let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let error = error_key
+        .map(|key| base.t.t(key).to_owned())
+        .unwrap_or_default();
+    render(&HandlePage {
+        base,
+        handle: handle.to_owned(),
+        next: next.to_owned(),
+        temporary,
+        updated,
+        error,
+    })
+}
+
+/// Build the page router. It is merged into `ma3_web::router`.
+pub fn router() -> Router<AppCtx> {
+    Router::new()
+        .route("/", get(landing))
+        .route("/connect", get(connect::page))
+        .route("/connect/skill.md", get(connect::skill))
+        .route("/settings/keys", get(keys::page).post(keys::create))
+        .route("/settings/keys/{id}/reveal", post(keys::reveal))
+        .route("/settings/keys/{id}/edit", post(keys::edit))
+        .route("/settings/keys/{id}/delete", post(keys::delete))
+        .route("/settings/grants/{id}/revoke", post(keys::revoke))
+        .route("/r/{id}", get(record::page))
+        .route("/r/{id}/attest", post(record::attest))
+        .route("/r/{id}/flag", post(record::flag))
+        .route("/r/{id}/publish", post(record::publish))
+        .route("/r/{id}/edit", post(record::edit))
+        .route("/r/{id}/delete", post(record::delete))
+        .route("/r/{id}/share", post(record::share))
+        .route("/static/{*path}", get(static_asset))
+        .layer(axum::middleware::from_fn(security_headers))
+}
+
+/// Apply the page security headers (strict CSP, no external CDNs).
+async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        header::HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
+             base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        ),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        header::HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        header::HeaderValue::from_static("same-origin"),
+    );
+    response
+}
+
+/// Embedded static assets.
+async fn static_asset(Path(path): Path<String>) -> Response {
+    let (content_type, body): (&'static str, &'static str) = match path.as_str() {
+        "theme.css" => (
+            "text/css; charset=utf-8",
+            include_str!("../../static/theme.css"),
+        ),
+        "app.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../static/app.js"),
+        ),
+        "htmx.min.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../static/htmx.min.js"),
+        ),
+        "brand.svg" => ("image/svg+xml", include_str!("../../static/brand.svg")),
+        _ => return (StatusCode::NOT_FOUND, "not found").into_response(),
+    };
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Render a localized error page for tests/internal callers.
+pub fn error_page(
+    base: PageBase,
+    error: &ma3_app::error::AppError,
+    status: StatusCode,
+) -> Response {
+    base::error_page(base, error, status)
+}
+
+/// Convenience for handlers that need the localized string table.
+pub fn messages(locale: i18n::Locale) -> I18n {
+    I18n::load(locale)
+}
