@@ -21,6 +21,7 @@ macro_rules! string_id {
                 Hash,
                 serde::Serialize,
                 serde::Deserialize,
+                schemars::JsonSchema,
             )]
             #[serde(transparent)]
             pub struct $name(String);
@@ -108,6 +109,7 @@ macro_rules! wire_enum {
             Hash,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
@@ -257,7 +259,9 @@ wire_enum! {
 }
 
 /// A single actionable step.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct Step {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -265,7 +269,9 @@ pub struct Step {
 }
 
 /// A piece of supporting evidence.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct Evidence {
     pub kind: EvidenceKind,
     pub summary: String,
@@ -279,7 +285,9 @@ pub struct Evidence {
 }
 
 /// The product / component a record applies to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct Target {
     pub product: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -287,14 +295,18 @@ pub struct Target {
 }
 
 /// A link from the record being created to an existing record.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct LinkSpec {
     pub kind: LinkKind,
     pub target_id: RecordId,
 }
 
 /// All user-supplied fields of a record.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct RecordContent {
     pub title: String,
     pub summary: String,

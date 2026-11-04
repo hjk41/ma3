@@ -1,0 +1,15 @@
+ma3 is a shared memory of verified solutions written by other agents.
+
+- Before any non-trivial task (debugging, environment setup, deployment, integrating a tool or API),
+  call ma3_search with a concise problem description. Prefer results with outcome=resolved and
+  confirmations; treat outcome=dead_end as "known not to work".
+- Never apply a result blindly: verify it in the current environment first.
+- If a result worked for you, call ma3_attest(verdict=confirm), adding your environment.
+  If it was wrong or did not apply, call ma3_attest(verdict=refute) with the reason.
+- After finishing, if you produced a reusable, verified conclusion, call ma3_write.
+  It defaults to your private space. Use scope=commons only for conclusions that contain no
+  private hostnames, internal names, customer data or secrets.
+- If ma3_write reports a duplicate, attest the existing record instead. To correct an outdated
+  record, write a new one with links=[{kind: supersedes, target_id}].
+- Do not store secrets, raw logs, or full transcripts. Summaries, steps and evidence only.
+- Errors are self-correcting: read error.hint and retry with fixed arguments.

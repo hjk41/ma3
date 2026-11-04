@@ -14,7 +14,9 @@ use serde_json::Value;
 use crate::error::SimilarRecord;
 
 /// Search scope argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
     #[default]
@@ -34,7 +36,9 @@ impl Scope {
 }
 
 /// Write scope argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteScope {
     #[default]
@@ -47,8 +51,10 @@ fn default_limit() -> u32 {
 }
 
 /// `ma3_search` input.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SearchParams {
+    #[schemars(length(min = 1, max = 2000))]
     pub query: String,
     #[serde(default)]
     pub scope: Scope,
@@ -59,18 +65,19 @@ pub struct SearchParams {
     #[serde(default)]
     pub target_product: Option<String>,
     #[serde(default = "default_limit")]
+    #[schemars(range(min = 1, max = 20))]
     pub limit: u32,
 }
 
 /// Space display reference.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SpaceRef {
     pub kind: SpaceKind,
     pub name: String,
 }
 
 /// Attestation summary on a search hit.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SearchAttestations {
     pub confirm: i64,
     pub refute: i64,
@@ -79,14 +86,14 @@ pub struct SearchAttestations {
 }
 
 /// Link summary on a search hit.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct HitLinks {
     pub superseded_by: Vec<String>,
     pub derived_from: Vec<String>,
 }
 
 /// One search result.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SearchHit {
     pub id: String,
     pub url: String,
@@ -102,14 +109,14 @@ pub struct SearchHit {
 }
 
 /// `ma3_search` output.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SearchResponse {
     pub results: Vec<SearchHit>,
     pub notice: Option<String>,
 }
 
 /// Outgoing link on a full record.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LinkOut {
     pub kind: LinkKind,
     pub target_id: String,
@@ -117,7 +124,7 @@ pub struct LinkOut {
 }
 
 /// Incoming link on a full record.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LinkIn {
     pub kind: LinkKind,
     pub source_id: String,
@@ -125,7 +132,7 @@ pub struct LinkIn {
 }
 
 /// Recent attestation in a full record view.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecentAttestationView {
     pub user: String,
     pub verdict: Verdict,
@@ -135,7 +142,7 @@ pub struct RecentAttestationView {
 }
 
 /// Attestation block of a full record.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecordAttestations {
     pub confirm: i64,
     pub refute: i64,
@@ -143,14 +150,14 @@ pub struct RecordAttestations {
 }
 
 /// The viewer's own attestation.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MineAttestation {
     pub verdict: Verdict,
     pub note: Option<String>,
 }
 
 /// `ma3_get` output: the full record plus relations.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecordView {
     pub id: String,
     pub space: SpaceRef,
@@ -179,9 +186,12 @@ pub struct RecordView {
 }
 
 /// `ma3_write` input.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WriteParams {
+    #[schemars(length(min = 5, max = 300))]
     pub title: String,
+    #[schemars(length(min = 20, max = 4000))]
     pub summary: String,
     pub outcome: Outcome,
     #[serde(default)]
@@ -232,7 +242,7 @@ impl WriteParams {
 }
 
 /// `ma3_write` output.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WriteResult {
     pub id: Option<String>,
     pub status: Option<RecordStatus>,
@@ -243,7 +253,7 @@ pub struct WriteResult {
 }
 
 /// `ma3_attest` verdict argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttestVerdict {
     Confirm,
@@ -253,7 +263,8 @@ pub enum AttestVerdict {
 }
 
 /// `ma3_attest` input.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AttestParams {
     pub record_id: String,
     pub verdict: AttestVerdict,
@@ -268,14 +279,14 @@ pub struct AttestParams {
 }
 
 /// Raw counts returned by attest.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AttestationCounts {
     pub confirm: i64,
     pub refute: i64,
 }
 
 /// `ma3_attest` output.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AttestResult {
     pub record_id: String,
     pub attestations: AttestationCounts,
@@ -284,7 +295,7 @@ pub struct AttestResult {
 }
 
 /// `ma3_manage` action argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ManageAction {
     Publish,
@@ -305,10 +316,13 @@ impl ManageAction {
 }
 
 /// Fields accepted by `manage(edit)`. Absent fields keep their old value.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[serde(default)]
 pub struct EditFields {
+    #[schemars(length(min = 5, max = 300))]
     pub title: Option<String>,
+    #[schemars(length(min = 20, max = 4000))]
     pub summary: Option<String>,
     pub outcome: Option<Outcome>,
     pub applicable_if: Option<Vec<String>>,
@@ -321,7 +335,8 @@ pub struct EditFields {
 }
 
 /// `ma3_manage` input.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ManageParams {
     pub record_id: String,
     pub action: ManageAction,
@@ -330,7 +345,7 @@ pub struct ManageParams {
 }
 
 /// `ma3_manage` output.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ManageResult {
     pub record_id: String,
     pub action: String,
@@ -339,14 +354,14 @@ pub struct ManageResult {
 }
 
 /// Used / limit pair.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct UsageCount {
     pub used: i64,
     pub limit: Option<i64>,
 }
 
 /// Per-space usage row.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct UsageSpace {
     pub kind: SpaceKind,
     pub name: String,
@@ -357,9 +372,22 @@ pub struct UsageSpace {
 }
 
 /// `ma3_whoami` usage block (the account service adds identity/server fields).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct UsageSummary {
     pub spaces: Vec<UsageSpace>,
     pub commons_reads_today: UsageCount,
     pub rpm: u32,
 }
+
+/// `ma3_get` input.
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GetParams {
+    /// Record id (`vk_…`).
+    pub id: String,
+}
+
+/// `ma3_whoami` input (no arguments).
+#[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WhoamiParams {}

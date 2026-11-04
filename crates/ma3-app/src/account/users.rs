@@ -121,6 +121,14 @@ pub async fn current_handle(ctx: &AppCtx, user_id: &str) -> AppResult<String> {
         .handle)
 }
 
+/// The user's public profile: handle and display name.
+pub async fn profile(ctx: &AppCtx, user_id: &str) -> AppResult<(String, String)> {
+    let user = users::find_by_id(&ctx.pool, user_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((user.handle, user.display_name))
+}
+
 /// Change a user's handle.
 ///
 /// Handles are unique case-insensitively. A user may change their handle at

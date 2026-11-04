@@ -15,6 +15,8 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 const ORIGIN: &str = "http://localhost:8000";
+const WHOAMI_CALL: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ma3_whoami","arguments":{}}}"#;
+const PING_CALL: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}"#;
 
 fn fixed_ctx(pool: PgPool) -> AppCtx {
     AppCtx::with_clock(
@@ -69,7 +71,7 @@ async fn mcp_without_credentials_returns_exact_challenge(pool: PgPool) {
             Request::builder()
                 .method("POST")
                 .uri("/mcp")
-                .body(Body::empty())
+                .body(Body::from(WHOAMI_CALL))
                 .unwrap(),
         )
         .await
@@ -104,7 +106,7 @@ async fn cookie_and_x_api_key_are_not_accepted_on_mcp(pool: PgPool) {
                 .method("POST")
                 .uri("/mcp")
                 .header("cookie", format!("ma3_session={}", session.session_id))
-                .body(Body::empty())
+                .body(Body::from(WHOAMI_CALL))
                 .unwrap(),
         )
         .await
@@ -121,7 +123,7 @@ async fn cookie_and_x_api_key_are_not_accepted_on_mcp(pool: PgPool) {
                 .method("POST")
                 .uri("/mcp")
                 .header("x-api-key", &created.plaintext)
-                .body(Body::empty())
+                .body(Body::from(WHOAMI_CALL))
                 .unwrap(),
         )
         .await
@@ -134,12 +136,12 @@ async fn cookie_and_x_api_key_are_not_accepted_on_mcp(pool: PgPool) {
                 .method("POST")
                 .uri("/mcp")
                 .header("authorization", format!("Bearer {}", created.plaintext))
-                .body(Body::empty())
+                .body(Body::from(WHOAMI_CALL))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(bearer.status(), StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(bearer.status(), StatusCode::OK);
 }
 
 #[sqlx::test(migrations = false)]
@@ -250,14 +252,14 @@ async fn rate_limit_returns_429_on_the_61st_request(pool: PgPool) {
                     .method("POST")
                     .uri("/mcp")
                     .header("authorization", format!("Bearer {}", key.plaintext))
-                    .body(Body::empty())
+                    .body(Body::from(PING_CALL))
                     .unwrap(),
             )
             .await
             .unwrap();
         assert_eq!(
             response.status(),
-            StatusCode::NOT_IMPLEMENTED,
+            StatusCode::OK,
             "request {index} should pass"
         );
     }
@@ -476,7 +478,7 @@ async fn oauth_full_flow_with_dcr_pkce_refresh_and_reuse(pool: PgPool) {
                     .method("POST")
                     .uri("/mcp")
                     .header("authorization", format!("Bearer {token}"))
-                    .body(Body::empty())
+                    .body(Body::from(WHOAMI_CALL))
                     .unwrap(),
             )
             .await
