@@ -1,0 +1,169 @@
+//! HTTP server assembly, migration/readiness endpoints and background workers.
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Json, Router};
+use ma3_app::jobs::{self, AppCtx, JobRegistry, Worker, WorkerConfig};
+use ma3_store::db;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tokio_util::sync::CancellationToken;
+use tracing_subscriber::EnvFilter;
+
+use crate::config::Config;
+
+/// Shared HTTP state.
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: PgPool,
+}
+
+/// Build the HTTP router.
+pub fn router(pool: PgPool) -> Router {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .with_state(AppState { pool })
+}
+
+async fn healthz() -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "version": env!("CARGO_PKG_VERSION"),
+    }))
+}
+
+async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
+    let expected_migrations = ma3_store::migration_count();
+    let expected_latest = ma3_store::latest_migration_version();
+
+    match db::readiness(&state.pool).await {
+        Ok(readiness)
+            if readiness.db_ok
+                && readiness.migrations_applied == expected_migrations
+                && readiness.latest_version == expected_latest =>
+        {
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "status": "ok",
+                    "db_ok": readiness.db_ok,
+                    "migrations_applied": readiness.migrations_applied,
+                    "latest_version": readiness.latest_version,
+                    "expected_migrations": expected_migrations,
+                })),
+            )
+        }
+        Ok(readiness) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "status": "unavailable",
+                "db_ok": readiness.db_ok,
+                "migrations_applied": readiness.migrations_applied,
+                "latest_version": readiness.latest_version,
+                "expected_migrations": expected_migrations,
+                "expected_latest_version": expected_latest,
+            })),
+        ),
+        Err(err) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "status": "unavailable",
+                "db_ok": false,
+                "error": err.to_string(),
+            })),
+        ),
+    }
+}
+
+/// Configure structured or pretty logging.
+pub fn init_tracing(json: bool) {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let builder = tracing_subscriber::fmt().with_env_filter(filter);
+    if json {
+        builder.json().init();
+    } else {
+        builder.pretty().init();
+    }
+}
+
+/// Run the HTTP server plus background worker and scheduler until shutdown.
+pub async fn serve(config: Config) -> anyhow::Result<()> {
+    let pool = db::connect(
+        &config.database_url,
+        u32::try_from(config.worker_concurrency).unwrap_or(u32::MAX),
+    )
+    .await?;
+
+    let token = CancellationToken::new();
+    let ctx = AppCtx::new(pool.clone());
+
+    let mut registry = JobRegistry::new();
+    jobs::register_builtins(&mut registry);
+    let registry = Arc::new(registry);
+
+    let worker_config = WorkerConfig {
+        worker_id: format!("ma3-{}", std::process::id()),
+        batch_size: i64::try_from(config.worker_concurrency).unwrap_or(10),
+        concurrency: config.worker_concurrency,
+        ..WorkerConfig::default()
+    };
+    let worker = Worker::new(ctx, registry, worker_config);
+    let worker_token = token.clone();
+    let worker_task = tokio::spawn(async move { worker.run(worker_token).await });
+
+    let scheduler_token = token.clone();
+    let scheduler_pool = pool.clone();
+    let scheduler_task =
+        tokio::spawn(async move { jobs::run_scheduler(scheduler_pool, scheduler_token).await });
+
+    let app = router(pool);
+    let listener = tokio::net::TcpListener::bind(config.bind).await?;
+    tracing::info!(
+        bind = %config.bind,
+        mode = ?config.mode,
+        worker_concurrency = config.worker_concurrency,
+        "ma3 listening"
+    );
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    tracing::info!("shutdown signal received");
+    token.cancel();
+    let _ = worker_task.await;
+    let _ = scheduler_task.await;
+
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            tracing::error!(error = %err, "failed to listen for ctrl-c");
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(err) => tracing::error!(error = %err, "failed to listen for SIGTERM"),
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}

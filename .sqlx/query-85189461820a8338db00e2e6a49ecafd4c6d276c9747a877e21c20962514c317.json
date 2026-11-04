@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE jobs\n        SET last_error = $2,\n            locked_until = NULL,\n            locked_by = NULL,\n            run_at = CASE\n                WHEN attempts >= max_attempts THEN run_at\n                ELSE now() + ($3::double precision * interval '1 second')\n            END,\n            done_at = CASE\n                WHEN attempts >= max_attempts THEN now()\n                ELSE NULL\n            END\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85189461820a8338db00e2e6a49ecafd4c6d276c9747a877e21c20962514c317"
+}

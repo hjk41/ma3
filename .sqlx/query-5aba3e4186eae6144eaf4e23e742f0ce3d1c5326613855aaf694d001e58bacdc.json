@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO jobs (kind, payload, run_at, dedupe_key)\n        VALUES ($1, $2, COALESCE($3, now()), $4)\n        ON CONFLICT (dedupe_key) DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5aba3e4186eae6144eaf4e23e742f0ce3d1c5326613855aaf694d001e58bacdc"
+}

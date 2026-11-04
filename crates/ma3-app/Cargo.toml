@@ -8,3 +8,15 @@ license.workspace = true
 [dependencies]
 ma3-core = { path = "../ma3-core" }
 ma3-store = { path = "../ma3-store" }
+anyhow.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true

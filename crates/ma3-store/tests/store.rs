@@ -1,0 +1,307 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
+use chrono::Utc;
+use ma3_store::repo::jobs;
+use serde_json::json;
+use sqlx::PgPool;
+
+#[derive(sqlx::FromRow)]
+struct JobState {
+    run_at: chrono::DateTime<Utc>,
+    done_at: Option<chrono::DateTime<Utc>>,
+    last_error: Option<String>,
+    locked_until: Option<chrono::DateTime<Utc>>,
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name::text FROM information_schema.tables \
+         WHERE table_schema = 'ma3v2' AND table_type = 'BASE TABLE' \
+         ORDER BY table_name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let expected = vec![
+        "_sqlx_migrations",
+        "admin_audit",
+        "api_keys",
+        "attestation_events",
+        "attestations",
+        "flags",
+        "identities",
+        "jobs",
+        "local_passwords",
+        "oauth_codes",
+        "oauth_grants",
+        "oauth_tokens",
+        "org_invites",
+        "org_members",
+        "org_usage_daily",
+        "orgs",
+        "payment_events",
+        "payment_orders",
+        "rate_counters",
+        "record_links",
+        "records",
+        "search_logs",
+        "sessions",
+        "spaces",
+        "subscriptions",
+        "users",
+    ];
+    assert_eq!(tables, expected);
+
+    let views: Vec<String> = sqlx::query_scalar(
+        "SELECT matviewname::text FROM pg_matviews WHERE schemaname = 'ma3v2' ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(views, vec!["user_reputation"]);
+
+    let commons_kind: String =
+        sqlx::query_scalar("SELECT kind::text FROM spaces WHERE id = 'commons'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(commons_kind, "commons");
+
+    let public_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.tables \
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(public_tables, 0, "v2 must not create tables in public");
+
+    let extensions: Vec<String> = sqlx::query_scalar(
+        "SELECT extname::text FROM pg_extension WHERE extname IN ('vector','pg_trgm','citext') ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(extensions, vec!["citext", "pg_trgm", "vector"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn check_constraints_reject_invalid_rows(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    sqlx::query(
+        "INSERT INTO users (id, handle, display_name) VALUES ('user:test', 'tester', 'Tester')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let draft = sqlx::query(
+        "INSERT INTO records \
+         (id, space_id, author_id, status, title, summary, outcome, size_bytes, content_hash, search_text) \
+         VALUES ('vk_draft', 'commons', 'user:test', 'draft', 't', 's', 'info', 1, 'h', 's')",
+    )
+    .execute(&pool)
+    .await;
+    assert!(draft.is_err(), "status='draft' must violate the CHECK");
+
+    let bad_outcome = sqlx::query(
+        "INSERT INTO records \
+         (id, space_id, author_id, status, title, summary, outcome, size_bytes, content_hash, search_text) \
+         VALUES ('vk_outcome', 'commons', 'user:test', 'published', 't', 's', 'success', 1, 'h', 's')",
+    )
+    .execute(&pool)
+    .await;
+    assert!(
+        bad_outcome.is_err(),
+        "outcome='success' must violate the CHECK"
+    );
+
+    let second_commons =
+        sqlx::query("INSERT INTO spaces (id, kind) VALUES ('commons2', 'commons')")
+            .execute(&pool)
+            .await;
+    assert!(second_commons.is_err(), "only one commons space is allowed");
+
+    let ownerless_personal =
+        sqlx::query("INSERT INTO spaces (id, kind) VALUES ('sp_bad', 'personal')")
+            .execute(&pool)
+            .await;
+    assert!(
+        ownerless_personal.is_err(),
+        "personal space without owner must violate the CHECK"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn enqueue_honours_dedupe_key(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    let first = jobs::enqueue(&pool, "test", json!({"n": 1}), None, Some("dedupe-1"))
+        .await
+        .unwrap();
+    assert!(first.is_some());
+
+    let second = jobs::enqueue(&pool, "test", json!({"n": 2}), None, Some("dedupe-1"))
+        .await
+        .unwrap();
+    assert!(
+        second.is_none(),
+        "second enqueue with the same key must be ignored"
+    );
+
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn concurrent_claims_are_disjoint_and_complete(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    for _ in 0..20 {
+        jobs::enqueue(&pool, "test", json!({}), None, None)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    let p1 = pool.clone();
+    let p2 = pool.clone();
+    let h1 = tokio::spawn(async move {
+        let mut claimed = Vec::new();
+        loop {
+            let batch = jobs::claim(&p1, "worker-1", 5, Duration::from_secs(60))
+                .await
+                .unwrap();
+            if batch.is_empty() {
+                break;
+            }
+            claimed.extend(batch.into_iter().map(|job| job.id));
+        }
+        claimed
+    });
+    let h2 = tokio::spawn(async move {
+        let mut claimed = Vec::new();
+        loop {
+            let batch = jobs::claim(&p2, "worker-2", 5, Duration::from_secs(60))
+                .await
+                .unwrap();
+            if batch.is_empty() {
+                break;
+            }
+            claimed.extend(batch.into_iter().map(|job| job.id));
+        }
+        claimed
+    });
+
+    let mut all = h1.await.unwrap();
+    all.extend(h2.await.unwrap());
+    let total = all.len();
+    let unique: HashSet<i64> = all.into_iter().collect();
+
+    assert_eq!(unique.len(), 20, "claims must cover all jobs exactly once");
+    assert_eq!(total, 20, "no job may be claimed twice");
+}
+
+#[sqlx::test(migrations = false)]
+async fn expired_lease_is_reclaimable(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    let id = jobs::enqueue(&pool, "test", json!({}), None, None)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let first = jobs::claim(&pool, "worker-1", 1, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].id, id);
+
+    let second = jobs::claim(&pool, "worker-2", 1, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert!(second.is_empty(), "an active lease must not be stolen");
+
+    sqlx::query("UPDATE jobs SET locked_until = now() - interval '1 second' WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let reclaimed = jobs::claim(&pool, "worker-2", 1, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(reclaimed.len(), 1);
+    assert_eq!(reclaimed[0].id, id);
+    assert_eq!(reclaimed[0].attempts, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn fail_sets_future_run_at_and_marks_dead_at_max_attempts(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    let id = jobs::enqueue(&pool, "test", json!({}), None, None)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let claimed = jobs::claim(&pool, "worker-1", 1, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(claimed[0].attempts, 1);
+
+    jobs::fail(&pool, id, "boom", Duration::from_secs(60))
+        .await
+        .unwrap();
+
+    let state: JobState =
+        sqlx::query_as("SELECT run_at, done_at, last_error, locked_until FROM jobs WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    assert!(
+        state.run_at > Utc::now(),
+        "backoff must move run_at into the future"
+    );
+    assert!(state.done_at.is_none());
+    assert_eq!(state.last_error.as_deref(), Some("boom"));
+    assert!(state.locked_until.is_none());
+
+    sqlx::query(
+        "UPDATE jobs SET max_attempts = 1, run_at = now(), last_error = NULL WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let claimed = jobs::claim(&pool, "worker-2", 1, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(claimed[0].id, id);
+    assert_eq!(claimed[0].attempts, 2);
+
+    jobs::fail(&pool, id, "dead", Duration::from_secs(60))
+        .await
+        .unwrap();
+
+    let (done_at, last_error): (Option<chrono::DateTime<Utc>>, Option<String>) =
+        sqlx::query_as("SELECT done_at, last_error FROM jobs WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(done_at.is_some(), "job must be dead after max attempts");
+    assert_eq!(last_error.as_deref(), Some("dead"));
+}

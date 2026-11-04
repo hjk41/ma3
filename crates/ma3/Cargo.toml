@@ -12,4 +12,22 @@ path = "src/main.rs"
 [dependencies]
 ma3-web = { path = "../ma3-web" }
 ma3-app = { path = "../ma3-app" }
+ma3-store = { path = "../ma3-store" }
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
 clap.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+sqlx.workspace = true
+tower.workspace = true
