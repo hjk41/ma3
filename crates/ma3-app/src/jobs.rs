@@ -1,1 +1,304 @@
-//! Background job handlers.
+//! Background job registry, worker loop and lightweight scheduler.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Timelike, Utc};
+use futures_util::future::BoxFuture;
+use ma3_store::repo::jobs::{self, Job};
+use serde_json::json;
+use sqlx::PgPool;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
+
+use crate::ports::{Clock, SystemClock};
+
+/// Shared context passed to every job handler.
+#[derive(Clone)]
+pub struct AppCtx {
+    pub pool: PgPool,
+    pub clock: Arc<dyn Clock>,
+}
+
+impl AppCtx {
+    /// Context using the system clock.
+    pub fn new(pool: PgPool) -> Self {
+        Self {
+            pool,
+            clock: Arc::new(SystemClock),
+        }
+    }
+
+    /// Context with an injected clock (tests).
+    pub fn with_clock(pool: PgPool, clock: Arc<dyn Clock>) -> Self {
+        Self { pool, clock }
+    }
+}
+
+/// Boxed async handler.
+pub type JobHandler =
+    Arc<dyn Fn(Job, AppCtx) -> BoxFuture<'static, anyhow::Result<()>> + Send + Sync>;
+
+/// Maps a job `kind` to its async handler.
+#[derive(Clone, Default)]
+pub struct JobRegistry {
+    handlers: HashMap<&'static str, JobHandler>,
+}
+
+impl JobRegistry {
+    /// Create an empty registry.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register a handler for `kind`.
+    pub fn register<F, Fut>(&mut self, kind: &'static str, handler: F)
+    where
+        F: Fn(Job, AppCtx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+    {
+        let handler = Arc::new(handler);
+        let boxed: JobHandler = Arc::new(move |job, ctx| Box::pin(handler(job, ctx)));
+        self.handlers.insert(kind, boxed);
+    }
+
+    /// Look up a handler by kind.
+    pub fn handler(&self, kind: &str) -> Option<JobHandler> {
+        self.handlers.get(kind).cloned()
+    }
+
+    /// Registered kinds.
+    pub fn kinds(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.handlers.keys().copied()
+    }
+}
+
+/// Worker tuning knobs.
+#[derive(Debug, Clone)]
+pub struct WorkerConfig {
+    pub worker_id: String,
+    pub batch_size: i64,
+    pub concurrency: usize,
+    pub lease: Duration,
+    pub poll_interval: Duration,
+}
+
+impl Default for WorkerConfig {
+    fn default() -> Self {
+        Self {
+            worker_id: format!("ma3-{}", std::process::id()),
+            batch_size: 10,
+            concurrency: 4,
+            lease: Duration::from_secs(60),
+            poll_interval: Duration::from_secs(1),
+        }
+    }
+}
+
+/// Claims and executes jobs until the cancellation token fires.
+pub struct Worker {
+    ctx: AppCtx,
+    registry: Arc<JobRegistry>,
+    config: WorkerConfig,
+}
+
+impl Worker {
+    /// Build a worker.
+    pub fn new(ctx: AppCtx, registry: Arc<JobRegistry>, config: WorkerConfig) -> Self {
+        Self {
+            ctx,
+            registry,
+            config,
+        }
+    }
+
+    /// Run until cancelled. In-flight jobs are allowed to finish.
+    pub async fn run(self, token: CancellationToken) {
+        let permits = Arc::new(Semaphore::new(self.config.concurrency.max(1)));
+
+        loop {
+            if token.is_cancelled() {
+                break;
+            }
+
+            let jobs = match jobs::claim(
+                &self.ctx.pool,
+                &self.config.worker_id,
+                self.config.batch_size,
+                self.config.lease,
+            )
+            .await
+            {
+                Ok(jobs) => jobs,
+                Err(err) => {
+                    tracing::error!(error = %err, "failed to claim jobs");
+                    sleep_or_cancel(&token, self.config.poll_interval).await;
+                    continue;
+                }
+            };
+
+            if jobs.is_empty() {
+                sleep_or_cancel(&token, self.config.poll_interval).await;
+                continue;
+            }
+
+            let mut set = JoinSet::new();
+            for job in jobs {
+                let permit = match permits.clone().acquire_owned().await {
+                    Ok(permit) => permit,
+                    Err(_) => break,
+                };
+                let ctx = self.ctx.clone();
+                let registry = self.registry.clone();
+                set.spawn(async move {
+                    let _permit = permit;
+                    execute_job(ctx, registry, job).await;
+                });
+            }
+
+            while let Some(result) = set.join_next().await {
+                if let Err(err) = result {
+                    tracing::error!(error = %err, "job task panicked");
+                }
+            }
+        }
+    }
+}
+
+async fn execute_job(ctx: AppCtx, registry: Arc<JobRegistry>, job: Job) {
+    let Some(handler) = registry.handler(&job.kind) else {
+        let message = format!("unknown job kind: {}", job.kind);
+        tracing::error!(job_id = job.id, kind = %job.kind, "{message}");
+        if let Err(err) = jobs::fail(
+            &ctx.pool,
+            job.id,
+            &message,
+            backoff_for_attempts(job.attempts),
+        )
+        .await
+        {
+            tracing::error!(job_id = job.id, error = %err, "failed to mark job dead");
+        }
+        return;
+    };
+
+    match handler(job.clone(), ctx.clone()).await {
+        Ok(()) => {
+            if let Err(err) = jobs::complete(&ctx.pool, job.id).await {
+                tracing::error!(job_id = job.id, error = %err, "failed to complete job");
+            }
+        }
+        Err(err) => {
+            let backoff = backoff_for_attempts(job.attempts);
+            tracing::warn!(
+                job_id = job.id,
+                kind = %job.kind,
+                attempts = job.attempts,
+                backoff_secs = backoff.as_secs(),
+                error = %err,
+                "job failed"
+            );
+            if let Err(fail_err) = jobs::fail(&ctx.pool, job.id, &err.to_string(), backoff).await {
+                tracing::error!(job_id = job.id, error = %fail_err, "failed to record job failure");
+            }
+        }
+    }
+}
+
+async fn sleep_or_cancel(token: &CancellationToken, duration: Duration) {
+    tokio::select! {
+        _ = token.cancelled() => {}
+        _ = tokio::time::sleep(duration) => {}
+    }
+}
+
+/// Exponential backoff: 30s * 2^attempts, capped at one hour.
+pub fn backoff_for_attempts(attempts: i32) -> Duration {
+    let exponent = attempts.clamp(0, 20) as u32;
+    let seconds = (30u64 << exponent).min(3600);
+    Duration::from_secs(seconds)
+}
+
+/// Build the daily purge dedupe key (`purge:<yyyy-mm-dd>`).
+pub fn purge_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("purge:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue today's purge job (idempotent thanks to the dedupe key).
+pub async fn enqueue_purge(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Result<Option<i64>> {
+    let key = purge_dedupe_key(at);
+    Ok(jobs::enqueue(pool, "purge", json!({}), Some(at), Some(&key)).await?)
+}
+
+/// Enqueue the purge job once per UTC day until cancelled.
+pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
+    loop {
+        if token.is_cancelled() {
+            break;
+        }
+
+        let now = Utc::now();
+        if let Err(err) = enqueue_purge(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue purge job");
+        }
+
+        let next = next_midnight(now);
+        let delay = (next - now)
+            .to_std()
+            .unwrap_or_else(|_| Duration::from_secs(60));
+        sleep_or_cancel(&token, delay).await;
+    }
+}
+
+fn next_midnight(now: DateTime<Utc>) -> DateTime<Utc> {
+    let tomorrow = now
+        .date_naive()
+        .succ_opt()
+        .unwrap_or_else(|| now.date_naive());
+    let naive = tomorrow
+        .and_hms_opt(0, 0, 0)
+        .unwrap_or_else(|| now.naive_utc())
+        .with_nanosecond(0)
+        .unwrap_or_else(|| now.naive_utc());
+    DateTime::from_naive_utc_and_offset(naive, Utc)
+}
+
+/// Register the handlers implemented so far.
+pub fn register_builtins(registry: &mut JobRegistry) {
+    registry.register("purge", |_job, ctx| async move {
+        let deleted = jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
+        tracing::info!(deleted, "purged completed jobs older than 7 days");
+        Ok(())
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_doubles_and_caps() {
+        assert_eq!(backoff_for_attempts(0), Duration::from_secs(30));
+        assert_eq!(backoff_for_attempts(1), Duration::from_secs(60));
+        assert_eq!(backoff_for_attempts(2), Duration::from_secs(120));
+        assert_eq!(backoff_for_attempts(10), Duration::from_secs(3600));
+        assert_eq!(backoff_for_attempts(100), Duration::from_secs(3600));
+    }
+
+    #[test]
+    fn unknown_kind_is_not_registered() {
+        let registry = JobRegistry::new();
+        assert!(registry.handler("nope").is_none());
+    }
+
+    #[test]
+    fn purge_key_uses_utc_date() {
+        let at = DateTime::parse_from_rfc3339("2026-11-04T23:59:59Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(purge_dedupe_key(at), "purge:2026-11-04");
+    }
+}

@@ -1,1 +1,227 @@
-//! Traits for external services (Embedder, PaymentProvider, Mailer, IdentityProvider, Clock).
+//! Traits for external services (Embedder, PaymentProvider, Mailer,
+//! IdentityProvider, Clock).
+//!
+//! No implementations live here yet: concrete adapters are injected by the
+//! binary (architecture §2.2). The value types below are local placeholders so
+//! the contracts can be compiled before `ma3-core` grows the corresponding
+//! domain types.
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use http::HeaderMap;
+use url::Url;
+
+/// Result alias for port operations.
+pub type PortResult<T> = anyhow::Result<T>;
+
+// ── Embeddings ──────────────────────────────────────────────────────────────
+
+/// Text embedding provider (e.g. DashScope).
+#[async_trait]
+pub trait Embedder: Send + Sync {
+    /// Model identifier, e.g. `qwen3.7-text-embedding-flash`.
+    fn model(&self) -> &str;
+
+    /// Vector dimensions; must match the `vector(n)` column.
+    fn dimensions(&self) -> usize;
+
+    /// Embed a search query, applying the provider's query prefix.
+    async fn embed_query(&self, query: &str) -> PortResult<Vec<f32>>;
+
+    /// Embed documents for storage.
+    async fn embed_documents(&self, documents: &[String]) -> PortResult<Vec<Vec<f32>>>;
+}
+
+// ── Billing ─────────────────────────────────────────────────────────────────
+
+/// Placeholder for the core organization model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Org {
+    pub id: String,
+    pub name: String,
+}
+
+/// Subscription plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    Team,
+    Enterprise,
+}
+
+/// Billing interval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interval {
+    Month,
+    Year,
+}
+
+/// Billing currency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Currency {
+    Usd,
+    Cny,
+}
+
+/// Result of creating a hosted checkout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckoutSession {
+    pub id: String,
+    pub url: Url,
+}
+
+/// Placeholder for the core payment order model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentOrder {
+    pub id: String,
+    pub org_id: String,
+}
+
+/// Placeholder for the core subscription model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subscription {
+    pub org_id: String,
+    pub provider_subscription_id: Option<String>,
+    pub seats: u32,
+}
+
+/// Remote subscription snapshot returned by the provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteSubscription {
+    pub id: String,
+    pub status: String,
+    pub seats: u32,
+}
+
+/// Remote transaction snapshot returned by the provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteTransaction {
+    pub id: String,
+    pub status: String,
+    pub amount_minor: i64,
+    pub currency: String,
+}
+
+/// A verified webhook event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookEvent {
+    pub id: String,
+    pub event_type: String,
+    pub payload: serde_json::Value,
+}
+
+/// Payments/subscription provider (architecture §9.2).
+#[async_trait]
+pub trait PaymentProvider: Send + Sync {
+    async fn create_subscription_checkout(
+        &self,
+        org: &Org,
+        plan: Plan,
+        interval: Interval,
+        seats: u32,
+        currency: Currency,
+    ) -> PortResult<CheckoutSession>;
+
+    async fn create_one_time_checkout(
+        &self,
+        org: &Org,
+        order: &PaymentOrder,
+    ) -> PortResult<CheckoutSession>;
+
+    async fn customer_portal_url(&self, sub: &Subscription) -> PortResult<Url>;
+
+    /// Change seats, prorated by the provider.
+    async fn update_seats(&self, sub: &Subscription, seats: u32) -> PortResult<()>;
+
+    async fn fetch_subscription(
+        &self,
+        provider_subscription_id: &str,
+    ) -> PortResult<RemoteSubscription>;
+
+    async fn fetch_transaction(&self, provider_txn_id: &str) -> PortResult<RemoteTransaction>;
+
+    fn verify_webhook(&self, headers: &HeaderMap, body: &[u8]) -> PortResult<WebhookEvent>;
+}
+
+// ── Mail ────────────────────────────────────────────────────────────────────
+
+/// An outbound transactional email.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Email {
+    pub to: Vec<String>,
+    pub subject: String,
+    pub text: String,
+    pub html: Option<String>,
+}
+
+/// Transactional mail provider.
+#[async_trait]
+pub trait Mailer: Send + Sync {
+    async fn send(&self, msg: Email) -> PortResult<()>;
+}
+
+// ── Identity ────────────────────────────────────────────────────────────────
+
+/// Externally verified identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalIdentity {
+    pub provider: String,
+    pub subject: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+}
+
+/// OIDC identity provider used for browser login.
+#[async_trait]
+pub trait IdentityProvider: Send + Sync {
+    /// Build the authorization-code + PKCE authorize URL.
+    async fn authorize_url(
+        &self,
+        redirect_uri: &str,
+        state: &str,
+        code_challenge: &str,
+    ) -> PortResult<Url>;
+
+    /// Exchange an authorization code for the external identity.
+    async fn exchange_code(
+        &self,
+        code: &str,
+        code_verifier: &str,
+        redirect_uri: &str,
+    ) -> PortResult<ExternalIdentity>;
+}
+
+// ── Clock ───────────────────────────────────────────────────────────────────
+
+/// Injectable clock so use cases and tests do not call `Utc::now()` directly.
+pub trait Clock: Send + Sync {
+    fn now(&self) -> DateTime<Utc>;
+}
+
+/// Production clock.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> DateTime<Utc> {
+        Utc::now()
+    }
+}
+
+/// Deterministic clock for tests.
+#[derive(Debug, Clone, Copy)]
+pub struct FixedClock {
+    now: DateTime<Utc>,
+}
+
+impl FixedClock {
+    /// Create a clock pinned to `now`.
+    pub fn new(now: DateTime<Utc>) -> Self {
+        Self { now }
+    }
+}
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.now
+    }
+}

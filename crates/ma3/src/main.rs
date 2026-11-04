@@ -1,6 +1,8 @@
 //! ma3 binary: configuration, route assembly, workers and CLI.
 
 use clap::{Parser, Subcommand};
+use ma3::config::Config;
+use ma3::server;
 
 #[derive(Debug, Parser)]
 #[command(name = "ma3", version, about = "ma3 2.0 server")]
@@ -25,16 +27,46 @@ enum Command {
     MigrateV1,
 }
 
-fn main() {
+#[tokio::main]
+async fn main() {
+    if let Err(err) = run().await {
+        eprintln!("error: {err:#}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let name = match cli.command {
-        Command::Serve => "serve",
-        Command::Migrate => "migrate",
-        Command::CheckConfig => "check-config",
-        Command::Admin => "admin",
-        Command::Reembed => "reembed",
-        Command::MigrateV1 => "migrate-v1",
-    };
-    println!("{name}: not implemented yet");
-    std::process::exit(2);
+
+    match cli.command {
+        Command::CheckConfig => {
+            let config = Config::from_env()?;
+            println!("{}", serde_json::to_string_pretty(&config.redacted())?);
+            Ok(())
+        }
+        Command::Migrate => {
+            let config = Config::from_env()?;
+            let pool = ma3_store::db::connect(&config.database_url, 1).await?;
+            ma3_store::migrate(&pool).await?;
+            println!("migrations applied");
+            Ok(())
+        }
+        Command::Serve => {
+            let config = Config::from_env()?;
+            server::init_tracing(config.log_format_json);
+            server::serve(config).await
+        }
+        Command::Admin => {
+            println!("admin: not implemented yet");
+            std::process::exit(2);
+        }
+        Command::Reembed => {
+            println!("reembed: not implemented yet");
+            std::process::exit(2);
+        }
+        Command::MigrateV1 => {
+            println!("migrate-v1: not implemented yet");
+            std::process::exit(2);
+        }
+    }
 }

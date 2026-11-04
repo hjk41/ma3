@@ -7,3 +7,10 @@ license.workspace = true
 
 [dependencies]
 ma3-core = { path = "../ma3-core" }
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

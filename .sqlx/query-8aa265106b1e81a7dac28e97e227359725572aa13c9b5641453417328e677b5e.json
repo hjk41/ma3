@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(*) FILTER (WHERE success) AS \"migrations_applied!\",\n            COALESCE(max(version) FILTER (WHERE success), 0) AS \"latest_version!\"\n        FROM ma3v2._sqlx_migrations\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "migrations_applied!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "latest_version!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8aa265106b1e81a7dac28e97e227359725572aa13c9b5641453417328e677b5e"
+}

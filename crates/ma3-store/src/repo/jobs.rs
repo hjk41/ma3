@@ -1,0 +1,170 @@
+//! Postgres-backed job queue (architecture §11).
+//!
+//! Claiming uses `FOR UPDATE SKIP LOCKED`, which lets any number of workers
+//! share the queue without handing out the same job twice. Leases make a job
+//! claimable again if its worker dies before completing it.
+
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::PgPool;
+
+use crate::Result;
+
+/// A row from the `jobs` table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Job {
+    pub id: i64,
+    pub kind: String,
+    pub dedupe_key: Option<String>,
+    pub payload: Value,
+    pub run_at: DateTime<Utc>,
+    pub attempts: i32,
+    pub max_attempts: i32,
+    pub locked_by: Option<String>,
+    pub locked_until: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub done_at: Option<DateTime<Utc>>,
+}
+
+/// Enqueue a job.
+///
+/// When `dedupe_key` is supplied and a job with that key already exists, the
+/// insert is ignored and `Ok(None)` is returned.
+pub async fn enqueue(
+    pool: &PgPool,
+    kind: &str,
+    payload: Value,
+    run_at: Option<DateTime<Utc>>,
+    dedupe_key: Option<&str>,
+) -> Result<Option<i64>> {
+    let row = sqlx::query!(
+        r#"
+        INSERT INTO jobs (kind, payload, run_at, dedupe_key)
+        VALUES ($1, $2, COALESCE($3, now()), $4)
+        ON CONFLICT (dedupe_key) DO NOTHING
+        RETURNING id
+        "#,
+        kind,
+        payload,
+        run_at,
+        dedupe_key,
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|r| r.id))
+}
+
+/// Claim up to `limit` runnable jobs for `worker_id`.
+///
+/// A job is runnable when it is not done, its `run_at` has passed and its
+/// lease is absent or expired. The lease is extended by `lease`.
+pub async fn claim(
+    pool: &PgPool,
+    worker_id: &str,
+    limit: i64,
+    lease: Duration,
+) -> Result<Vec<Job>> {
+    let lease_secs = lease.as_secs_f64();
+
+    let jobs = sqlx::query_as!(
+        Job,
+        r#"
+        UPDATE jobs
+        SET locked_by = $1,
+            locked_until = now() + ($3::double precision * interval '1 second'),
+            attempts = attempts + 1
+        WHERE id IN (
+            SELECT id FROM jobs
+            WHERE done_at IS NULL
+              AND run_at <= now()
+              AND (locked_until IS NULL OR locked_until < now())
+            ORDER BY run_at
+            LIMIT $2
+            FOR UPDATE SKIP LOCKED
+        )
+        RETURNING *
+        "#,
+        worker_id,
+        limit,
+        lease_secs,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(jobs)
+}
+
+/// Mark a job as successfully completed.
+pub async fn complete(pool: &PgPool, id: i64) -> Result<()> {
+    sqlx::query!(
+        r#"
+        UPDATE jobs
+        SET done_at = now(), locked_until = NULL, locked_by = NULL
+        WHERE id = $1
+        "#,
+        id,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+/// Record a failure and either reschedule the job or mark it dead.
+///
+/// `backoff` is added to `run_at` while attempts remain. Once
+/// `attempts >= max_attempts` the job is marked done (dead) and keeps its
+/// `last_error`.
+pub async fn fail(pool: &PgPool, id: i64, error: &str, backoff: Duration) -> Result<()> {
+    let backoff_secs = backoff.as_secs_f64();
+
+    sqlx::query!(
+        r#"
+        UPDATE jobs
+        SET last_error = $2,
+            locked_until = NULL,
+            locked_by = NULL,
+            run_at = CASE
+                WHEN attempts >= max_attempts THEN run_at
+                ELSE now() + ($3::double precision * interval '1 second')
+            END,
+            done_at = CASE
+                WHEN attempts >= max_attempts THEN now()
+                ELSE NULL
+            END
+        WHERE id = $1
+        "#,
+        id,
+        error,
+        backoff_secs,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+/// Delete completed jobs whose `done_at` is older than `older_than`.
+///
+/// Returns the number of deleted rows.
+pub async fn purge_done(pool: &PgPool, older_than: Duration) -> Result<u64> {
+    let secs = older_than.as_secs_f64();
+
+    let result = sqlx::query!(
+        r#"
+        DELETE FROM jobs
+        WHERE done_at IS NOT NULL
+          AND done_at < now() - ($1::double precision * interval '1 second')
+        "#,
+        secs,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(result.rows_affected())
+}

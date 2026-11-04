@@ -23,7 +23,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      DATABASE_URL: postgres://ma3:ma3dev@localhost:5432/ma3
+      DATABASE_URL: postgres://ma3:ma3dev@localhost:5432/ma3?options=-c%20search_path%3Dma3v2%2Cpublic
       SQLX_OFFLINE: "true"
     steps:
       - uses: actions/checkout@v4
@@ -31,9 +31,24 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Cache sqlx-cli
+        id: cache-sqlx
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-sqlx
+          key: sqlx-cli-${{ runner.os }}-0.8
+      - name: Install sqlx-cli
+        if: steps.cache-sqlx.outputs.cache-hit != 'true'
+        run: cargo install sqlx-cli --version ^0.8 --no-default-features --features rustls,postgres --locked
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Prepare database
+        run: |
+          psql "$DATABASE_URL" -c 'CREATE SCHEMA IF NOT EXISTS ma3v2;'
+          cargo sqlx migrate run --source crates/ma3-store/migrations
+      - name: Check sqlx offline data
+        run: cargo sqlx prepare --workspace --check
       - name: Test
         run: cargo test --workspace
