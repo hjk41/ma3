@@ -1,0 +1,410 @@
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use chrono::{TimeZone, Utc};
+use ma3_app::account;
+use ma3_app::actor::Credential;
+use ma3_app::adapters::OidcProvider;
+use ma3_app::context::AppCtx;
+use ma3_app::error::AppError;
+use ma3_app::ports::{ExternalIdentity, FixedClock, IdentityProvider};
+use ma3_store::repo::{spaces, users};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn fixed_ctx(pool: PgPool) -> AppCtx {
+    AppCtx::with_clock(
+        pool,
+        Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 11, 4, 12, 0, 0).unwrap(),
+        )),
+    )
+}
+
+fn identity(subject: &str, name: &str) -> ExternalIdentity {
+    ExternalIdentity {
+        provider: "oidc".to_owned(),
+        subject: subject.to_owned(),
+        email: Some(format!("{subject}@example.com")),
+        name: Some(name.to_owned()),
+    }
+}
+
+async fn count(pool: &PgPool, sql: &str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn signup_creates_user_identity_and_personal_space(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+
+    let first = account::login_or_signup(&ctx, identity("abc", "Alice"))
+        .await
+        .unwrap();
+    assert_eq!(first.user.id, "user:oidc:abc");
+    assert!(first.needs_handle);
+    assert!(first.user.handle.starts_with("u-"));
+
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM users").await, 1);
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM identities").await, 1);
+    assert_eq!(
+        count(
+            &ctx.pool,
+            "SELECT count(*) FROM spaces WHERE kind = 'personal'"
+        )
+        .await,
+        1
+    );
+
+    let second = account::login_or_signup(&ctx, identity("abc", "Alice"))
+        .await
+        .unwrap();
+    assert_eq!(second.user.id, first.user.id);
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM users").await, 1);
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM identities").await, 1);
+    assert_eq!(
+        count(
+            &ctx.pool,
+            "SELECT count(*) FROM spaces WHERE kind = 'personal'"
+        )
+        .await,
+        1
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn handle_rules_are_case_insensitive_and_rate_limited(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+
+    let alice = account::login_or_signup(&ctx, identity("alice", "Alice"))
+        .await
+        .unwrap();
+    account::set_handle(&ctx, &alice.user.id, "Alice_01")
+        .await
+        .unwrap();
+    let user = users::find_by_id(&ctx.pool, &alice.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.handle, "alice_01");
+
+    let error = account::set_handle(&ctx, &alice.user.id, "alice_02")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AppError::RateLimited { .. }));
+
+    let bob = account::login_or_signup(&ctx, identity("bob", "Bob"))
+        .await
+        .unwrap();
+    let error = account::set_handle(&ctx, &bob.user.id, "ALICE_01")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AppError::Conflict(_)));
+}
+
+#[sqlx::test(migrations = false)]
+async fn sessions_round_trip_and_revoke(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(&ctx, identity("session", "Session"))
+        .await
+        .unwrap();
+
+    let session = account::create_session(&ctx, &outcome.user.id)
+        .await
+        .unwrap();
+    let actor = account::authenticate_session(&ctx, &session.session_id)
+        .await
+        .unwrap()
+        .expect("valid session");
+    assert_eq!(actor.user_id(), outcome.user.id);
+    assert!(!actor.actor.banned);
+
+    assert!(
+        account::revoke_session(&ctx, &session.session_id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        account::authenticate_session(&ctx, &session.session_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(&ctx, identity("keys", "Keys"))
+        .await
+        .unwrap();
+    let actor = account::build_actor(
+        &ctx,
+        &outcome.user,
+        Credential::Session {
+            session_id: "audit".into(),
+        },
+        None,
+    );
+
+    let created = account::create_key(&ctx, &actor, "laptop", false, None, None)
+        .await
+        .unwrap();
+    assert_eq!(created.plaintext.len(), 37);
+    assert!(created.plaintext.starts_with("ma3k_"));
+    assert!(created.key.prefix.starts_with("ma3k_"));
+    assert!(created.key.prefix.ends_with('…'));
+
+    let authenticated = account::authenticate_key(&ctx, &created.plaintext)
+        .await
+        .unwrap()
+        .expect("key authenticates");
+    assert_eq!(authenticated.user_id(), outcome.user.id);
+    assert!(authenticated.actor.restriction.is_none());
+
+    let revealed = account::reveal_key(&ctx, &actor, &created.key.id)
+        .await
+        .unwrap();
+    assert_eq!(revealed, created.plaintext);
+
+    let personal = spaces::personal_space_id(&ctx.pool, &outcome.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let restricted = account::update_key(
+        &ctx,
+        &actor,
+        &created.key.id,
+        "restricted",
+        true,
+        Some(vec![personal]),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(restricted.read_only);
+    let authenticated = account::authenticate_key(&ctx, &created.plaintext)
+        .await
+        .unwrap()
+        .expect("key still authenticates");
+    let restriction = authenticated.actor.restriction.expect("restriction");
+    assert!(restriction.read_only);
+    assert_eq!(restriction.spaces.unwrap().len(), 1);
+
+    let expired = account::create_key(
+        &ctx,
+        &actor,
+        "old",
+        false,
+        None,
+        Some(Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()),
+    )
+    .await
+    .unwrap();
+    assert!(
+        account::authenticate_key(&ctx, &expired.plaintext)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    assert!(
+        account::delete_key(&ctx, &actor, &created.key.id)
+            .await
+            .is_ok()
+    );
+    assert!(
+        account::authenticate_key(&ctx, &created.plaintext)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // API keys cannot mint keys.
+    let fresh = account::create_key(&ctx, &actor, "fresh", false, None, None)
+        .await
+        .unwrap();
+    let key_actor = account::authenticate_key(&ctx, &fresh.plaintext)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(key_actor.actor.restriction.is_none());
+    let minted = account::create_key(&ctx, &key_actor, "nested", false, None, None).await;
+    assert!(matches!(minted, Err(AppError::Forbidden)));
+}
+
+#[sqlx::test(migrations = false)]
+async fn oauth_code_exchange_refresh_rotation_and_reuse_detection(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(&ctx, identity("oauth", "OAuth"))
+        .await
+        .unwrap();
+
+    let grant = account::oauth::find_or_create_grant(
+        &ctx,
+        &outcome.user.id,
+        "client-1",
+        Some("Test client"),
+        "ma3",
+    )
+    .await
+    .unwrap();
+    let challenge = account::oauth::s256_challenge("verifier-verifier-verifier-verifier-verifier");
+    let resource = account::oauth::mcp_resource(&ctx);
+    let code = account::oauth::issue_code(
+        &ctx,
+        &grant.id,
+        "http://127.0.0.1/callback",
+        &challenge,
+        &resource,
+    )
+    .await
+    .unwrap();
+
+    let tokens = account::oauth::exchange_authorization_code(
+        &ctx,
+        &code,
+        "http://127.0.0.1/callback",
+        "client-1",
+        "verifier-verifier-verifier-verifier-verifier",
+        &resource,
+    )
+    .await
+    .unwrap();
+    let actor = account::authenticate_oauth(&ctx, &tokens.access_token)
+        .await
+        .unwrap()
+        .expect("access token works");
+    assert_eq!(actor.user_id(), outcome.user.id);
+
+    // Authorization codes are single use.
+    assert!(
+        account::oauth::exchange_authorization_code(
+            &ctx,
+            &code,
+            "http://127.0.0.1/callback",
+            "client-1",
+            "verifier-verifier-verifier-verifier-verifier",
+            &resource,
+        )
+        .await
+        .is_err()
+    );
+
+    let rotated =
+        account::oauth::exchange_refresh_token(&ctx, &tokens.refresh_token, "client-1", &resource)
+            .await
+            .unwrap();
+    assert_ne!(rotated.refresh_token, tokens.refresh_token);
+
+    // Reusing the old refresh token revokes the whole grant.
+    assert!(
+        account::oauth::exchange_refresh_token(&ctx, &tokens.refresh_token, "client-1", &resource,)
+            .await
+            .is_err()
+    );
+    assert!(
+        account::authenticate_oauth(&ctx, &rotated.access_token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let grants = account::list_grants(&ctx, &outcome.user.id).await.unwrap();
+    assert!(grants.iter().any(|grant| grant.revoked_at.is_some()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn local_accounts_self_host_only(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let mut ctx = fixed_ctx(pool);
+    let user_id = account::create_local_user(&ctx, "Admin", "hunter2", "Admin", true)
+        .await
+        .unwrap_err();
+    assert!(matches!(user_id, AppError::Forbidden));
+
+    ctx = ctx.with_config(ma3_app::context::AppConfig {
+        mode: ma3_app::context::Mode::SelfHost,
+        ..ma3_app::context::AppConfig::for_tests()
+    });
+    let user_id = account::create_local_user(&ctx, "Admin", "hunter2", "Admin", true)
+        .await
+        .unwrap();
+    assert_eq!(user_id, "user:local:admin");
+
+    assert!(
+        account::verify_local_login(&ctx, "admin", "wrong")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let outcome = account::verify_local_login(&ctx, "ADMIN", "hunter2")
+        .await
+        .unwrap()
+        .expect("valid password");
+    assert_eq!(outcome.user.id, user_id);
+}
+
+#[tokio::test]
+async fn oidc_flow_against_in_process_fake_issuer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base = format!("http://{address}");
+
+    async fn discovery(State(base): State<String>) -> Json<Value> {
+        Json(json!({
+            "authorization_endpoint": format!("{base}/authorize"),
+            "token_endpoint": format!("{base}/token"),
+            "userinfo_endpoint": format!("{base}/userinfo"),
+        }))
+    }
+    async fn token() -> Json<Value> {
+        Json(json!({"access_token": "token-1", "token_type": "Bearer"}))
+    }
+    async fn userinfo() -> Json<Value> {
+        Json(json!({
+            "sub": "subject-1",
+            "email": "user@example.com",
+            "name": "OIDC User"
+        }))
+    }
+
+    let app = Router::new()
+        .route("/.well-known/openid-configuration", get(discovery))
+        .route("/token", post(token))
+        .route("/userinfo", get(userinfo))
+        .with_state(base.clone());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    let provider = OidcProvider::new(&base, "client", "secret", "oidc").unwrap();
+    let url = provider
+        .authorize_url_with_nonce(
+            "http://127.0.0.1/callback",
+            "state-1",
+            "challenge-1",
+            "nonce-1",
+        )
+        .await
+        .unwrap();
+    let query = url.query().unwrap();
+    assert!(query.contains("code_challenge_method=S256"));
+    assert!(query.contains("nonce=nonce-1"));
+    assert!(query.contains("state=state-1"));
+
+    let identity = provider
+        .exchange_code_with_nonce("code-1", "verifier", "http://127.0.0.1/callback", "nonce-1")
+        .await
+        .unwrap();
+    assert_eq!(identity.provider, "oidc");
+    assert_eq!(identity.subject, "subject-1");
+    assert_eq!(identity.name.as_deref(), Some("OIDC User"));
+    assert_eq!(identity.email.as_deref(), Some("user@example.com"));
+}
