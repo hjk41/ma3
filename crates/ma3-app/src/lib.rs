@@ -12,3 +12,4 @@ pub mod knowledge;
 pub mod moderation;
 pub mod org;
 pub mod ports;
+pub mod spaces;

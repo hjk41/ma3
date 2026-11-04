@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id, s.kind, s.owner_user_id, s.owner_org_id,\n               o.slug::text AS org_slug, o.name AS \"org_name?\",\n               m.role AS \"actor_role?\",\n               o.trial_ends_at AS \"org_trial_ends_at?\",\n               sub.plan AS \"sub_plan?\", sub.billing_mode AS \"sub_billing_mode?\",\n               sub.status AS \"sub_status?\", sub.current_period_end AS \"sub_current_period_end?\",\n               sub.seats AS \"sub_seats?\"\n        FROM spaces s\n        LEFT JOIN orgs o ON o.id = s.owner_org_id AND o.deleted_at IS NULL\n        LEFT JOIN org_members m ON m.org_id = s.owner_org_id AND m.user_id = $1\n        LEFT JOIN subscriptions sub ON sub.org_id = s.owner_org_id\n        WHERE s.kind = 'commons'\n           OR (s.kind = 'personal' AND s.owner_user_id = $1)\n           OR (s.kind = 'org' AND m.user_id IS NOT NULL AND o.id IS NOT NULL)\n        ORDER BY CASE s.kind WHEN 'personal' THEN 0 WHEN 'org' THEN 1 ELSE 2 END, s.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_org_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "org_slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "org_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_role?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "org_trial_ends_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "sub_plan?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "sub_billing_mode?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "sub_status?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "sub_current_period_end?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "sub_seats?",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "caa34eba5de73ba03c66dccc8ba7d903c7ff627f9e7d52408ed4fd93d2abdb3f"
+}

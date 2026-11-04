@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id, s.kind, s.owner_user_id, s.owner_org_id,\n               o.slug::text AS org_slug, o.name AS \"org_name?\",\n               m.role AS \"actor_role?\",\n               o.trial_ends_at AS \"org_trial_ends_at?\",\n               sub.plan AS \"sub_plan?\", sub.billing_mode AS \"sub_billing_mode?\",\n               sub.status AS \"sub_status?\", sub.current_period_end AS \"sub_current_period_end?\",\n               sub.seats AS \"sub_seats?\"\n        FROM spaces s\n        LEFT JOIN orgs o ON o.id = s.owner_org_id AND o.deleted_at IS NULL\n        LEFT JOIN org_members m ON m.org_id = s.owner_org_id AND m.user_id = $2\n        LEFT JOIN subscriptions sub ON sub.org_id = s.owner_org_id\n        WHERE s.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_org_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "org_slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "org_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_role?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "org_trial_ends_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "sub_plan?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "sub_billing_mode?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "sub_status?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "sub_current_period_end?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "sub_seats?",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "747b6d506885ed49d9c47fe4d8fee6dc336a030e6d585b3c4613a2d630a48a81"
+}

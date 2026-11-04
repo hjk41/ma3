@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO spaces (id, kind, owner_user_id)\n        VALUES ($1, 'personal', $2)\n        ON CONFLICT (owner_user_id) WHERE kind = 'personal' DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f285317826ce83578e910d3111929f2b6b31859a9b95572a81946425e811a61"
+}
