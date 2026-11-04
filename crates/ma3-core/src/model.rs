@@ -269,7 +269,12 @@ pub struct Step {
 pub struct Evidence {
     pub kind: EvidenceKind,
     pub summary: String,
-    #[serde(default, alias = "ref", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "ref",
+        alias = "reference",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub reference: Option<String>,
 }
 
@@ -354,6 +359,29 @@ mod tests {
             assert_eq!(outcome.as_str().parse::<Outcome>(), Ok(outcome));
         }
         assert!("dead-end".parse::<Outcome>().is_err());
+    }
+
+    #[test]
+    fn evidence_wire_name_is_ref_and_accepts_reference_alias() {
+        let evidence = Evidence {
+            kind: EvidenceKind::Log,
+            summary: "log excerpt".to_owned(),
+            reference: Some("https://example.com/log".to_owned()),
+        };
+        let json = serde_json::to_value(&evidence).expect("serialize");
+        assert_eq!(json["ref"], "https://example.com/log");
+        assert!(json.get("reference").is_none());
+
+        let from_ref: Evidence = serde_json::from_value(json).expect("deserialize from ref");
+        assert_eq!(from_ref.reference, evidence.reference);
+
+        let from_reference: Evidence = serde_json::from_value(serde_json::json!({
+            "kind": "log",
+            "summary": "log excerpt",
+            "reference": "https://example.com/log"
+        }))
+        .expect("deserialize from reference alias");
+        assert_eq!(from_reference.reference, evidence.reference);
     }
 
     #[test]

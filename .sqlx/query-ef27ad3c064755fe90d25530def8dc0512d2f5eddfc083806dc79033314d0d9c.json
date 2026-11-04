@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM write_idempotency WHERE created_at < now() - ($1::bigint * interval '1 second')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef27ad3c064755fe90d25530def8dc0512d2f5eddfc083806dc79033314d0d9c"
+}

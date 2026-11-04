@@ -1,0 +1,49 @@
+//! Query logs, retained for 30 days (architecture §7.4).
+
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+
+use crate::Result;
+
+/// Record one search.
+#[allow(clippy::too_many_arguments)]
+pub async fn insert(
+    pool: &PgPool,
+    user_id: &str,
+    credential_id: Option<&str>,
+    query: &str,
+    scope: &str,
+    result_ids: &[String],
+    latency_ms: i32,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    sqlx::query!(
+        r#"
+        INSERT INTO search_logs
+            (user_id, credential_id, query, scope, result_ids, latency_ms, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+        user_id,
+        credential_id,
+        query,
+        scope,
+        result_ids,
+        latency_ms,
+        now,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Delete logs older than `older_than`.
+pub async fn purge(pool: &PgPool, older_than: chrono::Duration) -> Result<u64> {
+    let seconds = older_than.num_seconds();
+    let result = sqlx::query!(
+        "DELETE FROM search_logs WHERE created_at < now() - ($1::bigint * interval '1 second')",
+        seconds,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}

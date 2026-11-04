@@ -7,6 +7,7 @@ pub mod billing;
 pub mod context;
 pub mod crypto;
 pub mod error;
+pub mod ids;
 pub mod jobs;
 pub mod knowledge;
 pub mod moderation;

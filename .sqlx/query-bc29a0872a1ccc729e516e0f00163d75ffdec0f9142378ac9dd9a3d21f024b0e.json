@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE records\n        SET status = 'published', published_at = $2, publish_at = NULL, updated_at = $2\n        WHERE id = $1 AND status = 'pending'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc29a0872a1ccc729e516e0f00163d75ffdec0f9142378ac9dd9a3d21f024b0e"
+}

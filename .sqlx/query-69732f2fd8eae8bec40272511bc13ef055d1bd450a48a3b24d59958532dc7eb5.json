@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT content_hash, search_text, embedding_hash\n        FROM records WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "search_text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "embedding_hash",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "69732f2fd8eae8bec40272511bc13ef055d1bd450a48a3b24d59958532dc7eb5"
+}

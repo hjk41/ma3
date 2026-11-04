@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO write_idempotency (user_id, key, record_id, content_hash, created_at)\n        VALUES ($1, $2, $3, $4, $5)\n        ON CONFLICT (user_id, key) DO NOTHING\n        RETURNING record_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "05e92a807c32bc195a881a889279b7da586ea8d8c3763658944e8e81db8adcbc"
+}

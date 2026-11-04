@@ -8,6 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Timelike, Utc};
 use futures_util::future::BoxFuture;
 use ma3_store::repo::jobs::{self, Job};
+use ma3_store::repo::{rate, records, search_logs};
 use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::Semaphore;
@@ -246,9 +247,22 @@ fn next_midnight(now: DateTime<Utc>) -> DateTime<Utc> {
 
 /// Register the handlers implemented so far.
 pub fn register_builtins(registry: &mut JobRegistry) {
+    crate::knowledge::jobs::register(registry);
+
     registry.register("purge", |_job, ctx| async move {
-        let deleted = jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
-        tracing::info!(deleted, "purged completed jobs older than 7 days");
+        let jobs_deleted =
+            jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
+        let logs_deleted = search_logs::purge(&ctx.pool, chrono::Duration::days(30)).await?;
+        let idempotency_deleted =
+            records::purge_idempotency(&ctx.pool, chrono::Duration::days(7)).await?;
+        let counters_deleted = rate::purge_expired(&ctx.pool).await?;
+        tracing::info!(
+            jobs_deleted,
+            logs_deleted,
+            idempotency_deleted,
+            counters_deleted,
+            "purge complete"
+        );
         Ok(())
     });
 }

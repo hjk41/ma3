@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT target_id FROM record_links\n        WHERE source_id = $1 AND kind = 'derived_from'\n        ORDER BY target_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "666b704e8c1e53435840785023fa4c9a9697f04ccd139f0b9459d23dd03f5efb"
+}

@@ -1,0 +1,22 @@
+//! Knowledge use cases: search, get, write, attest, manage and usage.
+//!
+//! Services are the only place business rules live; MCP and web handlers are
+//! thin adapters over these functions.
+
+mod attest;
+mod common;
+mod get;
+pub mod jobs;
+mod manage;
+mod search;
+mod types;
+mod usage;
+mod write;
+
+pub use attest::attest;
+pub use get::get;
+pub use manage::manage;
+pub use search::search;
+pub use types::*;
+pub use usage::usage;
+pub use write::write;

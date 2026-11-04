@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO flags (id, record_id, reporter_id, reason, note, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (record_id, reporter_id) DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3fe834aa4428586d7a962a8ef04d366aaeccf59b983bf157e94eedb1c44bde2c"
+}

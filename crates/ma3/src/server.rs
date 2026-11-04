@@ -100,7 +100,20 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
 
     let token = CancellationToken::new();
-    let ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
+    let mut ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
+    if let Some(embedding) = &config.embedding {
+        match ma3_app::adapters::DashScopeEmbedder::new(
+            &embedding.base_url,
+            embedding.api_key.clone(),
+            embedding.model.clone(),
+            usize::from(embedding.dim),
+        ) {
+            Ok(embedder) => ctx = ctx.with_embedder(Arc::new(embedder)),
+            Err(error) => {
+                tracing::warn!(error = %error, "embedding provider is not usable; running lexical-only")
+            }
+        }
+    }
 
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);
@@ -121,6 +134,12 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let scheduler_task =
         tokio::spawn(async move { jobs::run_scheduler(scheduler_pool, scheduler_token).await });
 
+    let reputation_token = token.clone();
+    let reputation_pool = pool.clone();
+    let reputation_task = tokio::spawn(async move {
+        ma3_app::knowledge::jobs::run_scheduler(reputation_pool, reputation_token).await
+    });
+
     let app = router(pool);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(
@@ -138,6 +157,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     token.cancel();
     let _ = worker_task.await;
     let _ = scheduler_task.await;
+    let _ = reputation_task.await;
 
     Ok(())
 }

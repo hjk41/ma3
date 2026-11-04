@@ -99,6 +99,41 @@ pub async fn claim(
     Ok(jobs)
 }
 
+/// Mark the first outstanding job with `dedupe_key` as completed.
+///
+/// Used to cancel a scheduled `publish_pending` job when the author publishes
+/// early (architecture §5).
+pub async fn cancel_by_dedupe_key(pool: &PgPool, dedupe_key: &str) -> Result<u64> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE jobs
+        SET done_at = now(), locked_until = NULL, locked_by = NULL
+        WHERE dedupe_key = $1 AND done_at IS NULL
+        "#,
+        dedupe_key,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Cancel every outstanding publish job for a record (`publish:<id>` and
+/// `publish:<id>:<stamp>` variants).
+pub async fn cancel_publish_jobs(pool: &PgPool, record_id: &str) -> Result<u64> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE jobs
+        SET done_at = now(), locked_until = NULL, locked_by = NULL
+        WHERE done_at IS NULL
+          AND (dedupe_key = 'publish:' || $1 OR dedupe_key LIKE 'publish:' || $1 || ':%')
+        "#,
+        record_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
 /// Mark a job as successfully completed.
 pub async fn complete(pool: &PgPool, id: i64) -> Result<()> {
     sqlx::query!(
