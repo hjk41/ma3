@@ -30,6 +30,7 @@ pub fn router(ctx: AppCtx) -> Router {
             "/settings/handle",
             get(auth::handle_form).post(auth::handle_submit),
         )
+        .route("/metrics", get(middleware::metrics::endpoint))
         .merge(oauth::router())
         .merge(mcp::router())
         .merge(pages::router())

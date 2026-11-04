@@ -1068,3 +1068,18 @@ RETURNING *;
 | 013 | Postgres 任务队列 | L7-5 |
 
 ADR 正文在 M4 整理进 `docs/`；决策内容以决策日志为准。
+
+---
+
+## 附录：实现备注（M1）
+
+以下为 M1 评审中已接受的实现偏离，正文契约不变。
+
+- **DCR 客户端标识**：`/oauth/register` 返回的 `client_id` 自编码注册元数据（`dcr_<base64url-json>`），不新增客户端表；服务端解析该 id 即得到重定向地址等元数据。CIMD（URL 形式 `client_id`）仍按原设计支持。
+- **ID token 校验**：M1 在 TLS 上从 token endpoint 响应读取 ID token claims，并校验 `nonce`；JWKS 签名验证推迟到后续版本（连接与令牌本身仍只经 TLS）。
+- **幂等表**：写入幂等使用迁移 `0002_idempotency.sql` 新增的 `write_idempotency` 表（按 `(user_id, key)` 唯一），未把幂等键放进 `records`。
+- **证据字段名**：MCP 线上字段名为 `ref`（与 v1 payload 兼容）；输入同时接受别名 `reference`，输出只写 `ref`。
+- **`share` 不复制 `extra`**：分享到 Commons 时只复制记录正文与关系相关字段，`extra` 保持为空，避免把私有元数据带入公共空间。
+- **`/metrics` 访问规则**：仅回环地址（127.0.0.1 / ::1）可直接访问；设置 `MA3_METRICS_TOKEN` 时，非回环请求需携带 `Authorization: Bearer <token>`。其他请求返回 404，不暴露是否存在该端点。
+- **`MA3_LISTEN` 回退**：绑定地址优先 `MA3_BIND`，未设置时回退到既有蓝绿脚本使用的 `MA3_LISTEN`，默认 `127.0.0.1:8000`。
+- **数据库连接池大小**：由 `MA3_DB_MAX_CONNECTIONS` 显式配置（默认 20），不再按 worker 并发数计算。

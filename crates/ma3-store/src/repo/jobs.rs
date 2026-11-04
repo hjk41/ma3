@@ -99,6 +99,25 @@ pub async fn claim(
     Ok(jobs)
 }
 
+/// Number of outstanding (not done) jobs per kind, for the metrics gauge.
+pub async fn pending_counts(pool: &PgPool) -> Result<Vec<(String, i64)>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT kind, count(*) AS "pending!"
+        FROM jobs
+        WHERE done_at IS NULL
+        GROUP BY kind
+        ORDER BY kind
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.kind, row.pending))
+        .collect())
+}
+
 /// Mark the first outstanding job with `dedupe_key` as completed.
 ///
 /// Used to cancel a scheduled `publish_pending` job when the author publishes

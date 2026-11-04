@@ -1,31 +1,73 @@
 #!/usr/bin/env bash
-# Rust-first deployment driver. Never runs the Python application.
-# Packages immutable releases/<sha>/{bin/ma3,code/client,code/rust/dist}.
+# ma3 v2 deployment driver.
+#
 # Usage: ./deploy/rust/deploy.sh <config.env> [deploy|rollback|status]
-# Config keys are the existing deploy env names plus:
-#   RUST_TARGET (optional cross target), SERVICE_VERSION (semver),
-#   PORT_A/PORT_B, CADDY_UPSTREAM_FILE, CADDY_RELOAD_CMD
+#
+# The config file is host-owned and provides:
+#   REMOTE_HOST, REMOTE_USER, REMOTE_DIR, ALLOWED_HOSTS
+#   optional: SSH_KEY, PORT_A/PORT_B, CADDY_UPSTREAM_FILE, CADDY_RELOAD_CMD,
+#             MA3_ENV_FILE, SERVICE_VERSION / MA3_SERVICE_VERSION,
+#             HEALTH_TIMEOUT_SEC, DRAIN_SEC, RELEASES_DIR and *SMOKE_CMD gates.
+#
+# A v2 release contains only the immutable binary (static web assets are
+# embedded in it). `ma3 migrate` runs remotely with the env file before the
+# blue/green switch; a failed migration aborts the deploy.
 set -euo pipefail
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-CONFIG="${1:-${DEPLOY_CONFIG:-}}"; ACTION="${2:-deploy}"
-[[ -f "$CONFIG" ]] || { echo "config not found: $CONFIG" >&2; exit 2; }
+CONFIG="${1:-${DEPLOY_CONFIG:-}}"
+ACTION="${2:-deploy}"
+[[ -n "$CONFIG" && -f "$CONFIG" ]] || {
+  echo "config not found: ${CONFIG:-<empty>}" >&2
+  exit 2
+}
+# shellcheck disable=SC1090
 set -a; source "$CONFIG"; set +a
-: "${REMOTE_HOST:?}"; : "${REMOTE_USER:?}"; : "${REMOTE_DIR:?}"
+
+: "${REMOTE_HOST:?}"
+: "${REMOTE_USER:?}"
+: "${REMOTE_DIR:?}"
 : "${ALLOWED_HOSTS:?}"
-PORT_A="${PORT_A:-8000}"; PORT_B="${PORT_B:-8001}"
+
+PORT_A="${PORT_A:-8000}"
+PORT_B="${PORT_B:-8001}"
 SERVICE_VERSION="${SERVICE_VERSION:-${MA3_SERVICE_VERSION:-}}"
-MA3_ENV_FILE="${MA3_ENV_FILE:-$REMOTE_DIR/ma3-rust.env}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"; SSH="ssh -i $SSH_KEY -o ConnectTimeout=15"
-guard=0; for h in $ALLOWED_HOSTS; do [[ "$REMOTE_HOST" == "$h" ]] && guard=1; done
-[[ "$guard" -eq 1 ]] || { echo "REFUSING host $REMOTE_HOST" >&2; exit 2; }
+MA3_ENV_FILE="${MA3_ENV_FILE:-$REMOTE_DIR/ma3-v2.env}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa}"
+
+guard=0
+# ALLOWED_HOSTS is intentionally word-split.
+# shellcheck disable=SC2086
+for host in $ALLOWED_HOSTS; do
+  [[ "$REMOTE_HOST" == "$host" ]] && guard=1
+done
+[[ "$guard" -eq 1 ]] || {
+  echo "REFUSING host $REMOTE_HOST (not in ALLOWED_HOSTS)" >&2
+  exit 2
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+ssh_run() {
+  ssh -i "$SSH_KEY" -o ConnectTimeout=15 "$REMOTE_USER@$REMOTE_HOST" "$@"
+}
+
+scp_put() {
+  scp -q -i "$SSH_KEY" "$1" "$REMOTE_USER@$REMOTE_HOST:$2"
+}
 
 REMOTE_ENV=""
 add_env() {
-  local assignment
-  assignment="$(printf '%q=%q' "$1" "$2")"
-  REMOTE_ENV="${REMOTE_ENV}${assignment} "
+  REMOTE_ENV="${REMOTE_ENV}$(printf '%q=%q' "$1" "$2") "
 }
+
 add_common_env() {
   add_env RUN_DIR "$REMOTE_DIR"
   add_env PORT_A "$PORT_A"
@@ -44,19 +86,22 @@ add_common_env() {
   add_env ROLLBACK_READINESS_CMD "${ROLLBACK_READINESS_CMD:-}"
   add_env ROLLBACK_PUBLIC_SMOKE_CMD "${ROLLBACK_PUBLIC_SMOKE_CMD:-}"
 }
+
 run_remote_bluegreen() {
-  local action="$1" cmd
+  local action="$1" cmd arg
   shift
   cmd="env ${REMOTE_ENV}$(printf '%q ' "$REMOTE_DIR/bin/bluegreen.sh")$(printf '%q' "$action")"
-  local arg
-  for arg in "$@"; do cmd="${cmd} $(printf '%q' "$arg")"; done
-  $SSH "$REMOTE_USER@$REMOTE_HOST" "$cmd"
+  for arg in "$@"; do
+    cmd="${cmd} $(printf '%q' "$arg")"
+  done
+  ssh_run "$cmd"
 }
 
 add_common_env
+
 if [[ "$ACTION" == "rollback" || "$ACTION" == "status" ]]; then
-  if ! $SSH "$REMOTE_USER@$REMOTE_HOST" "test -x $(printf '%q' "$REMOTE_DIR/bin/bluegreen.sh")"; then
-    echo "remote bluegreen helper missing; run a Rust deploy first" >&2
+  if ! ssh_run "test -x $(printf '%q' "$REMOTE_DIR/bin/bluegreen.sh")"; then
+    echo "remote bluegreen helper missing; run a v2 deploy first" >&2
     exit 2
   fi
   add_env ASSET_DIR "${ASSET_DIR:-}"
@@ -64,56 +109,53 @@ if [[ "$ACTION" == "rollback" || "$ACTION" == "status" ]]; then
   exit $?
 fi
 
-fail() { echo "deploy: $*" >&2; exit 1; }
+[[ "$ACTION" == "deploy" ]] || {
+  echo "usage: $0 <config.env> [deploy|rollback|status]" >&2
+  exit 2
+}
 
-CLIENT_SOURCE_DIR="$REPO_DIR/code/client"
-DIST_DIR="${MA3_RUST_DIST_DIR:-$REPO_DIR/code/rust/dist}"
-if [[ "$DIST_DIR" != /* ]]; then
-  DIST_DIR="$REPO_DIR/$DIST_DIR"
-fi
-[[ -d "$CLIENT_SOURCE_DIR" ]] || fail "client bundle source not found: $CLIENT_SOURCE_DIR"
-for rel in \
-  agent-onboarding.md connect.md \
-  templates/ma3-agent-policy.mdc templates/ma3-client.env.example \
-  skills/ma3/SKILL.md scripts/sync_ma3_client.sh scripts/sync_ma3_client.py \
-  lib/ma3_sync_core.py
-do
-  [[ -f "$CLIENT_SOURCE_DIR/$rel" ]] || fail "client bundle source missing: $CLIENT_SOURCE_DIR/$rel"
-done
-[[ -d "$DIST_DIR" ]] || fail "Rust client artifact dir not found: $DIST_DIR (run deploy/rust/build-artifacts.sh)"
-DIST_DIR="$(cd "$DIST_DIR" 2>/dev/null && pwd -P)" || fail "cannot resolve Rust client artifact dir: $DIST_DIR"
-client_targets=()
-for artifact_dir in "$DIST_DIR"/*/; do
-  [[ -d "$artifact_dir" ]] || continue
-  target_name="$(basename "${artifact_dir%/}")"
-  [[ "$target_name" == .* ]] && continue
-  artifact="${artifact_dir%/}/ma3"
-  if [[ -f "$artifact" && -s "$artifact" && -x "$artifact" ]]; then
-    client_targets+=("$target_name")
-  fi
-done
-[[ ${#client_targets[@]} -gt 0 ]] || fail "no real Rust client artifacts (<target>/ma3) in $DIST_DIR; refusing to publish an empty bootstrap"
-printf 'client bundle: %s\n' "$CLIENT_SOURCE_DIR"
-printf 'rust client targets: %s\n' "${client_targets[*]}"
+fail() {
+  echo "deploy: $*" >&2
+  exit 1
+}
 
-# Build the immutable Rust release locally (or use MA3_RUST_BINARY).
+# Build (or accept) a Linux x86_64 binary. There is no client bundle.
 if [[ -z "${MA3_RUST_BINARY:-}" ]]; then
-  target_args=(); [[ -n "${RUST_TARGET:-}" ]] && target_args=(--target "$RUST_TARGET")
-  (cd "$REPO_DIR" && cargo build --release -p ma3 --bin ma3 "${target_args[@]}")
-  if [[ -n "${RUST_TARGET:-}" ]]; then MA3_RUST_BINARY="$REPO_DIR/target/$RUST_TARGET/release/ma3"; else MA3_RUST_BINARY="$REPO_DIR/target/release/ma3"; fi
+  echo "building the linux x86_64 binary with deploy/rust/build-linux.sh"
+  "$SCRIPT_DIR/build-linux.sh"
+  MA3_RUST_BINARY="$REPO_DIR/.tools/linux-build/target-v2/release/ma3"
 fi
-[[ -x "$MA3_RUST_BINARY" ]] || { echo "binary missing: $MA3_RUST_BINARY" >&2; exit 1; }
-SHA="$(shasum -a 256 "$MA3_RUST_BINARY" | awk '{print $1}')"
-RELEASE_ID="${DEPLOY_GIT_COMMIT:-$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "$SHA")}"
+
+[[ -x "$MA3_RUST_BINARY" ]] || fail "binary missing or not executable: $MA3_RUST_BINARY"
+if ! file "$MA3_RUST_BINARY" | grep -q 'ELF 64-bit.*x86-64'; then
+  file "$MA3_RUST_BINARY" >&2 || true
+  fail "MA3_RUST_BINARY must be a Linux x86_64 ELF binary"
+fi
+
+SHA="$(sha256_of "$MA3_RUST_BINARY")"
+RELEASE_ID="${DEPLOY_GIT_COMMIT:-$SHA}"
 RELEASE_DIR="$REMOTE_DIR/releases/$SHA"
-$SSH "$REMOTE_USER@$REMOTE_HOST" "mkdir -p '$RELEASE_DIR/bin' '$RELEASE_DIR/code/client' '$RELEASE_DIR/code/rust/dist' '$REMOTE_DIR/bin' '$REMOTE_DIR/data' '$REMOTE_DIR/logs'"
-scp -q -i "$SSH_KEY" "$MA3_RUST_BINARY" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/bin/ma3"
-rsync -az -e "ssh -i $SSH_KEY" --delete --copy-links "$CLIENT_SOURCE_DIR/" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/code/client/"
-rsync -az -e "ssh -i $SSH_KEY" --delete --copy-links "$DIST_DIR/" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/code/rust/dist/"
-rsync -az -e "ssh -i $SSH_KEY" "$SCRIPT_DIR/bluegreen.sh" "$SCRIPT_DIR/run-active.sh" \
+
+echo "release: $RELEASE_ID ($SHA)"
+echo "binary:  $MA3_RUST_BINARY"
+
+ssh_run "mkdir -p $(printf '%q' "$RELEASE_DIR/bin") $(printf '%q' "$REMOTE_DIR/bin") $(printf '%q' "$REMOTE_DIR/data") $(printf '%q' "$REMOTE_DIR/logs")"
+scp_put "$MA3_RUST_BINARY" "$RELEASE_DIR/bin/ma3"
+
+rsync -az -e "ssh -i $SSH_KEY" \
+  "$SCRIPT_DIR/bluegreen.sh" "$SCRIPT_DIR/run-active.sh" \
   "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/bin/"
-scp -q -i "$SSH_KEY" "$SCRIPT_DIR/ma3-active.service" "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/bin/ma3-active.service"
-$SSH "$REMOTE_USER@$REMOTE_HOST" "chmod 0755 '$RELEASE_DIR/bin/ma3' '$REMOTE_DIR/bin/bluegreen.sh' '$REMOTE_DIR/bin/run-active.sh' && chmod 0644 '$REMOTE_DIR/bin/ma3-active.service' && printf '%s\n' '$RELEASE_ID' > '$RELEASE_DIR/.release'"
+scp_put "$SCRIPT_DIR/ma3-active.service" "$REMOTE_DIR/bin/ma3-active.service"
+
+ssh_run "chmod 0755 $(printf '%q' "$RELEASE_DIR/bin/ma3") $(printf '%q' "$REMOTE_DIR/bin/bluegreen.sh") $(printf '%q' "$REMOTE_DIR/bin/run-active.sh") && chmod 0644 $(printf '%q' "$REMOTE_DIR/bin/ma3-active.service") && printf '%s\n' $(printf '%q' "$RELEASE_ID") > $(printf '%q' "$RELEASE_DIR/.release")"
+
+# Migrate before touching the live slot. Any failure aborts the deploy.
+MIGRATE_CMD="set -a; . $(printf '%q' "$MA3_ENV_FILE"); set +a; $(printf '%q' "$RELEASE_DIR/bin/ma3") migrate"
+echo "running ma3 migrate on $REMOTE_HOST (env: $MA3_ENV_FILE)"
+if ! ssh_run "bash -lc $(printf '%q' "$MIGRATE_CMD")"; then
+  fail "remote ma3 migrate failed; live release was not switched"
+fi
+
 add_env BINARY "$RELEASE_DIR/bin/ma3"
 add_env RELEASE_ID "$RELEASE_ID"
 add_env ASSET_DIR "$RELEASE_DIR"

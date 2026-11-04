@@ -103,7 +103,8 @@ pub async fn run(ctx: &AppCtx, opts: MigrateOptions) -> Result<MigrationReport> 
     )
     .await?;
 
-    let verified = verify::run_on(&mut tx, &data, &plan, ctx, &opts, secret.as_deref()).await?;
+    let mut verified =
+        verify::run_on(&mut tx, &data, &plan, ctx, &opts, secret.as_deref(), false).await?;
 
     if opts.dry_run {
         tx.rollback().await?;
@@ -117,6 +118,10 @@ pub async fn run(ctx: &AppCtx, opts: MigrateOptions) -> Result<MigrationReport> 
     }
 
     tx.commit().await?;
+
+    // V11 needs committed rows and reads through the pool, so it runs now.
+    let v11 = verify::search_check(ctx).await?;
+    verify::replace_check(&mut verified, v11);
 
     let mut publish_jobs = 0;
     let mut embed_jobs = 0;
@@ -187,7 +192,7 @@ pub async fn verify(ctx: &AppCtx, opts: &MigrateOptions) -> Result<VerifyReport>
     let data = source::load(&mut conn).await?;
     let plan = plan::build(&data, ctx.clock.now())?;
     let secret = v1_secret(opts);
-    verify::run_on(&mut conn, &data, &plan, ctx, opts, secret.as_deref()).await
+    verify::run_on(&mut conn, &data, &plan, ctx, opts, secret.as_deref(), true).await
 }
 
 /// Human-readable report used by the CLI.

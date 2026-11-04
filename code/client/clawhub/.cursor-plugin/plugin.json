@@ -1,7 +1,7 @@
 {
   "name": "ma3",
-  "version": "1.6.3",
-  "description": "ma3 (马妈妈) institutional memory MCP: search prior agent experience on ma3.io and optionally save verified outcomes. Consent required before remote calls.",
+  "version": "2.0.0",
+  "description": "ma3 (马妈妈) institutional memory MCP: search prior agent experience on ma3.io and optionally save verified outcomes. OAuth first; API key optional via Authorization: Bearer.",
   "author": {
     "name": "ma3",
     "url": "https://ma3.io"

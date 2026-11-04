@@ -2,6 +2,11 @@
 *
 !Cargo.toml
 !Cargo.lock
+!.sqlx
+!.sqlx/**
+
+!crates
+!crates/**
 
 !deploy/
 deploy/*
@@ -9,21 +14,13 @@ deploy/*
 deploy/self-host/*
 !deploy/self-host/Dockerfile
 
-!code/
-code/*
-!code/rust/
-code/rust/*
-!code/rust/ma3/
-code/rust/ma3/*
-!code/rust/ma3/Cargo.toml
-!code/rust/ma3/src/
-!code/rust/ma3/src/**
+!code
+!code/client
+!code/client/skills
+!code/client/skills/ma3
+!code/client/skills/ma3/SKILL.md
 
-!code/client/
-!code/client/**
-
-# Re-exclude secrets, local environments, caches and runtime data inside the
-# allowlisted trees. Keep checked-in *.example templates.
+# Re-exclude secrets, local environments, caches and runtime data.
 **/.env
 **/.env.*
 **/*.env

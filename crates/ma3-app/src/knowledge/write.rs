@@ -71,6 +71,7 @@ pub async fn write(
     let findings = secrets::scan_content(&validated);
     if !findings.is_empty() {
         if is_commons {
+            crate::metrics::secret_rejection();
             return Err(AppError::SecretDetected(findings));
         }
         let redacted = common::redact_content(&mut content);
@@ -106,6 +107,7 @@ pub async fn write(
                     .map(|candidate| candidate.similarity)
                     .fold(0.0, f64::max);
                 if max >= ctx.config.dedupe_block && !params.confirm_new {
+                    crate::metrics::dedupe_block();
                     return Err(AppError::DuplicateSuspected(
                         candidates
                             .into_iter()

@@ -150,6 +150,7 @@ impl Worker {
 async fn execute_job(ctx: AppCtx, registry: Arc<JobRegistry>, job: Job) {
     let Some(handler) = registry.handler(&job.kind) else {
         let message = format!("unknown job kind: {}", job.kind);
+        crate::metrics::job_failed(&job.kind);
         tracing::error!(job_id = job.id, kind = %job.kind, "{message}");
         if let Err(err) = jobs::fail(
             &ctx.pool,
@@ -171,6 +172,7 @@ async fn execute_job(ctx: AppCtx, registry: Arc<JobRegistry>, job: Job) {
             }
         }
         Err(err) => {
+            crate::metrics::job_failed(&job.kind);
             let backoff = backoff_for_attempts(job.attempts);
             tracing::warn!(
                 job_id = job.id,

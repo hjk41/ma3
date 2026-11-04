@@ -143,6 +143,7 @@ pub async fn search(
     let fused = ranking::rrf_fuse(&channels, &identifier_hits);
     if fused.is_empty() {
         log_search(ctx, who, &params, &[], started.elapsed().as_millis() as i32).await?;
+        crate::metrics::search_result_count(params.scope.as_str(), 0);
         return Ok(SearchResponse {
             results: Vec::new(),
             notice,
@@ -351,6 +352,7 @@ pub async fn search(
         });
     }
 
+    crate::metrics::search_result_count(params.scope.as_str(), results.len());
     Ok(SearchResponse { results, notice })
 }
 

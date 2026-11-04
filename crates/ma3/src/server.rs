@@ -30,13 +30,22 @@ pub fn router_with_ctx(ctx: AppCtx) -> Router {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .with_state(ctx.clone());
-    health.merge(ma3_web::router(ctx))
+    health
+        .merge(ma3_web::router(ctx))
+        .layer(axum::middleware::from_fn(
+            ma3_web::middleware::metrics::http_metrics,
+        ))
 }
 
-async fn healthz() -> Json<Value> {
+async fn healthz(State(ctx): State<AppCtx>) -> Json<Value> {
+    let version = ctx
+        .config
+        .service_version
+        .clone()
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
     Json(json!({
         "status": "ok",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": version,
     }))
 }
 
@@ -96,12 +105,7 @@ pub fn init_tracing(json: bool) {
 
 /// Run the HTTP server plus background worker and scheduler until shutdown.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
-    // HTTP handlers and job workers share the pool; size it for both.
-    let pool_size = u32::try_from(config.worker_concurrency)
-        .unwrap_or(u32::MAX)
-        .saturating_add(16)
-        .max(20);
-    let pool = db::connect(&config.database_url, pool_size).await?;
+    let pool = db::connect(&config.database_url, config.db_max_connections).await?;
 
     let token = CancellationToken::new();
     let mut ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
@@ -125,6 +129,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);
     let registry = Arc::new(registry);
+    let job_kinds: Vec<&'static str> = registry.kinds().collect();
 
     let worker_config = WorkerConfig {
         worker_id: format!("ma3-{}", std::process::id()),
@@ -147,6 +152,13 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         ma3_app::knowledge::jobs::run_scheduler(reputation_pool, reputation_token).await
     });
 
+    let metrics_token = token.clone();
+    let metrics_pool = pool.clone();
+    let metrics_task =
+        tokio::spawn(
+            async move { refresh_job_gauges(metrics_pool, metrics_token, job_kinds).await },
+        );
+
     let app = router_with_ctx(ctx);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(
@@ -156,17 +168,46 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         "ma3 listening"
     );
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     tracing::info!("shutdown signal received");
     token.cancel();
     let _ = worker_task.await;
     let _ = scheduler_task.await;
     let _ = reputation_task.await;
+    let _ = metrics_task.await;
 
     Ok(())
+}
+
+/// Refresh `ma3_jobs_pending{kind}` from the jobs table every 30 seconds.
+async fn refresh_job_gauges(
+    pool: PgPool,
+    token: CancellationToken,
+    known_kinds: Vec<&'static str>,
+) {
+    loop {
+        match ma3_store::repo::jobs::pending_counts(&pool).await {
+            Ok(counts) => {
+                for kind in &known_kinds {
+                    ma3_app::metrics::set_jobs_pending(kind, 0);
+                }
+                for (kind, pending) in counts {
+                    ma3_app::metrics::set_jobs_pending(&kind, pending);
+                }
+            }
+            Err(error) => tracing::error!(error = %error, "failed to refresh job gauges"),
+        }
+        tokio::select! {
+            _ = token.cancelled() => break,
+            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
+        }
+    }
 }
 
 fn build_idp(config: &Config) -> anyhow::Result<Option<Arc<dyn IdentityProvider>>> {

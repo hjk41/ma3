@@ -213,7 +213,13 @@ impl Embedder for DashScopeEmbedder {
         anyhow::ensure!(!documents.is_empty(), "no embedding inputs supplied");
         let mut out = Vec::with_capacity(documents.len());
         for chunk in documents.chunks(MAX_BATCH) {
-            out.extend(self.embed_batch(chunk).await?);
+            match self.embed_batch(chunk).await {
+                Ok(vectors) => out.extend(vectors),
+                Err(error) => {
+                    crate::metrics::embedding_error();
+                    return Err(error);
+                }
+            }
         }
         Ok(out)
     }
