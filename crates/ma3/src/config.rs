@@ -221,6 +221,23 @@ impl Config {
         })
     }
 
+    /// Application-level config handed to `ma3-app` services.
+    pub fn app_config(&self) -> Result<ma3_app::context::AppConfig> {
+        Ok(ma3_app::context::AppConfig {
+            mode: match self.mode {
+                Mode::Saas => ma3_app::context::Mode::Saas,
+                Mode::Selfhost => ma3_app::context::Mode::SelfHost,
+            },
+            public_base_url: url::Url::parse(&self.public_base_url)
+                .with_context(|| format!("invalid public base URL: {}", self.public_base_url))?,
+            secret_key: self.secret_key.as_ref().map(|key| *key.as_bytes()),
+            admin_user_ids: self.admin_user_ids.iter().cloned().collect(),
+            commons_enabled: self.commons_enabled,
+            dedupe_block: 0.85,
+            dedupe_warn: 0.80,
+        })
+    }
+
     /// Configuration rendered as JSON with every secret masked.
     pub fn redacted(&self) -> Value {
         json!({

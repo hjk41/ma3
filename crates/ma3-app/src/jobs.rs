@@ -14,29 +14,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use crate::ports::{Clock, SystemClock};
-
-/// Shared context passed to every job handler.
-#[derive(Clone)]
-pub struct AppCtx {
-    pub pool: PgPool,
-    pub clock: Arc<dyn Clock>,
-}
-
-impl AppCtx {
-    /// Context using the system clock.
-    pub fn new(pool: PgPool) -> Self {
-        Self {
-            pool,
-            clock: Arc::new(SystemClock),
-        }
-    }
-
-    /// Context with an injected clock (tests).
-    pub fn with_clock(pool: PgPool, clock: Arc<dyn Clock>) -> Self {
-        Self { pool, clock }
-    }
-}
+pub use crate::context::AppCtx;
 
 /// Boxed async handler.
 pub type JobHandler =

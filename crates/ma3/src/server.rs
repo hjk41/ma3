@@ -100,7 +100,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
 
     let token = CancellationToken::new();
-    let ctx = AppCtx::new(pool.clone());
+    let ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
 
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);

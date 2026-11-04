@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO rate_counters (subject, bucket, count, expires_at)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (subject, bucket)\n        DO UPDATE SET count = rate_counters.count + EXCLUDED.count\n        RETURNING count\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3fb85961c268d56560b983a8532376fd211de1468b62bb568dce030b6a833d05"
+}

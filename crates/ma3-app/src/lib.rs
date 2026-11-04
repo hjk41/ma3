@@ -1,8 +1,12 @@
 //! Application use-case services shared by MCP and web.
 
 pub mod account;
+pub mod actor;
 pub mod adapters;
 pub mod billing;
+pub mod context;
+pub mod crypto;
+pub mod error;
 pub mod jobs;
 pub mod knowledge;
 pub mod moderation;
