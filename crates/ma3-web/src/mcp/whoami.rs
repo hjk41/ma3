@@ -161,7 +161,11 @@ pub async fn build(ctx: &AppCtx, who: &ma3_app::actor::RequestActor) -> AppResul
             commons_reads_today: usage.commons_reads_today,
         },
         server: WhoamiServer {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: ctx
+                .config
+                .service_version
+                .clone()
+                .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned()),
             embedding: embedding_status(ctx).await,
             time: ctx.clock.now(),
         },

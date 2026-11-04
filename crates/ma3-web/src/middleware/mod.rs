@@ -1,6 +1,7 @@
 //! Authentication, CSRF, rate limiting and signed cookies.
 
 pub mod cookies;
+pub mod metrics;
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -138,7 +139,7 @@ fn retry_after_secs(now: chrono::DateTime<chrono::Utc>) -> u64 {
 /// Per-user / per-IP minute-window rate limiting.
 pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    if matches!(path, "/healthz" | "/readyz") || path.starts_with("/.well-known/") {
+    if matches!(path, "/healthz" | "/readyz" | "/metrics") || path.starts_with("/.well-known/") {
         return next.run(req).await;
     }
 
@@ -171,6 +172,10 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
     };
 
     if count as u64 > u64::from(limit) {
+        ma3_app::metrics::rate_limited(match &actor {
+            Some(_) => "user",
+            None => "ip",
+        });
         let retry = retry_after_secs(now);
         let mut response = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
         if let Ok(value) = axum::http::HeaderValue::from_str(&retry.to_string()) {

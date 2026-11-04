@@ -131,6 +131,9 @@ pub struct Config {
     pub admin_user_ids: Vec<String>,
     pub bind: SocketAddr,
     pub worker_concurrency: usize,
+    pub db_max_connections: u32,
+    pub service_version: Option<String>,
+    pub metrics_token: Option<String>,
     pub commons_enabled: bool,
     pub log_format_json: bool,
     pub authing: Option<AuthingConfig>,
@@ -143,27 +146,36 @@ pub struct Config {
 impl Config {
     /// Load and validate configuration from the process environment.
     pub fn from_env() -> Result<Self> {
-        let mode = match env_opt("MA3_MODE")? {
+        Self::from_lookup(env_opt)
+    }
+
+    /// Load configuration through an arbitrary lookup (unit tests).
+    fn from_lookup<F>(get: F) -> Result<Self>
+    where
+        F: Fn(&str) -> Result<Option<String>>,
+    {
+        let get = &get;
+        let mode = match get("MA3_MODE")? {
             Some(raw) => Mode::parse(&raw)?,
             None => Mode::Saas,
         };
 
-        let database_url = env_opt("MA3_DATABASE_URL")?
-            .or(env_opt("DATABASE_URL")?)
+        let database_url = get("MA3_DATABASE_URL")?
+            .or(get("DATABASE_URL")?)
             .context("MA3_DATABASE_URL (or DATABASE_URL) is required")?;
 
         let public_base_url =
-            env_opt("MA3_PUBLIC_BASE_URL")?.unwrap_or_else(|| "http://localhost:8000".to_string());
+            get("MA3_PUBLIC_BASE_URL")?.unwrap_or_else(|| "http://localhost:8000".to_string());
         url::Url::parse(&public_base_url).with_context(|| {
             format!("MA3_PUBLIC_BASE_URL is not a valid URL: {public_base_url}")
         })?;
 
-        let secret_key = match env_opt("MA3_SECRET_KEY")? {
+        let secret_key = match get("MA3_SECRET_KEY")? {
             Some(raw) => Some(SecretKey::parse(&raw)?),
             None => None,
         };
 
-        let admin_user_ids = env_opt("MA3_ADMIN_USER_IDS")?
+        let admin_user_ids = get("MA3_ADMIN_USER_IDS")?
             .map(|raw| {
                 raw.split(',')
                     .map(str::trim)
@@ -173,12 +185,16 @@ impl Config {
             })
             .unwrap_or_default();
 
-        let bind = env_opt("MA3_BIND")?
-            .unwrap_or_else(|| "127.0.0.1:8000".to_string())
-            .parse::<SocketAddr>()
-            .context("MA3_BIND must be a socket address like 127.0.0.1:8000")?;
+        // Blue/green starts instances with MA3_LISTEN; operators may also set
+        // MA3_BIND explicitly. MA3_BIND wins when both are present.
+        let bind_raw = get("MA3_BIND")?
+            .or(get("MA3_LISTEN")?)
+            .unwrap_or_else(|| "127.0.0.1:8000".to_string());
+        let bind = bind_raw.parse::<SocketAddr>().with_context(|| {
+            format!("MA3_BIND/MA3_LISTEN must be a socket address, got {bind_raw}")
+        })?;
 
-        let worker_concurrency = match env_opt("MA3_WORKER_CONCURRENCY")? {
+        let worker_concurrency = match get("MA3_WORKER_CONCURRENCY")? {
             Some(raw) => raw
                 .parse::<usize>()
                 .context("MA3_WORKER_CONCURRENCY must be a positive integer")?,
@@ -188,20 +204,33 @@ impl Config {
             bail!("MA3_WORKER_CONCURRENCY must be greater than zero");
         }
 
-        let commons_enabled = match env_opt("MA3_COMMONS_ENABLED")? {
+        let db_max_connections = match get("MA3_DB_MAX_CONNECTIONS")? {
+            Some(raw) => raw
+                .parse::<u32>()
+                .context("MA3_DB_MAX_CONNECTIONS must be a positive integer")?,
+            None => 20,
+        };
+        if db_max_connections == 0 {
+            bail!("MA3_DB_MAX_CONNECTIONS must be greater than zero");
+        }
+
+        let service_version = get("MA3_SERVICE_VERSION")?;
+        let metrics_token = get("MA3_METRICS_TOKEN")?;
+
+        let commons_enabled = match get("MA3_COMMONS_ENABLED")? {
             Some(raw) => parse_bool("MA3_COMMONS_ENABLED", &raw)?,
             None => mode == Mode::Saas,
         };
 
-        let log_format_json = env_opt("MA3_LOG_FORMAT")?
+        let log_format_json = get("MA3_LOG_FORMAT")?
             .map(|raw| raw.eq_ignore_ascii_case("json"))
             .unwrap_or(false);
 
-        let authing = load_authing()?;
-        let oidc = load_oidc()?;
-        let embedding = load_embedding()?;
-        let paddle = load_paddle()?;
-        let mail = load_mail()?;
+        let authing = load_authing(get)?;
+        let oidc = load_oidc(get)?;
+        let embedding = load_embedding(get)?;
+        let paddle = load_paddle(get)?;
+        let mail = load_mail(get)?;
 
         Ok(Self {
             mode,
@@ -211,6 +240,9 @@ impl Config {
             admin_user_ids,
             bind,
             worker_concurrency,
+            db_max_connections,
+            service_version,
+            metrics_token,
             commons_enabled,
             log_format_json,
             authing,
@@ -219,6 +251,20 @@ impl Config {
             paddle,
             mail,
         })
+    }
+
+    /// Require `MA3_SECRET_KEY` for commands that touch credentials.
+    pub fn require_secret_key(&self) -> Result<&SecretKey> {
+        self.secret_key
+            .as_ref()
+            .context("MA3_SECRET_KEY is required for serve and migrate-v1")
+    }
+
+    /// Reported by `/healthz` and `ma3_whoami`.
+    pub fn reported_version(&self) -> String {
+        self.service_version
+            .clone()
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
     }
 
     /// Application-level config handed to `ma3-app` services.
@@ -235,6 +281,8 @@ impl Config {
             commons_enabled: self.commons_enabled,
             dedupe_block: 0.85,
             dedupe_warn: 0.80,
+            service_version: self.service_version.clone(),
+            metrics_token: self.metrics_token.clone(),
         })
     }
 
@@ -248,6 +296,9 @@ impl Config {
             "admin_user_ids": self.admin_user_ids,
             "bind": self.bind.to_string(),
             "worker_concurrency": self.worker_concurrency,
+            "db_max_connections": self.db_max_connections,
+            "service_version": self.service_version,
+            "metrics_token": if self.metrics_token.is_some() { "<set>" } else { "<unset>" },
             "commons_enabled": self.commons_enabled,
             "log_format": if self.log_format_json { "json" } else { "pretty" },
             "authing": self.authing.as_ref().map(|c| json!({
@@ -324,15 +375,22 @@ fn required_group(
     Ok(Some(collected))
 }
 
-fn load_authing() -> Result<Option<AuthingConfig>> {
+fn load_authing<F>(get: &F) -> Result<Option<AuthingConfig>>
+where
+    F: Fn(&str) -> Result<Option<String>>,
+{
+    // v1 used APP_ID / APP_SECRET; accept both names so the production env
+    // file can be reused during cutover.
+    let client_id = get("MA3_AUTHING_CLIENT_ID")?.or(get("MA3_AUTHING_APP_ID")?);
+    let client_secret = get("MA3_AUTHING_CLIENT_SECRET")?.or(get("MA3_AUTHING_APP_SECRET")?);
     let Some(values) = required_group(
         "Authing",
         &[
-            ("MA3_AUTHING_ISSUER", env_opt("MA3_AUTHING_ISSUER")?),
-            ("MA3_AUTHING_CLIENT_ID", env_opt("MA3_AUTHING_CLIENT_ID")?),
+            ("MA3_AUTHING_ISSUER", get("MA3_AUTHING_ISSUER")?),
+            ("MA3_AUTHING_CLIENT_ID (or MA3_AUTHING_APP_ID)", client_id),
             (
-                "MA3_AUTHING_CLIENT_SECRET",
-                env_opt("MA3_AUTHING_CLIENT_SECRET")?,
+                "MA3_AUTHING_CLIENT_SECRET (or MA3_AUTHING_APP_SECRET)",
+                client_secret,
             ),
         ],
     )?
@@ -347,13 +405,16 @@ fn load_authing() -> Result<Option<AuthingConfig>> {
     }))
 }
 
-fn load_oidc() -> Result<Option<OidcConfig>> {
+fn load_oidc<F>(get: &F) -> Result<Option<OidcConfig>>
+where
+    F: Fn(&str) -> Result<Option<String>>,
+{
     let Some(values) = required_group(
         "OIDC",
         &[
-            ("MA3_OIDC_ISSUER", env_opt("MA3_OIDC_ISSUER")?),
-            ("MA3_OIDC_CLIENT_ID", env_opt("MA3_OIDC_CLIENT_ID")?),
-            ("MA3_OIDC_CLIENT_SECRET", env_opt("MA3_OIDC_CLIENT_SECRET")?),
+            ("MA3_OIDC_ISSUER", get("MA3_OIDC_ISSUER")?),
+            ("MA3_OIDC_CLIENT_ID", get("MA3_OIDC_CLIENT_ID")?),
+            ("MA3_OIDC_CLIENT_SECRET", get("MA3_OIDC_CLIENT_SECRET")?),
         ],
     )?
     else {
@@ -367,14 +428,17 @@ fn load_oidc() -> Result<Option<OidcConfig>> {
     }))
 }
 
-fn load_embedding() -> Result<Option<EmbeddingConfig>> {
-    let dim = env_opt("MA3_EMBEDDING_DIM")?;
+fn load_embedding<F>(get: &F) -> Result<Option<EmbeddingConfig>>
+where
+    F: Fn(&str) -> Result<Option<String>>,
+{
+    let dim = get("MA3_EMBEDDING_DIM")?;
     let Some(values) = required_group(
         "embedding",
         &[
-            ("MA3_EMBEDDING_BASE_URL", env_opt("MA3_EMBEDDING_BASE_URL")?),
-            ("MA3_EMBEDDING_API_KEY", env_opt("MA3_EMBEDDING_API_KEY")?),
-            ("MA3_EMBEDDING_MODEL", env_opt("MA3_EMBEDDING_MODEL")?),
+            ("MA3_EMBEDDING_BASE_URL", get("MA3_EMBEDDING_BASE_URL")?),
+            ("MA3_EMBEDDING_API_KEY", get("MA3_EMBEDDING_API_KEY")?),
+            ("MA3_EMBEDDING_MODEL", get("MA3_EMBEDDING_MODEL")?),
             ("MA3_EMBEDDING_DIM", dim.clone()),
         ],
     )?
@@ -397,17 +461,20 @@ fn load_embedding() -> Result<Option<EmbeddingConfig>> {
     }))
 }
 
-fn load_paddle() -> Result<Option<PaddleConfig>> {
-    let price_ids = env_opt("MA3_PADDLE_PRICE_IDS")?;
+fn load_paddle<F>(get: &F) -> Result<Option<PaddleConfig>>
+where
+    F: Fn(&str) -> Result<Option<String>>,
+{
+    let price_ids = get("MA3_PADDLE_PRICE_IDS")?;
     let Some(values) = required_group(
         "Paddle",
         &[
-            ("MA3_PADDLE_API_KEY", env_opt("MA3_PADDLE_API_KEY")?),
+            ("MA3_PADDLE_API_KEY", get("MA3_PADDLE_API_KEY")?),
             (
                 "MA3_PADDLE_WEBHOOK_SECRET",
-                env_opt("MA3_PADDLE_WEBHOOK_SECRET")?,
+                get("MA3_PADDLE_WEBHOOK_SECRET")?,
             ),
-            ("MA3_PADDLE_ENV", env_opt("MA3_PADDLE_ENV")?),
+            ("MA3_PADDLE_ENV", get("MA3_PADDLE_ENV")?),
         ],
     )?
     else {
@@ -422,13 +489,16 @@ fn load_paddle() -> Result<Option<PaddleConfig>> {
     }))
 }
 
-fn load_mail() -> Result<Option<MailConfig>> {
+fn load_mail<F>(get: &F) -> Result<Option<MailConfig>>
+where
+    F: Fn(&str) -> Result<Option<String>>,
+{
     let Some(values) = required_group(
         "mail",
         &[
-            ("MA3_MAIL_PROVIDER", env_opt("MA3_MAIL_PROVIDER")?),
-            ("MA3_MAIL_API_KEY", env_opt("MA3_MAIL_API_KEY")?),
-            ("MA3_MAIL_FROM", env_opt("MA3_MAIL_FROM")?),
+            ("MA3_MAIL_PROVIDER", get("MA3_MAIL_PROVIDER")?),
+            ("MA3_MAIL_API_KEY", get("MA3_MAIL_API_KEY")?),
+            ("MA3_MAIL_FROM", get("MA3_MAIL_FROM")?),
         ],
     )?
     else {
@@ -440,4 +510,129 @@ fn load_mail() -> Result<Option<MailConfig>> {
         api_key: values[1].clone(),
         from: values[2].clone(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    fn load(values: &[(String, String)]) -> Result<Config> {
+        let map: HashMap<String, String> = values.iter().cloned().collect();
+        Config::from_lookup(|name| Ok(map.get(name).cloned()))
+    }
+
+    fn base(values: &[(&str, &str)]) -> Vec<(String, String)> {
+        let mut all = vec![(
+            "MA3_DATABASE_URL".to_owned(),
+            "postgres://localhost/ma3".to_owned(),
+        )];
+        all.extend(
+            values
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+        );
+        all
+    }
+
+    #[test]
+    fn bind_defaults_to_loopback_8000() {
+        let config = load(&base(&[])).expect("config");
+        assert_eq!(config.bind.to_string(), "127.0.0.1:8000");
+    }
+
+    #[test]
+    fn bind_prefers_ma3_bind_over_ma3_listen() {
+        let config = load(&base(&[
+            ("MA3_BIND", "0.0.0.0:9000"),
+            ("MA3_LISTEN", "127.0.0.1:8001"),
+        ]))
+        .expect("config");
+        assert_eq!(config.bind.to_string(), "0.0.0.0:9000");
+    }
+
+    #[test]
+    fn listen_is_the_bluegreen_fallback() {
+        let config = load(&base(&[("MA3_LISTEN", "127.0.0.1:8001")])).expect("config");
+        assert_eq!(config.bind.to_string(), "127.0.0.1:8001");
+    }
+
+    #[test]
+    fn secret_key_is_optional_but_required_on_demand() {
+        let config = load(&base(&[])).expect("config");
+        assert!(config.secret_key.is_none());
+        assert!(config.require_secret_key().is_err());
+
+        let raw = "a".repeat(64);
+        let config = load(&base(&[("MA3_SECRET_KEY", raw.as_str())])).expect("config");
+        assert_eq!(
+            config.require_secret_key().expect("key").as_bytes().len(),
+            32
+        );
+    }
+
+    #[test]
+    fn authing_accepts_v1_app_id_names() {
+        let config = load(&base(&[
+            ("MA3_AUTHING_ISSUER", "https://authing.example"),
+            ("MA3_AUTHING_APP_ID", "v1-client"),
+            ("MA3_AUTHING_APP_SECRET", "v1-secret"),
+        ]))
+        .expect("config");
+        let authing = config.authing.expect("authing");
+        assert_eq!(authing.client_id, "v1-client");
+        assert_eq!(authing.client_secret, "v1-secret");
+    }
+
+    #[test]
+    fn authing_prefers_v2_names() {
+        let config = load(&base(&[
+            ("MA3_AUTHING_ISSUER", "https://authing.example"),
+            ("MA3_AUTHING_CLIENT_ID", "v2-client"),
+            ("MA3_AUTHING_CLIENT_SECRET", "v2-secret"),
+            ("MA3_AUTHING_APP_ID", "v1-client"),
+            ("MA3_AUTHING_APP_SECRET", "v1-secret"),
+        ]))
+        .expect("config");
+        let authing = config.authing.expect("authing");
+        assert_eq!(authing.client_id, "v2-client");
+        assert_eq!(authing.client_secret, "v2-secret");
+    }
+
+    #[test]
+    fn db_max_connections_defaults_and_validates() {
+        let config = load(&base(&[])).expect("config");
+        assert_eq!(config.db_max_connections, 20);
+
+        let config = load(&base(&[("MA3_DB_MAX_CONNECTIONS", "7")])).expect("config");
+        assert_eq!(config.db_max_connections, 7);
+
+        assert!(load(&base(&[("MA3_DB_MAX_CONNECTIONS", "0")])).is_err());
+        assert!(load(&base(&[("MA3_DB_MAX_CONNECTIONS", "many")])).is_err());
+    }
+
+    #[test]
+    fn service_version_and_metrics_token_are_optional() {
+        let config = load(&base(&[])).expect("config");
+        assert_eq!(config.reported_version(), env!("CARGO_PKG_VERSION"));
+        assert!(config.metrics_token.is_none());
+
+        let config = load(&base(&[
+            ("MA3_SERVICE_VERSION", "2.0.0+abc"),
+            ("MA3_METRICS_TOKEN", "scrape-me"),
+        ]))
+        .expect("config");
+        assert_eq!(config.reported_version(), "2.0.0+abc");
+        assert_eq!(config.metrics_token.as_deref(), Some("scrape-me"));
+    }
+
+    #[test]
+    fn secret_key_redaction_reports_presence() {
+        let raw = "a".repeat(64);
+        let config = load(&base(&[("MA3_SECRET_KEY", raw.as_str())])).expect("config");
+        let redacted = config.redacted();
+        assert_eq!(redacted["secret_key"], "<set>");
+        assert!(!redacted.to_string().contains(&raw));
+    }
 }

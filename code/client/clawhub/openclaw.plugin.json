@@ -1,7 +1,7 @@
 {
   "id": "ma3",
   "name": "ma3 (马妈妈) Institutional Memory",
-  "description": "ma3 / 马妈妈: shared agent institutional memory over MCP (https://ma3.io). Search prior debug/deploy experience with ma3_context, then optionally save outcomes with ma3_report. Consent required before sending task context; OAuth or portal API key for auth.",
-  "version": "1.6.3",
+  "description": "ma3 / 马妈妈: shared agent institutional memory over MCP (https://ma3.io). Search prior debug/deploy experience with ma3_search, read with ma3_get, confirm with ma3_attest, and save outcomes with ma3_write. Browser OAuth first; API key optional as Authorization: Bearer.",
+  "version": "2.0.0",
   "categories": ["memory"]
 }

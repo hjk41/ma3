@@ -299,6 +299,33 @@ pub async fn embedding_target(pool: &PgPool, id: &str) -> Result<Option<Embeddin
     Ok(row)
 }
 
+/// Record ids that need an embedding job, in id order.
+///
+/// When `all` is false only stale records (missing or outdated
+/// `embedding_hash`) are returned. `after` implements keyset pagination.
+pub async fn reembed_targets(
+    pool: &PgPool,
+    all: bool,
+    after: Option<&str>,
+    limit: i64,
+) -> Result<Vec<String>> {
+    let ids = sqlx::query_scalar!(
+        r#"
+        SELECT id FROM records
+        WHERE ($1::text IS NULL OR id > $1)
+          AND ($3::bool OR embedding_hash IS NULL OR embedding_hash <> content_hash)
+        ORDER BY id
+        LIMIT $2
+        "#,
+        after,
+        limit,
+        all,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
 #[derive(sqlx::FromRow)]
 struct EmbeddingRow {
     embedding: Option<pgvector::Vector>,

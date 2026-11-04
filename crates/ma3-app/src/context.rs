@@ -35,6 +35,10 @@ pub struct AppConfig {
     /// Duplicate thresholds (decision L4-6).
     pub dedupe_block: f64,
     pub dedupe_warn: f64,
+    /// `MA3_SERVICE_VERSION`, when set (reported by `/healthz` and `ma3_whoami`).
+    pub service_version: Option<String>,
+    /// `MA3_METRICS_TOKEN`; when set, `/metrics` also accepts this Bearer token.
+    pub metrics_token: Option<String>,
 }
 
 impl AppConfig {
@@ -48,6 +52,8 @@ impl AppConfig {
             commons_enabled: true,
             dedupe_block: 0.85,
             dedupe_warn: 0.80,
+            service_version: None,
+            metrics_token: None,
         }
     }
 

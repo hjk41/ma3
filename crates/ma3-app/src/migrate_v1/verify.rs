@@ -4,12 +4,15 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use ma3_core::model::{Evidence, Step};
+use ma3_core::policy::Actor;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
 
+use crate::actor::{Credential, RequestActor};
 use crate::context::AppCtx;
 use crate::crypto::{decrypt_secret, sha256_hex};
+use crate::knowledge::{self, Scope, SearchParams};
 
 use super::MigrateOptions;
 use super::plan::{Plan, PlannedRecord};
@@ -59,6 +62,7 @@ pub async fn run_on(
     ctx: &AppCtx,
     _opts: &MigrateOptions,
     _v1_secret: Option<&str>,
+    include_search: bool,
 ) -> Result<VerifyReport> {
     let mut checks = Vec::new();
 
@@ -343,14 +347,19 @@ pub async fn run_on(
         valid_keys == plan.active_api_keys.len(),
     ));
 
-    // V11: deferred until knowledge::search lands (M1-B).
-    checks.push(check(
-        "V11",
-        "search smoke (20 titles, top-3 >= 90%)",
-        json!("enabled after knowledge::search is available"),
-        json!("skipped: knowledge::search not available"),
-        true,
-    ));
+    // V11: lexical or vector search smoke test. It needs committed rows, so
+    // `run` evaluates it after commit (and skips it for dry runs).
+    checks.push(if include_search {
+        search_check(ctx).await?
+    } else {
+        check(
+            "V11",
+            "search smoke (20 titles, top-3 >= 90%)",
+            json!("enabled after the migration transaction commits"),
+            json!("skipped: rows are not committed yet"),
+            true,
+        )
+    });
 
     // V12: oversized records.
     let oversized: Vec<String> =
@@ -389,4 +398,98 @@ pub async fn run_on(
     });
 
     Ok(VerifyReport { checks, counts })
+}
+
+fn verify_actor(user_id: &str) -> RequestActor {
+    RequestActor {
+        actor: Actor {
+            user_id: user_id.to_owned().into(),
+            banned: false,
+            is_platform_admin: false,
+            restriction: None,
+        },
+        credential: Credential::Session {
+            session_id: format!("migrate-v1-verify:{user_id}"),
+        },
+        client: None,
+    }
+}
+
+/// V11: for up to 20 random published records, search with the record title as
+/// its author and require the record in the top 3 at least 90% of the time.
+pub async fn search_check(ctx: &AppCtx) -> Result<CheckResult> {
+    // Only records the author can actually read: search as the author cannot
+    // return a record in a personal/org space the author does not belong to.
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT r.id, r.title, r.author_id FROM records r \
+         JOIN spaces s ON s.id = r.space_id \
+         WHERE r.status = 'published' AND ( \
+             s.kind = 'commons' \
+             OR (s.kind = 'personal' AND s.owner_user_id = r.author_id) \
+             OR (s.kind = 'org' AND EXISTS ( \
+                 SELECT 1 FROM org_members m \
+                 WHERE m.org_id = s.owner_org_id AND m.user_id = r.author_id)) \
+         ) ORDER BY md5(r.id) LIMIT 20",
+    )
+    .fetch_all(&ctx.pool)
+    .await?;
+
+    let mode = if ctx.embedder.is_some() {
+        "embedding"
+    } else {
+        "lexical"
+    };
+    let mut hits = 0usize;
+    let mut misses = Vec::new();
+    for (id, title, author_id) in &rows {
+        let actor = verify_actor(author_id);
+        let response = knowledge::search(
+            ctx,
+            &actor,
+            SearchParams {
+                query: title.clone(),
+                scope: Scope::All,
+                space: None,
+                tags: Vec::new(),
+                target_product: None,
+                limit: 3,
+            },
+        )
+        .await?;
+        if response.results.iter().any(|hit| hit.id == *id) {
+            hits += 1;
+        } else {
+            misses.push(id.clone());
+        }
+    }
+
+    let sampled = rows.len();
+    let hit_rate = if sampled == 0 {
+        1.0
+    } else {
+        hits as f64 / sampled as f64
+    };
+    let pass = hit_rate >= 0.90;
+    Ok(check(
+        "V11",
+        "search smoke (20 titles, top-3 >= 90%)",
+        json!({"sample": sampled, "top3_hit_rate": ">= 0.90"}),
+        json!({
+            "mode": mode,
+            "sampled": sampled,
+            "hits": hits,
+            "hit_rate": hit_rate,
+            "misses": misses,
+        }),
+        pass,
+    ))
+}
+
+/// Replace (or append) one check in a report, keeping the V11 slot in order.
+pub fn replace_check(report: &mut VerifyReport, result: CheckResult) {
+    if let Some(existing) = report.checks.iter_mut().find(|check| check.id == result.id) {
+        *existing = result;
+    } else {
+        report.checks.push(result);
+    }
 }

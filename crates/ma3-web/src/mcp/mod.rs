@@ -11,6 +11,8 @@ mod sessions;
 mod tools;
 mod whoami;
 
+use std::time::Instant;
+
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
@@ -277,7 +279,21 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                     ),
                 );
             }
-            match tools::call(&ctx, &actor, name, &arguments).await {
+            let started = Instant::now();
+            let outcome = tools::call(&ctx, &actor, name, &arguments).await;
+            let call_result = match &outcome {
+                Ok(value)
+                    if !value
+                        .get("isError")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false) =>
+                {
+                    "ok"
+                }
+                _ => "error",
+            };
+            ma3_app::metrics::mcp_call(name, call_result, started.elapsed().as_secs_f64());
+            match outcome {
                 Ok(result) => json_response(StatusCode::OK, rpc_result(id, result)),
                 Err(tools::CallFailure::InvalidParams(errors)) => json_response(
                     StatusCode::OK,

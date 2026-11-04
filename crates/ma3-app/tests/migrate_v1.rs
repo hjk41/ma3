@@ -535,7 +535,13 @@ async fn migrates_the_fixture_end_to_end(pool: PgPool) {
         .iter()
         .find(|check| check.id == "V11")
         .unwrap();
-    assert_eq!(v11.actual, "skipped: knowledge::search not available");
+    assert!(v11.pass, "V11 failed: {v11:#?}");
+    assert_eq!(v11.actual["mode"], "lexical");
+    assert_eq!(v11.actual["sampled"], 14);
+    assert!(
+        v11.actual["hit_rate"].as_f64().unwrap() >= 0.9,
+        "V11 hit rate: {v11:#?}"
+    );
 }
 
 #[sqlx::test(migrations = false)]

@@ -78,6 +78,7 @@ async fn edit(
     let findings = secrets::scan_content(&validated);
     if !findings.is_empty() {
         if loaded.space.ctx.kind == SpaceKind::Commons {
+            crate::metrics::secret_rejection();
             return Err(AppError::SecretDetected(findings));
         }
         common::redact_content(&mut content);
@@ -189,6 +190,7 @@ async fn share(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<M
     let validated = validate::validate_content(&content).map_err(AppError::Validation)?;
     let findings = secrets::scan_content(&validated);
     if !findings.is_empty() {
+        crate::metrics::secret_rejection();
         return Err(AppError::SecretDetected(findings));
     }
 

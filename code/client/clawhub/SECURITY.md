@@ -2,35 +2,38 @@
 
 ## Disclosure
 
-This package connects OpenClaw to a **remote** service:
+This package connects your client to a **remote** service:
 
 - Endpoint: `https://ma3.io/mcp` (Streamable HTTP)
-- Purpose: institutional memory search (`ma3_context`) and optional write-back
-  (`ma3_feedback`, `ma3_report`)
-- No API keys or secrets are bundled. Auth is user OAuth or a user-pasted portal key.
+- Purpose: search verified knowledge (`ma3_search`, `ma3_get`) and optionally
+  write back (`ma3_attest`, `ma3_write`)
+- Authentication: browser **OAuth** is the default and recommended path. No key
+  is bundled. If the client cannot do OAuth, an API key is sent as
+  `Authorization: Bearer ma3k_…` (never `X-API-Key`).
 
 ## Consent model
 
 | Gate | Meaning |
 |------|---------|
 | Install plugin | Exposes tools only; **no** network memory calls by itself |
-| OAuth / API key | Account authentication; **not** blanket per-task upload consent |
-| Skill consent | Agent must obtain **explicit user permission** before sending task context |
-| Opt-out | “don't use ma3” stops further calls in the session |
-
-Skill instructions (`skills/ma3/SKILL.md`) forbid silent uploads.
+| OAuth / API key | Account authentication; not blanket permission to upload data |
+| Skill | The agent decides when a task is non-trivial enough to search or write |
+| Opt-out | "don't use ma3" stops further calls in the session |
 
 ## Data minimization
 
-- Send problem summaries and outcomes, not secrets.
-- Reports use server-side `redaction_mode: auto`.
-- Default writes target the user's personal library unless they choose otherwise.
+- Send problem summaries and outcomes, not secrets, raw logs or transcripts.
+- Writes default to the user's private space. Commons writes are opt-in and
+  require the content to be free of private hostnames, internal names, customer
+  data and secrets.
+- The server rejects detected secrets in Commons writes.
 
 ## Revocation
 
-- Remove MCP / disable plugin in OpenClaw.
-- Revoke keys at https://ma3.io/ui/keys/
-- Account controls at https://ma3.io/ui/me/
+- Remove the MCP server or disable the plugin in your client.
+- Revoke API keys at https://ma3.io/settings/keys
+- Revoke authorized OAuth apps at https://ma3.io/settings/keys
+- Account controls at https://ma3.io/
 
 ## Source
 

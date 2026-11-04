@@ -45,3 +45,4 @@ async-trait = "0.1"
 schemars = { version = "1", features = ["derive", "chrono04"] }
 jsonschema = { version = "0.60", default-features = false }
 serde_path_to_error = "0.1"
+prometheus = "0.13"
