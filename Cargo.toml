@@ -37,6 +37,7 @@ base64 = "0.22"
 argon2 = "0.5"
 aes-gcm = "0.10"
 rand = "0.8"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 regex = "1"
 askama = "0.12"
 async-trait = "0.1"

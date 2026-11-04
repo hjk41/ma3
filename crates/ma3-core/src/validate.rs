@@ -225,6 +225,31 @@ pub fn validate_content(content: &RecordContent) -> Result<ValidatedContent, Vec
     }
 }
 
+/// Normalize content the same way [`validate_content`] does, but without any
+/// length or count limits.
+///
+/// Used by one-time importers (v1 migration) where the source data predates
+/// the v2 limits. Tags are still trimmed, lowercased and de-duplicated so the
+/// stored representation matches what a normal write would produce.
+pub fn build_lenient(content: &RecordContent) -> ValidatedContent {
+    let mut normalized = content.clone();
+    let mut seen_tags = HashSet::new();
+    let mut tags = Vec::with_capacity(content.tags.len());
+    for tag in &content.tags {
+        let normalized_tag = tag.trim().to_lowercase();
+        if normalized_tag.is_empty() {
+            continue;
+        }
+        if seen_tags.insert(normalized_tag.clone()) {
+            tags.push(normalized_tag);
+        }
+    }
+    normalized.tags = tags;
+    ValidatedContent {
+        content: normalized,
+    }
+}
+
 /// Size of the canonical record body in bytes (links excluded).
 pub fn size_bytes(content: &ValidatedContent) -> usize {
     content.canonical_json().len()
@@ -620,6 +645,25 @@ mod tests {
             text,
             "A useful title\nThis summary is long enough to pass validation."
         );
+    }
+
+    #[test]
+    fn build_lenient_normalizes_tags_without_limits() {
+        let mut content = base();
+        content.title = "x".repeat(10_000);
+        content.summary = "y".repeat(50_000);
+        content.applicable_if = vec!["z".repeat(10_000); 100];
+        content.tags = vec![
+            " Node ".to_owned(),
+            "node".to_owned(),
+            "".to_owned(),
+            "NPM".to_owned(),
+        ];
+        let lenient = build_lenient(&content);
+        assert_eq!(lenient.tags, vec!["node", "npm"]);
+        assert_eq!(lenient.title.len(), 10_000);
+        assert_eq!(lenient.summary.len(), 50_000);
+        assert_eq!(lenient.applicable_if.len(), 100);
     }
 
     #[test]
