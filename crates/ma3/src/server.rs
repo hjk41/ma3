@@ -112,18 +112,8 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     if let Some(idp) = build_idp(&config)? {
         ctx = ctx.with_idp(idp);
     }
-    if let Some(embedding) = &config.embedding {
-        match ma3_app::adapters::DashScopeEmbedder::new(
-            &embedding.base_url,
-            embedding.api_key.clone(),
-            embedding.model.clone(),
-            usize::from(embedding.dim),
-        ) {
-            Ok(embedder) => ctx = ctx.with_embedder(Arc::new(embedder)),
-            Err(error) => {
-                tracing::warn!(error = %error, "embedding provider is not usable; running lexical-only")
-            }
-        }
+    if let Some(embedder) = build_embedder(&config) {
+        ctx = ctx.with_embedder(embedder);
     }
 
     let mut registry = JobRegistry::new();
@@ -206,6 +196,24 @@ async fn refresh_job_gauges(
         tokio::select! {
             _ = token.cancelled() => break,
             _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
+        }
+    }
+}
+
+/// Build the configured embedding provider, or `None` (lexical-only) when it is
+/// absent or unusable. Shared by `serve`, `migrate-v1` and `reembed`.
+pub fn build_embedder(config: &Config) -> Option<Arc<dyn ma3_app::ports::Embedder>> {
+    let embedding = config.embedding.as_ref()?;
+    match ma3_app::adapters::DashScopeEmbedder::new(
+        &embedding.base_url,
+        embedding.api_key.clone(),
+        embedding.model.clone(),
+        usize::from(embedding.dim),
+    ) {
+        Ok(embedder) => Some(Arc::new(embedder)),
+        Err(error) => {
+            tracing::warn!(error = %error, "embedding provider is not usable; running lexical-only");
+            None
         }
     }
 }

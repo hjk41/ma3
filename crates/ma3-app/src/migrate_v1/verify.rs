@@ -417,13 +417,19 @@ fn verify_actor(user_id: &str) -> RequestActor {
 
 /// V11: for up to 20 random published records, search with the record title as
 /// its author and require the record in the top 3 at least 90% of the time.
+///
+/// Records whose title is shared with another record are excluded: v1 contains
+/// eval batches with up to 72 identical titles, where "find this exact record
+/// by its title" is ambiguous by construction rather than a search failure.
 pub async fn search_check(ctx: &AppCtx) -> Result<CheckResult> {
     // Only records the author can actually read: search as the author cannot
     // return a record in a personal/org space the author does not belong to.
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT r.id, r.title, r.author_id FROM records r \
          JOIN spaces s ON s.id = r.space_id \
-         WHERE r.status = 'published' AND ( \
+         WHERE r.status = 'published' \
+           AND NOT EXISTS (SELECT 1 FROM records d WHERE d.title = r.title AND d.id <> r.id) \
+           AND ( \
              s.kind = 'commons' \
              OR (s.kind = 'personal' AND s.owner_user_id = r.author_id) \
              OR (s.kind = 'org' AND EXISTS ( \

@@ -93,7 +93,7 @@ async fn run_migrate_v1(
         pool,
         clock: Arc::new(ma3_app::ports::SystemClock),
         config: Arc::new(config.app_config()?),
-        embedder: None,
+        embedder: ma3::server::build_embedder(&config),
         idp: None,
     };
     let opts = ma3_app::migrate_v1::MigrateOptions {
