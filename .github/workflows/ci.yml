@@ -7,6 +7,41 @@ on:
   pull_request:
 
 jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - name: Rust tests (SQLite + in-process HTTP + supervisor contracts)
+        run: cargo test -p ma3
+
+  rust-artifacts:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build real client artifact
+        env:
+          MA3_RUST_DIST_DIR: ${{ github.workspace }}/code/rust/dist
+        run: ./deploy/rust/build-artifacts.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ma3-client-${{ matrix.target }}
+          path: code/rust/dist/ma3-client-${{ matrix.target }}.tar.gz
+
   unit:
     runs-on: ubuntu-latest
     defaults:
@@ -101,6 +136,64 @@ jobs:
           tests/integration/test_mcp_integration.py
           tests/integration/test_write_audit_and_delete.py
           tests/integration/test_setup_first_run.py
+
+  rust-postgres-wire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ma3_contract
+          POSTGRES_DB: ma3_contract
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:15439:5432
+        options: >-
+          --health-cmd "pg_isready -U ma3_contract -d ma3_contract"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install light Python fixture dependencies
+        run: |
+          python -m pip install --quiet \
+            "pytest>=8,<9" \
+            "httpx>=0.27,<1" \
+            "psycopg[binary]>=3.2,<4" \
+            "fastapi>=0.110,<1" \
+            "pydantic>=2.6,<3" \
+            "numpy>=1.24,<3"
+      - name: Build actual Rust binary and PostgreSQL contract tests
+        run: |
+          cargo build -p ma3 --bin ma3
+          cargo test -p ma3 --test supervisor_postgres_contract --no-run
+      - name: Prepare isolated loopback PostgreSQL fixtures
+        run: python code/rust/migration/acceptance/prepare_postgres.py --github-env "$GITHUB_ENV"
+      - name: Rust PostgreSQL supervisor contracts
+        run: cargo test -p ma3 --test supervisor_postgres_contract -- --ignored --test-threads=1
+      - name: Rust PostgreSQL reembedding roundtrip
+        env:
+          MA3_TEST_ADMIN_DATABASE_URL: postgresql://ma3_contract@127.0.0.1:15439/ma3_contract
+        run: cargo test -p ma3 --test reembedding_postgres -- --ignored --test-threads=1
+      - name: Rust HTTP wire-contract acceptance
+        working-directory: code/rust/migration/acceptance
+        env:
+          MA3_ACCEPTANCE_BINARY: ${{ github.workspace }}/target/debug/ma3
+        run: >
+          pytest -q
+          test_oidc_wire.py
+          test_first_login_wire.py
+          test_oauth_security.py
+          test_client_runtime.py
+          test_bluegreen.py
+          test_stripe_wire.py
+          test_local_auth_continuation.py
 
   e2e-portal:
     runs-on: ubuntu-latest

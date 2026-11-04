@@ -1,0 +1,1689 @@
+{
+  "description": "Hand-authored synthetic bilingual technical retrieval proxy; not production queries or MTEB.",
+  "documents": [
+    {
+      "id": "recall:zh",
+      "topic": "recall",
+      "lang": "zh",
+      "text": "执行复杂任务前调用 ma3_context，检索此前经过验证的经验；结果只是线索，需要在本地验证适用条件。"
+    },
+    {
+      "id": "recall:en",
+      "topic": "recall",
+      "lang": "en",
+      "text": "Before a complex task, use ma3_context to retrieve verified prior experience and check applicability against local evidence."
+    },
+    {
+      "id": "report:zh",
+      "topic": "report",
+      "lang": "zh",
+      "text": "完成任务后，新获得的可复用结论先经过 ma3_validate 校验，再调用 ma3_report 写回，并附上动作或证据。"
+    },
+    {
+      "id": "report:en",
+      "topic": "report",
+      "lang": "en",
+      "text": "After resolving a task, validate a genuinely new reusable outcome and report it with supporting actions or evidence."
+    },
+    {
+      "id": "upvote:zh",
+      "topic": "upvote",
+      "lang": "zh",
+      "text": "检索到的记录已经准确描述了实际奏效的方法时，对该记录投赞成票，避免另写内容相同的新记录。"
+    },
+    {
+      "id": "upvote:en",
+      "topic": "upvote",
+      "lang": "en",
+      "text": "When an existing record already describes the fix that worked, upvote that record instead of creating a duplicate report."
+    },
+    {
+      "id": "downvote:zh",
+      "topic": "downvote",
+      "lang": "zh",
+      "text": "错误记录排在正确答案之前并误导检索时，应对错误记录投反对票；排在正确答案之后的无关记录不因排名受到反对票。"
+    },
+    {
+      "id": "downvote:en",
+      "topic": "downvote",
+      "lang": "en",
+      "text": "Downvote misleading wrong records that rank above the working answer; do not penalize merely unrelated lower-ranked records."
+    },
+    {
+      "id": "schema:zh",
+      "topic": "schema",
+      "lang": "zh",
+      "text": "MCP 的 tools/list 输入 schema 应由同一份类型模型生成；服务端拒绝未知字段，并让发布的模式与实际校验保持一致。"
+    },
+    {
+      "id": "schema:en",
+      "topic": "schema",
+      "lang": "en",
+      "text": "Generate tools/list input schemas and runtime validators from the same typed model, rejecting unknown fields consistently."
+    },
+    {
+      "id": "flat_payload:zh",
+      "topic": "flat_payload",
+      "lang": "zh",
+      "text": "ma3_report 接收平铺字段，不要把工具参数再次包在 arguments 里面；ma3_validate 才使用 tool_name 加 arguments 的外层结构。"
+    },
+    {
+      "id": "flat_payload:en",
+      "topic": "flat_payload",
+      "lang": "en",
+      "text": "ma3_report takes flat fields; the tool_name plus arguments envelope belongs to ma3_validate, not to the report payload itself."
+    },
+    {
+      "id": "oauth401:zh",
+      "topic": "oauth401",
+      "lang": "zh",
+      "text": "MCP 返回 401 时检查 API key 是否发送、是否撤销或过期；OAuth 客户端需要重新完成授权，而不是无限重试未授权请求。"
+    },
+    {
+      "id": "oauth401:en",
+      "topic": "oauth401",
+      "lang": "en",
+      "text": "For MCP HTTP 401, verify that the API key or OAuth token is present, valid, and unrevoked, and reauthorize when needed."
+    },
+    {
+      "id": "rate429:zh",
+      "topic": "rate429",
+      "lang": "zh",
+      "text": "请求被限流返回 429 时，客户端应读取 Retry-After 并退避；检查速率配额，不要把限流当成凭据失效。"
+    },
+    {
+      "id": "rate429:en",
+      "topic": "rate429",
+      "lang": "en",
+      "text": "For HTTP 429, honor Retry-After and back off while checking rate quotas; rate limiting is distinct from invalid credentials."
+    },
+    {
+      "id": "acl403:zh",
+      "topic": "acl403",
+      "lang": "zh",
+      "text": "已认证用户只有某知识库的读取授权时，写入会被拒绝；应检查目标 library 的角色授权，而不是重新获取同一读取密钥。"
+    },
+    {
+      "id": "acl403:en",
+      "topic": "acl403",
+      "lang": "en",
+      "text": "An authenticated reader cannot write to a library; inspect the target library grant and obtain a suitable writer role."
+    },
+    {
+      "id": "buffered:zh",
+      "topic": "buffered",
+      "lang": "zh",
+      "text": "缓冲中的知识记录尚未对其他人发布，通常只有创建者可以检索；发布时刻过后才变为其他有权限用户可见的 active 记录。"
+    },
+    {
+      "id": "buffered:en",
+      "topic": "buffered",
+      "lang": "en",
+      "text": "Buffered knowledge remains private to its author until publication, then becomes active and visible to other authorized readers."
+    },
+    {
+      "id": "report_support:zh",
+      "topic": "report_support",
+      "lang": "zh",
+      "text": "非草稿报告必须至少包含一条 evidence 或 action；没有任何证据或动作时只能保留为 draft，不能假装已经验证。"
+    },
+    {
+      "id": "report_support:en",
+      "topic": "report_support",
+      "lang": "en",
+      "text": "An active report needs at least one evidence item or action; unsupported unfinished material should remain a draft."
+    },
+    {
+      "id": "quota_record:zh",
+      "topic": "quota_record",
+      "lang": "zh",
+      "text": "单条知识记录有大小上限；超限应压缩摘要、移除大段原始日志，并把体积很大的附件放到外部存储。"
+    },
+    {
+      "id": "quota_record:en",
+      "topic": "quota_record",
+      "lang": "en",
+      "text": "A per-record byte limit prevents oversized reports; shorten raw logs and keep large attachments outside the knowledge record."
+    },
+    {
+      "id": "quota_library:zh",
+      "topic": "quota_library",
+      "lang": "zh",
+      "text": "个人知识库的总存储配额与单条记录大小限制分别计算；库容量耗尽时需要清理旧内容或调整存储档位。"
+    },
+    {
+      "id": "quota_library:en",
+      "topic": "quota_library",
+      "lang": "en",
+      "text": "Total personal-library storage quota is separate from the per-record limit; free space or change the storage tier when the library is full."
+    },
+    {
+      "id": "model_space:zh",
+      "topic": "model_space",
+      "lang": "zh",
+      "text": "替换 embedding 模型后，已有文档必须重算向量；即使新旧输出维度相同，也不能混合不同模型的向量空间。"
+    },
+    {
+      "id": "model_space:en",
+      "topic": "model_space",
+      "lang": "en",
+      "text": "Changing the embedding model requires re-embedding documents; equal dimensions do not make vectors from different models compatible."
+    },
+    {
+      "id": "pooling:zh",
+      "topic": "pooling",
+      "lang": "zh",
+      "text": "句子向量需要按模型约定执行池化和归一化；token 级隐藏状态不能直接当成整段文本的 embedding。"
+    },
+    {
+      "id": "pooling:en",
+      "topic": "pooling",
+      "lang": "en",
+      "text": "Sentence embeddings require the model's prescribed pooling and normalization; token hidden states are not sentence vectors by themselves."
+    },
+    {
+      "id": "last_pool:zh",
+      "topic": "last_pool",
+      "lang": "zh",
+      "text": "Qwen3 Embedding 的推理示例使用 last token pooling，并进行单位长度归一化；查询侧可添加说明检索任务的英文指令。"
+    },
+    {
+      "id": "last_pool:en",
+      "topic": "last_pool",
+      "lang": "en",
+      "text": "Qwen3 Embedding uses last-token pooling and unit normalization, with an English retrieval instruction on the query side."
+    },
+    {
+      "id": "bf16:zh",
+      "topic": "bf16",
+      "lang": "zh",
+      "text": "CPU 能保存 BF16 张量不代表具有原生 BF16 运算能力；缺少 AVX512_BF16 或 AMX_BF16 时，精度转换可能让推理变慢。"
+    },
+    {
+      "id": "bf16:en",
+      "topic": "bf16",
+      "lang": "en",
+      "text": "Storing BF16 tensors does not imply native BF16 arithmetic; missing AVX512_BF16 or AMX_BF16 can lead to conversion overhead and slower inference."
+    },
+    {
+      "id": "q8:zh",
+      "topic": "q8",
+      "lang": "zh",
+      "text": "Q8 权重量化用较低位宽减少模型权重与内存带宽需求；是否加速取决于 CPU 内核实现，并应同时验证召回质量。"
+    },
+    {
+      "id": "q8:en",
+      "topic": "q8",
+      "lang": "en",
+      "text": "Q8 weight quantization reduces weight storage and bandwidth demand, but speed depends on CPU kernels and retrieval quality must be checked."
+    },
+    {
+      "id": "autocast:zh",
+      "topic": "autocast",
+      "lang": "zh",
+      "text": "仅启用自动混合精度不保证参数常驻内存减半；autocast 可以保留 FP32 权重，并为算子生成低精度缓存。"
+    },
+    {
+      "id": "autocast:en",
+      "topic": "autocast",
+      "lang": "en",
+      "text": "Autocast does not guarantee halved parameter memory: original FP32 weights may remain alongside lower-precision cached representations."
+    },
+    {
+      "id": "bluegreen:zh",
+      "topic": "bluegreen",
+      "lang": "zh",
+      "text": "蓝绿部署先启动新进程并加载模型，健康检查通过后切换流量，再退出旧进程，因此必须预留两份模型重叠的峰值内存。"
+    },
+    {
+      "id": "bluegreen:en",
+      "topic": "bluegreen",
+      "lang": "en",
+      "text": "Blue-green deployment warms a new model process before switching traffic and stopping the old one, so overlapping model memory must fit."
+    },
+    {
+      "id": "rollback:zh",
+      "topic": "rollback",
+      "lang": "zh",
+      "text": "发布后公网健康检查失败，应回滚入口到旧实例，并保留旧发布目录和环境文件，不要把失败的新版本标记为 current。"
+    },
+    {
+      "id": "rollback:en",
+      "topic": "rollback",
+      "lang": "en",
+      "text": "If post-deployment public health checks fail, restore traffic to the old instance and keep the previous release and environment intact."
+    },
+    {
+      "id": "git_release:zh",
+      "topic": "git_release",
+      "lang": "zh",
+      "text": "生产服务器按完整 Git 提交 SHA 拉取不可变发布目录；运行时秘密配置与数据目录应放在 release 之外，避免被代码发布覆盖。"
+    },
+    {
+      "id": "git_release:en",
+      "topic": "git_release",
+      "lang": "en",
+      "text": "Deploy immutable releases by full Git SHA, while keeping runtime secrets and persistent data outside release directories."
+    },
+    {
+      "id": "cold_cache:zh",
+      "topic": "cold_cache",
+      "lang": "zh",
+      "text": "首次启动向量服务会下载并加载模型；稀疏访问时频繁卸载会把加载时间混进查询延迟，应分开记录冷启动与预热延迟。"
+    },
+    {
+      "id": "cold_cache:en",
+      "topic": "cold_cache",
+      "lang": "en",
+      "text": "Separate cold model download and loading from warm query latency; unloading between sparse requests can dominate response time."
+    },
+    {
+      "id": "batch:zh",
+      "topic": "batch",
+      "lang": "zh",
+      "text": "真正的批量推理把多条文本放进同一次模型调用；多个独立 HTTP 请求并发发送不等同于模型层面的 batch。"
+    },
+    {
+      "id": "batch:en",
+      "topic": "batch",
+      "lang": "en",
+      "text": "True batching encodes multiple texts in one model invocation; concurrent separate HTTP requests are not equivalent to a model batch."
+    },
+    {
+      "id": "threads:zh",
+      "topic": "threads",
+      "lang": "zh",
+      "text": "CPU 推理进程的线程数乘以并发进程数可能超过可用核数；过度订阅会增加排队和尾延迟，线程越多不一定越快。"
+    },
+    {
+      "id": "threads:en",
+      "topic": "threads",
+      "lang": "en",
+      "text": "Inference threads multiplied by concurrent workers can oversubscribe CPU cores, increasing scheduling overhead and tail latency."
+    },
+    {
+      "id": "cache_ram:zh",
+      "topic": "cache_ram",
+      "lang": "zh",
+      "text": "Linux 的 MemAvailable 包括可回收文件缓存；只看 MemFree 会低估可用内存，但实际模型加载峰值仍要单独监控。"
+    },
+    {
+      "id": "cache_ram:en",
+      "topic": "cache_ram",
+      "lang": "en",
+      "text": "Linux MemAvailable includes reclaimable file cache; MemFree alone understates usable memory, while model loading peaks still need monitoring."
+    },
+    {
+      "id": "oom:zh",
+      "topic": "oom",
+      "lang": "zh",
+      "text": "cgroup MemoryMax 是进程组的硬上限，超过限制时可能触发组内 OOM；宿主机还有空闲内存也不能突破容器额度。"
+    },
+    {
+      "id": "oom:en",
+      "topic": "oom",
+      "lang": "en",
+      "text": "A cgroup MemoryMax is a hard process-group limit; exceeding it can cause a cgroup OOM even when the host still has free memory."
+    },
+    {
+      "id": "proxy502:zh",
+      "topic": "proxy502",
+      "lang": "zh",
+      "text": "反向代理返回 502 时先检查上游进程、监听地址和端口是否正确，以及代理所在网络是否能连接该上游。"
+    },
+    {
+      "id": "proxy502:en",
+      "topic": "proxy502",
+      "lang": "en",
+      "text": "For reverse-proxy HTTP 502, verify the upstream process, listen address, port, and network reachability."
+    },
+    {
+      "id": "payload413:zh",
+      "topic": "payload413",
+      "lang": "zh",
+      "text": "请求在到达应用前被代理以 413 拒绝时，应检查入口的请求体大小限制，并与应用的上传限制协调。"
+    },
+    {
+      "id": "payload413:en",
+      "topic": "payload413",
+      "lang": "en",
+      "text": "If a proxy rejects an upload with HTTP 413 before it reaches the app, inspect request-body size limits at the ingress."
+    },
+    {
+      "id": "docker_localhost:zh",
+      "topic": "docker_localhost",
+      "lang": "zh",
+      "text": "容器中的 localhost 指向该容器自身；连接另一个 Compose 服务应使用服务名称和容器端口，而不是宿主机回环地址。"
+    },
+    {
+      "id": "docker_localhost:en",
+      "topic": "docker_localhost",
+      "lang": "en",
+      "text": "Inside a container, localhost refers to that container; connect to another Compose service using its service name and container port."
+    },
+    {
+      "id": "pgvector:zh",
+      "topic": "pgvector",
+      "lang": "zh",
+      "text": "PostgreSQL 缺少 vector 扩展时，普通关系数据仍可工作，但向量列与近邻索引无法初始化，应安装并启用 pgvector。"
+    },
+    {
+      "id": "pgvector:en",
+      "topic": "pgvector",
+      "lang": "en",
+      "text": "Without the PostgreSQL vector extension, relational queries may work but vector columns and ANN indexes require installing pgvector."
+    },
+    {
+      "id": "wal:zh",
+      "topic": "wal",
+      "lang": "zh",
+      "text": "PostgreSQL 的时间点恢复需要基础备份和连续归档的 WAL；单次逻辑导出不能替代完整的时间点恢复链。"
+    },
+    {
+      "id": "wal:en",
+      "topic": "wal",
+      "lang": "en",
+      "text": "PostgreSQL point-in-time recovery needs a base backup plus archived WAL; a one-off logical dump is not a complete PITR chain."
+    },
+    {
+      "id": "idempotency:zh",
+      "topic": "idempotency",
+      "lang": "zh",
+      "text": "支付 webhook 可能重复送达，处理程序应按提供方事件 ID 去重，并把状态修改与去重记录放进同一事务。"
+    },
+    {
+      "id": "idempotency:en",
+      "topic": "idempotency",
+      "lang": "en",
+      "text": "Payment webhooks can be delivered repeatedly; deduplicate by provider event ID and update billing state atomically with the deduplication record."
+    },
+    {
+      "id": "password:zh",
+      "topic": "password",
+      "lang": "zh",
+      "text": "用户密码应使用带盐的密码哈希，例如 Argon2；可恢复的 API key 密文与密码哈希是不同用途，不能混为一谈。"
+    },
+    {
+      "id": "password:en",
+      "topic": "password",
+      "lang": "en",
+      "text": "Store user passwords using salted password hashes such as Argon2; recoverable API-key encryption serves a different purpose."
+    },
+    {
+      "id": "fernet:zh",
+      "topic": "fernet",
+      "lang": "zh",
+      "text": "已有 Fernet 加密的会话或 API key 在跨语言迁移时要兼容密钥派生、令牌格式和过期规则，不能直接换一种密文格式。"
+    },
+    {
+      "id": "fernet:en",
+      "topic": "fernet",
+      "lang": "en",
+      "text": "A cross-language migration must preserve Fernet key derivation, token format, and expiry rules for existing sessions and encrypted API keys."
+    },
+    {
+      "id": "ssh_permissions:zh",
+      "topic": "ssh_permissions",
+      "lang": "zh",
+      "text": "SSH 拒绝使用私钥且提示文件权限过宽时，应收紧私钥和 .ssh 目录权限；不要把私钥内容复制到日志中诊断。"
+    },
+    {
+      "id": "ssh_permissions:en",
+      "topic": "ssh_permissions",
+      "lang": "en",
+      "text": "If SSH ignores a private key because its permissions are too open, restrict key and .ssh directory permissions without logging secret key contents."
+    },
+    {
+      "id": "disk_inodes:zh",
+      "topic": "disk_inodes",
+      "lang": "zh",
+      "text": "磁盘还有可用字节却无法新建文件时，检查 inode 是否耗尽；大量小文件会耗尽 inode 而不占满磁盘容量。"
+    },
+    {
+      "id": "disk_inodes:en",
+      "topic": "disk_inodes",
+      "lang": "en",
+      "text": "When file creation fails despite free disk space, check inode exhaustion caused by many small files."
+    },
+    {
+      "id": "token_budget:zh",
+      "topic": "token_budget",
+      "lang": "zh",
+      "text": "长文本输入的实际 token 数与字符数不同，中文和英文的分词比例也不同；对比推理速度时应记录各模型的真实 token 长度与截断策略。"
+    },
+    {
+      "id": "token_budget:en",
+      "topic": "token_budget",
+      "lang": "en",
+      "text": "Character counts are not token counts and tokenization differs by language; record actual token lengths and truncation when comparing inference speed."
+    },
+    {
+      "id": "rerank:zh",
+      "topic": "rerank",
+      "lang": "zh",
+      "text": "初步向量检索拿到候选后，可用 reranker 对查询与候选联合评分；reranker 不替代第一阶段召回，也不能找回完全没进入候选池的文档。"
+    },
+    {
+      "id": "rerank:en",
+      "topic": "rerank",
+      "lang": "en",
+      "text": "A reranker jointly scores a query and retrieved candidates, but cannot recover documents missing from the first-stage candidate pool."
+    },
+    {
+      "id": "metrics:zh",
+      "topic": "metrics",
+      "lang": "zh",
+      "text": "评估检索应同时查看前几条是否命中、召回比例和首条相关结果的位置；向量余弦相似并不等于真实检索质量不变。"
+    },
+    {
+      "id": "metrics:en",
+      "topic": "metrics",
+      "lang": "en",
+      "text": "Evaluate retrieval hits, recall, and reciprocal rank; high cosine agreement between embeddings alone does not prove unchanged retrieval quality."
+    }
+  ],
+  "queries": [
+    {
+      "id": "recall:zh",
+      "topic": "recall",
+      "lang": "zh",
+      "text": "还没开始排障，想知道别人是否解决过相同问题，应该先做什么？",
+      "relevant_ids": [
+        "recall:zh",
+        "recall:en"
+      ]
+    },
+    {
+      "id": "recall:en",
+      "topic": "recall",
+      "lang": "en",
+      "text": "How do I find previously verified solutions before starting a difficult task?",
+      "relevant_ids": [
+        "recall:zh",
+        "recall:en"
+      ]
+    },
+    {
+      "id": "recall:mixed",
+      "topic": "recall",
+      "lang": "mixed",
+      "text": "开始 debug 前，怎样找已有的 verified experience？",
+      "relevant_ids": [
+        "recall:zh",
+        "recall:en"
+      ]
+    },
+    {
+      "id": "report:zh",
+      "topic": "report",
+      "lang": "zh",
+      "text": "问题已经解决，新的排障方法应该怎样保存给后续代理？",
+      "relevant_ids": [
+        "report:zh",
+        "report:en"
+      ]
+    },
+    {
+      "id": "report:en",
+      "topic": "report",
+      "lang": "en",
+      "text": "How should an agent save a newly verified fix for future agents?",
+      "relevant_ids": [
+        "report:zh",
+        "report:en"
+      ]
+    },
+    {
+      "id": "report:mixed",
+      "topic": "report",
+      "lang": "mixed",
+      "text": "修复完成后，怎样 validate 并写回新的 outcome？",
+      "relevant_ids": [
+        "report:zh",
+        "report:en"
+      ]
+    },
+    {
+      "id": "upvote:zh",
+      "topic": "upvote",
+      "lang": "zh",
+      "text": "已有经验确实帮我解决了问题，还需要重新写一条相同记录吗？",
+      "relevant_ids": [
+        "upvote:zh",
+        "upvote:en"
+      ]
+    },
+    {
+      "id": "upvote:en",
+      "topic": "upvote",
+      "lang": "en",
+      "text": "An existing solution worked exactly; how do I acknowledge it without duplicating knowledge?",
+      "relevant_ids": [
+        "upvote:zh",
+        "upvote:en"
+      ]
+    },
+    {
+      "id": "upvote:mixed",
+      "topic": "upvote",
+      "lang": "mixed",
+      "text": "照已有 record 修好了，应该 feedback up 还是新 report？",
+      "relevant_ids": [
+        "upvote:zh",
+        "upvote:en"
+      ]
+    },
+    {
+      "id": "downvote:zh",
+      "topic": "downvote",
+      "lang": "zh",
+      "text": "一个错误方案排在正确经验前面，怎样减少下一位代理被误导的机会？",
+      "relevant_ids": [
+        "downvote:zh",
+        "downvote:en"
+      ]
+    },
+    {
+      "id": "downvote:en",
+      "topic": "downvote",
+      "lang": "en",
+      "text": "Which misleading search results should receive a downvote based on ranking?",
+      "relevant_ids": [
+        "downvote:zh",
+        "downvote:en"
+      ]
+    },
+    {
+      "id": "downvote:mixed",
+      "topic": "downvote",
+      "lang": "mixed",
+      "text": "wrong record 排在 working answer 前面要怎样处理？",
+      "relevant_ids": [
+        "downvote:zh",
+        "downvote:en"
+      ]
+    },
+    {
+      "id": "schema:zh",
+      "topic": "schema",
+      "lang": "zh",
+      "text": "工具公布的参数格式和服务器实际接受的字段不一致，该怎么修？",
+      "relevant_ids": [
+        "schema:zh",
+        "schema:en"
+      ]
+    },
+    {
+      "id": "schema:en",
+      "topic": "schema",
+      "lang": "en",
+      "text": "How can published tool schemas stay synchronized with runtime validation?",
+      "relevant_ids": [
+        "schema:zh",
+        "schema:en"
+      ]
+    },
+    {
+      "id": "schema:mixed",
+      "topic": "schema",
+      "lang": "mixed",
+      "text": "tools/list 的 inputSchema 漂移，如何与 validator 保持一致？",
+      "relevant_ids": [
+        "schema:zh",
+        "schema:en"
+      ]
+    },
+    {
+      "id": "flat_payload:zh",
+      "topic": "flat_payload",
+      "lang": "zh",
+      "text": "报告接口提示 arguments 是多余字段，可能是哪一层包装错了？",
+      "relevant_ids": [
+        "flat_payload:zh",
+        "flat_payload:en"
+      ]
+    },
+    {
+      "id": "flat_payload:en",
+      "topic": "flat_payload",
+      "lang": "en",
+      "text": "Why does a report call reject an extra arguments field around its payload?",
+      "relevant_ids": [
+        "flat_payload:zh",
+        "flat_payload:en"
+      ]
+    },
+    {
+      "id": "flat_payload:mixed",
+      "topic": "flat_payload",
+      "lang": "mixed",
+      "text": "ma3_report 报 unexpected arguments，FLAT payload 怎么传？",
+      "relevant_ids": [
+        "flat_payload:zh",
+        "flat_payload:en"
+      ]
+    },
+    {
+      "id": "oauth401:zh",
+      "topic": "oauth401",
+      "lang": "zh",
+      "text": "代理连得上服务器，却一直提示需要登录，该优先检查什么？",
+      "relevant_ids": [
+        "oauth401:zh",
+        "oauth401:en"
+      ]
+    },
+    {
+      "id": "oauth401:en",
+      "topic": "oauth401",
+      "lang": "en",
+      "text": "The MCP server is reachable but says authentication required; what should I check?",
+      "relevant_ids": [
+        "oauth401:zh",
+        "oauth401:en"
+      ]
+    },
+    {
+      "id": "oauth401:mixed",
+      "topic": "oauth401",
+      "lang": "mixed",
+      "text": "MCP 401 invalid credentials，该检查 header 还是重试？",
+      "relevant_ids": [
+        "oauth401:zh",
+        "oauth401:en"
+      ]
+    },
+    {
+      "id": "rate429:zh",
+      "topic": "rate429",
+      "lang": "zh",
+      "text": "接口提示请求过于频繁，应该何时再发请求？",
+      "relevant_ids": [
+        "rate429:zh",
+        "rate429:en"
+      ]
+    },
+    {
+      "id": "rate429:en",
+      "topic": "rate429",
+      "lang": "en",
+      "text": "What should a client do after receiving a rate-limit response?",
+      "relevant_ids": [
+        "rate429:zh",
+        "rate429:en"
+      ]
+    },
+    {
+      "id": "rate429:mixed",
+      "topic": "rate429",
+      "lang": "mixed",
+      "text": "HTTP 429 返回 Retry-After，客户端怎样退避？",
+      "relevant_ids": [
+        "rate429:zh",
+        "rate429:en"
+      ]
+    },
+    {
+      "id": "acl403:zh",
+      "topic": "acl403",
+      "lang": "zh",
+      "text": "同一把密钥能查知识但不能写入，应该检查什么权限？",
+      "relevant_ids": [
+        "acl403:zh",
+        "acl403:en"
+      ]
+    },
+    {
+      "id": "acl403:en",
+      "topic": "acl403",
+      "lang": "en",
+      "text": "A valid key can read a library but cannot write; which permission is missing?",
+      "relevant_ids": [
+        "acl403:zh",
+        "acl403:en"
+      ]
+    },
+    {
+      "id": "acl403:mixed",
+      "topic": "acl403",
+      "lang": "mixed",
+      "text": "authenticated reader 写 library 得到 403，查哪种 grant？",
+      "relevant_ids": [
+        "acl403:zh",
+        "acl403:en"
+      ]
+    },
+    {
+      "id": "buffered:zh",
+      "topic": "buffered",
+      "lang": "zh",
+      "text": "刚写入的经验自己能看到，同事检索不到，可能是什么原因？",
+      "relevant_ids": [
+        "buffered:zh",
+        "buffered:en"
+      ]
+    },
+    {
+      "id": "buffered:en",
+      "topic": "buffered",
+      "lang": "en",
+      "text": "Why can I retrieve my new record while other authorized users cannot yet find it?",
+      "relevant_ids": [
+        "buffered:zh",
+        "buffered:en"
+      ]
+    },
+    {
+      "id": "buffered:mixed",
+      "topic": "buffered",
+      "lang": "mixed",
+      "text": "新 record 处于 buffered，其他 reader 为什么搜不到？",
+      "relevant_ids": [
+        "buffered:zh",
+        "buffered:en"
+      ]
+    },
+    {
+      "id": "report_support:zh",
+      "topic": "report_support",
+      "lang": "zh",
+      "text": "报告没有操作步骤也没有证明材料，为什么不能直接发布？",
+      "relevant_ids": [
+        "report_support:zh",
+        "report_support:en"
+      ]
+    },
+    {
+      "id": "report_support:en",
+      "topic": "report_support",
+      "lang": "en",
+      "text": "What makes a report eligible for active publication instead of draft status?",
+      "relevant_ids": [
+        "report_support:zh",
+        "report_support:en"
+      ]
+    },
+    {
+      "id": "report_support:mixed",
+      "topic": "report_support",
+      "lang": "mixed",
+      "text": "active report 的 evidence 和 actions 都空，该如何处理？",
+      "relevant_ids": [
+        "report_support:zh",
+        "report_support:en"
+      ]
+    },
+    {
+      "id": "quota_record:zh",
+      "topic": "quota_record",
+      "lang": "zh",
+      "text": "一条日志报告太大被拒绝，怎样缩小提交内容？",
+      "relevant_ids": [
+        "quota_record:zh",
+        "quota_record:en"
+      ]
+    },
+    {
+      "id": "quota_record:en",
+      "topic": "quota_record",
+      "lang": "en",
+      "text": "A single report exceeds the upload size limit; how should I reduce it?",
+      "relevant_ids": [
+        "quota_record:zh",
+        "quota_record:en"
+      ]
+    },
+    {
+      "id": "quota_record:mixed",
+      "topic": "quota_record",
+      "lang": "mixed",
+      "text": "单条 record 超过 max bytes，应删 raw logs 还是扩 library？",
+      "relevant_ids": [
+        "quota_record:zh",
+        "quota_record:en"
+      ]
+    },
+    {
+      "id": "quota_library:zh",
+      "topic": "quota_library",
+      "lang": "zh",
+      "text": "每条内容都很小却还是无法再写入，可能碰到了哪一种容量限制？",
+      "relevant_ids": [
+        "quota_library:zh",
+        "quota_library:en"
+      ]
+    },
+    {
+      "id": "quota_library:en",
+      "topic": "quota_library",
+      "lang": "en",
+      "text": "Why are small new records rejected after a personal knowledge library fills up?",
+      "relevant_ids": [
+        "quota_library:zh",
+        "quota_library:en"
+      ]
+    },
+    {
+      "id": "quota_library:mixed",
+      "topic": "quota_library",
+      "lang": "mixed",
+      "text": "小 record 也报 library storage quota，应该处理总容量吗？",
+      "relevant_ids": [
+        "quota_library:zh",
+        "quota_library:en"
+      ]
+    },
+    {
+      "id": "model_space:zh",
+      "topic": "model_space",
+      "lang": "zh",
+      "text": "新模型也输出三百八十四维，可以直接沿用旧向量吗？",
+      "relevant_ids": [
+        "model_space:zh",
+        "model_space:en"
+      ]
+    },
+    {
+      "id": "model_space:en",
+      "topic": "model_space",
+      "lang": "en",
+      "text": "Can old document vectors be reused when the replacement model has the same output size?",
+      "relevant_ids": [
+        "model_space:zh",
+        "model_space:en"
+      ]
+    },
+    {
+      "id": "model_space:mixed",
+      "topic": "model_space",
+      "lang": "mixed",
+      "text": "embedding model 换了但 dimension 一样，需要 reindex 吗？",
+      "relevant_ids": [
+        "model_space:zh",
+        "model_space:en"
+      ]
+    },
+    {
+      "id": "pooling:zh",
+      "topic": "pooling",
+      "lang": "zh",
+      "text": "导出模型只返回每个词的特征，怎样得到整句语义向量？",
+      "relevant_ids": [
+        "pooling:zh",
+        "pooling:en"
+      ]
+    },
+    {
+      "id": "pooling:en",
+      "topic": "pooling",
+      "lang": "en",
+      "text": "An exported transformer returns token states; how do I obtain a sentence embedding?",
+      "relevant_ids": [
+        "pooling:zh",
+        "pooling:en"
+      ]
+    },
+    {
+      "id": "pooling:mixed",
+      "topic": "pooling",
+      "lang": "mixed",
+      "text": "ONNX 只导出 transformer，需要补 pooling 和 normalization 吗？",
+      "relevant_ids": [
+        "pooling:zh",
+        "pooling:en"
+      ]
+    },
+    {
+      "id": "last_pool:zh",
+      "topic": "last_pool",
+      "lang": "zh",
+      "text": "千问向量模型应该取最后一个词的表示，还是把全部词简单平均？",
+      "relevant_ids": [
+        "last_pool:zh",
+        "last_pool:en"
+      ]
+    },
+    {
+      "id": "last_pool:en",
+      "topic": "last_pool",
+      "lang": "en",
+      "text": "Which pooling method and query formatting does Qwen3 Embedding expect?",
+      "relevant_ids": [
+        "last_pool:zh",
+        "last_pool:en"
+      ]
+    },
+    {
+      "id": "last_pool:mixed",
+      "topic": "last_pool",
+      "lang": "mixed",
+      "text": "Qwen3 embedding 要 mean pooling 还是 last token，并且怎么加 instruct？",
+      "relevant_ids": [
+        "last_pool:zh",
+        "last_pool:en"
+      ]
+    },
+    {
+      "id": "bf16:zh",
+      "topic": "bf16",
+      "lang": "zh",
+      "text": "服务器有普通向量指令，改成十六位浮点却更慢，为什么？",
+      "relevant_ids": [
+        "bf16:zh",
+        "bf16:en"
+      ]
+    },
+    {
+      "id": "bf16:en",
+      "topic": "bf16",
+      "lang": "en",
+      "text": "Why can CPU inference slow down after switching from FP32 to bfloat16?",
+      "relevant_ids": [
+        "bf16:zh",
+        "bf16:en"
+      ]
+    },
+    {
+      "id": "bf16:mixed",
+      "topic": "bf16",
+      "lang": "mixed",
+      "text": "CPU 没有 AVX512_BF16，torch.bfloat16 能保证提速吗？",
+      "relevant_ids": [
+        "bf16:zh",
+        "bf16:en"
+      ]
+    },
+    {
+      "id": "q8:zh",
+      "topic": "q8",
+      "lang": "zh",
+      "text": "想在不换机器的情况下缩小向量模型，八位量化需要验证哪些指标？",
+      "relevant_ids": [
+        "q8:zh",
+        "q8:en"
+      ]
+    },
+    {
+      "id": "q8:en",
+      "topic": "q8",
+      "lang": "en",
+      "text": "What should be measured when using eight-bit weight quantization to fit an embedding model on CPU?",
+      "relevant_ids": [
+        "q8:zh",
+        "q8:en"
+      ]
+    },
+    {
+      "id": "q8:mixed",
+      "topic": "q8",
+      "lang": "mixed",
+      "text": "Q8_0 降低 model RAM 后，怎样确认 latency 和 Recall 没问题？",
+      "relevant_ids": [
+        "q8:zh",
+        "q8:en"
+      ]
+    },
+    {
+      "id": "autocast:zh",
+      "topic": "autocast",
+      "lang": "zh",
+      "text": "已经打开混合精度，为什么模型内存没有降到原来的一半？",
+      "relevant_ids": [
+        "autocast:zh",
+        "autocast:en"
+      ]
+    },
+    {
+      "id": "autocast:en",
+      "topic": "autocast",
+      "lang": "en",
+      "text": "Why does enabling automatic mixed precision fail to halve model memory?",
+      "relevant_ids": [
+        "autocast:zh",
+        "autocast:en"
+      ]
+    },
+    {
+      "id": "autocast:mixed",
+      "topic": "autocast",
+      "lang": "mixed",
+      "text": "torch.autocast 开了，FP32 weights 为什么还在？",
+      "relevant_ids": [
+        "autocast:zh",
+        "autocast:en"
+      ]
+    },
+    {
+      "id": "bluegreen:zh",
+      "topic": "bluegreen",
+      "lang": "zh",
+      "text": "平时内存够用，为什么每次无停机发布时都会爆内存？",
+      "relevant_ids": [
+        "bluegreen:zh",
+        "bluegreen:en"
+      ]
+    },
+    {
+      "id": "bluegreen:en",
+      "topic": "bluegreen",
+      "lang": "en",
+      "text": "Why can a service fit normally but run out of memory during a blue-green rollout?",
+      "relevant_ids": [
+        "bluegreen:zh",
+        "bluegreen:en"
+      ]
+    },
+    {
+      "id": "bluegreen:mixed",
+      "topic": "bluegreen",
+      "lang": "mixed",
+      "text": "blue-green warmup 时两个 model 同时加载，怎样估算 RAM？",
+      "relevant_ids": [
+        "bluegreen:zh",
+        "bluegreen:en"
+      ]
+    },
+    {
+      "id": "rollback:zh",
+      "topic": "rollback",
+      "lang": "zh",
+      "text": "新版本已经切流却无法访问，怎样恢复上一版本服务？",
+      "relevant_ids": [
+        "rollback:zh",
+        "rollback:en"
+      ]
+    },
+    {
+      "id": "rollback:en",
+      "topic": "rollback",
+      "lang": "en",
+      "text": "How should a failed deployment restore traffic after the new release becomes unhealthy?",
+      "relevant_ids": [
+        "rollback:zh",
+        "rollback:en"
+      ]
+    },
+    {
+      "id": "rollback:mixed",
+      "topic": "rollback",
+      "lang": "mixed",
+      "text": "切流后 public smoke failed，应该 rollback upstream 吗？",
+      "relevant_ids": [
+        "rollback:zh",
+        "rollback:en"
+      ]
+    },
+    {
+      "id": "git_release:zh",
+      "topic": "git_release",
+      "lang": "zh",
+      "text": "怎样让每次发布可追溯，同时不覆盖线上的配置与数据？",
+      "relevant_ids": [
+        "git_release:zh",
+        "git_release:en"
+      ]
+    },
+    {
+      "id": "git_release:en",
+      "topic": "git_release",
+      "lang": "en",
+      "text": "How can releases be reproducible without overwriting runtime configuration or persistent data?",
+      "relevant_ids": [
+        "git_release:zh",
+        "git_release:en"
+      ]
+    },
+    {
+      "id": "git_release:mixed",
+      "topic": "git_release",
+      "lang": "mixed",
+      "text": "full SHA release 与 ma3.env/data 应该怎样分开？",
+      "relevant_ids": [
+        "git_release:zh",
+        "git_release:en"
+      ]
+    },
+    {
+      "id": "cold_cache:zh",
+      "topic": "cold_cache",
+      "lang": "zh",
+      "text": "长时间没人访问后第一次搜索特别慢，应检查哪一类耗时？",
+      "relevant_ids": [
+        "cold_cache:zh",
+        "cold_cache:en"
+      ]
+    },
+    {
+      "id": "cold_cache:en",
+      "topic": "cold_cache",
+      "lang": "en",
+      "text": "Why is the first search after a long idle period much slower than subsequent ones?",
+      "relevant_ids": [
+        "cold_cache:zh",
+        "cold_cache:en"
+      ]
+    },
+    {
+      "id": "cold_cache:mixed",
+      "topic": "cold_cache",
+      "lang": "mixed",
+      "text": "embedding cold start 很慢，warm latency 应该怎样测？",
+      "relevant_ids": [
+        "cold_cache:zh",
+        "cold_cache:en"
+      ]
+    },
+    {
+      "id": "batch:zh",
+      "topic": "batch",
+      "lang": "zh",
+      "text": "配置里批大小是三十二，但程序仍逐条请求，能当作批推理吞吐吗？",
+      "relevant_ids": [
+        "batch:zh",
+        "batch:en"
+      ]
+    },
+    {
+      "id": "batch:en",
+      "topic": "batch",
+      "lang": "en",
+      "text": "Does sending separate requests concurrently count as batched model inference?",
+      "relevant_ids": [
+        "batch:zh",
+        "batch:en"
+      ]
+    },
+    {
+      "id": "batch:mixed",
+      "topic": "batch",
+      "lang": "mixed",
+      "text": "async gather 32 个 HTTP request，等于 batch_size=32 吗？",
+      "relevant_ids": [
+        "batch:zh",
+        "batch:en"
+      ]
+    },
+    {
+      "id": "threads:zh",
+      "topic": "threads",
+      "lang": "zh",
+      "text": "只有两个核心，增加很多推理线程后反而变慢，应怎样排查？",
+      "relevant_ids": [
+        "threads:zh",
+        "threads:en"
+      ]
+    },
+    {
+      "id": "threads:en",
+      "topic": "threads",
+      "lang": "en",
+      "text": "Why does increasing inference threads and worker count worsen latency on a small CPU?",
+      "relevant_ids": [
+        "threads:zh",
+        "threads:en"
+      ]
+    },
+    {
+      "id": "threads:mixed",
+      "topic": "threads",
+      "lang": "mixed",
+      "text": "2 vCPU 开很多 OMP threads，P95 为什么更差？",
+      "relevant_ids": [
+        "threads:zh",
+        "threads:en"
+      ]
+    },
+    {
+      "id": "cache_ram:zh",
+      "topic": "cache_ram",
+      "lang": "zh",
+      "text": "系统显示空闲内存很少，但缓存很多，怎样判断还能装下多少模型？",
+      "relevant_ids": [
+        "cache_ram:zh",
+        "cache_ram:en"
+      ]
+    },
+    {
+      "id": "cache_ram:en",
+      "topic": "cache_ram",
+      "lang": "en",
+      "text": "Which Linux memory field is more useful than free memory for capacity planning?",
+      "relevant_ids": [
+        "cache_ram:zh",
+        "cache_ram:en"
+      ]
+    },
+    {
+      "id": "cache_ram:mixed",
+      "topic": "cache_ram",
+      "lang": "mixed",
+      "text": "free 很低但 Cached 很高，应该看 MemAvailable 还是 MemFree？",
+      "relevant_ids": [
+        "cache_ram:zh",
+        "cache_ram:en"
+      ]
+    },
+    {
+      "id": "oom:zh",
+      "topic": "oom",
+      "lang": "zh",
+      "text": "宿主机还有内存，为什么容器里的模型仍被杀死？",
+      "relevant_ids": [
+        "oom:zh",
+        "oom:en"
+      ]
+    },
+    {
+      "id": "oom:en",
+      "topic": "oom",
+      "lang": "en",
+      "text": "Why is a model OOM-killed inside a container despite free RAM on the host?",
+      "relevant_ids": [
+        "oom:zh",
+        "oom:en"
+      ]
+    },
+    {
+      "id": "oom:mixed",
+      "topic": "oom",
+      "lang": "mixed",
+      "text": "host RAM 充足但 cgroup memory.max 太小，会发生什么？",
+      "relevant_ids": [
+        "oom:zh",
+        "oom:en"
+      ]
+    },
+    {
+      "id": "proxy502:zh",
+      "topic": "proxy502",
+      "lang": "zh",
+      "text": "网站入口能打开连接，但网关说上游不可用，应先检查哪里？",
+      "relevant_ids": [
+        "proxy502:zh",
+        "proxy502:en"
+      ]
+    },
+    {
+      "id": "proxy502:en",
+      "topic": "proxy502",
+      "lang": "en",
+      "text": "What should I inspect when a reverse proxy reports a bad gateway?",
+      "relevant_ids": [
+        "proxy502:zh",
+        "proxy502:en"
+      ]
+    },
+    {
+      "id": "proxy502:mixed",
+      "topic": "proxy502",
+      "lang": "mixed",
+      "text": "Caddy 502，先查 upstream 监听端口还是登录 cookie？",
+      "relevant_ids": [
+        "proxy502:zh",
+        "proxy502:en"
+      ]
+    },
+    {
+      "id": "payload413:zh",
+      "topic": "payload413",
+      "lang": "zh",
+      "text": "上传大文件时应用没有日志，入口直接拒绝，可能是什么限制？",
+      "relevant_ids": [
+        "payload413:zh",
+        "payload413:en"
+      ]
+    },
+    {
+      "id": "payload413:en",
+      "topic": "payload413",
+      "lang": "en",
+      "text": "An upload is rejected before the application logs it; which proxy limit might cause HTTP 413?",
+      "relevant_ids": [
+        "payload413:zh",
+        "payload413:en"
+      ]
+    },
+    {
+      "id": "payload413:mixed",
+      "topic": "payload413",
+      "lang": "mixed",
+      "text": "反代直接返回 413 Request Entity Too Large，该查什么？",
+      "relevant_ids": [
+        "payload413:zh",
+        "payload413:en"
+      ]
+    },
+    {
+      "id": "docker_localhost:zh",
+      "topic": "docker_localhost",
+      "lang": "zh",
+      "text": "容器里用回环地址连数据库失败，但宿主机连接成功，原因是什么？",
+      "relevant_ids": [
+        "docker_localhost:zh",
+        "docker_localhost:en"
+      ]
+    },
+    {
+      "id": "docker_localhost:en",
+      "topic": "docker_localhost",
+      "lang": "en",
+      "text": "Why does connecting to a database through localhost fail only from another container?",
+      "relevant_ids": [
+        "docker_localhost:zh",
+        "docker_localhost:en"
+      ]
+    },
+    {
+      "id": "docker_localhost:mixed",
+      "topic": "docker_localhost",
+      "lang": "mixed",
+      "text": "Compose app 连 localhost:5432 失败，应使用 postgres service name 吗？",
+      "relevant_ids": [
+        "docker_localhost:zh",
+        "docker_localhost:en"
+      ]
+    },
+    {
+      "id": "pgvector:zh",
+      "topic": "pgvector",
+      "lang": "zh",
+      "text": "普通查询正常，创建向量字段却提示类型不存在，该补什么？",
+      "relevant_ids": [
+        "pgvector:zh",
+        "pgvector:en"
+      ]
+    },
+    {
+      "id": "pgvector:en",
+      "topic": "pgvector",
+      "lang": "en",
+      "text": "PostgreSQL works for normal queries but says the vector type does not exist; what is missing?",
+      "relevant_ids": [
+        "pgvector:zh",
+        "pgvector:en"
+      ]
+    },
+    {
+      "id": "pgvector:mixed",
+      "topic": "pgvector",
+      "lang": "mixed",
+      "text": "CREATE vector column 报 type does not exist，要装 pgvector 吗？",
+      "relevant_ids": [
+        "pgvector:zh",
+        "pgvector:en"
+      ]
+    },
+    {
+      "id": "wal:zh",
+      "topic": "wal",
+      "lang": "zh",
+      "text": "想把数据库恢复到误删之前的某一秒，需要提前准备哪些备份？",
+      "relevant_ids": [
+        "wal:zh",
+        "wal:en"
+      ]
+    },
+    {
+      "id": "wal:en",
+      "topic": "wal",
+      "lang": "en",
+      "text": "What backup chain is needed to restore PostgreSQL to a moment before accidental deletion?",
+      "relevant_ids": [
+        "wal:zh",
+        "wal:en"
+      ]
+    },
+    {
+      "id": "wal:mixed",
+      "topic": "wal",
+      "lang": "mixed",
+      "text": "PITR 要 base backup 加 WAL，pg_dump 单独够吗？",
+      "relevant_ids": [
+        "wal:zh",
+        "wal:en"
+      ]
+    },
+    {
+      "id": "idempotency:zh",
+      "topic": "idempotency",
+      "lang": "zh",
+      "text": "支付平台把同一笔通知发了两次，怎样避免重复开通或计费？",
+      "relevant_ids": [
+        "idempotency:zh",
+        "idempotency:en"
+      ]
+    },
+    {
+      "id": "idempotency:en",
+      "topic": "idempotency",
+      "lang": "en",
+      "text": "How do I prevent duplicate subscription changes when a payment webhook is redelivered?",
+      "relevant_ids": [
+        "idempotency:zh",
+        "idempotency:en"
+      ]
+    },
+    {
+      "id": "idempotency:mixed",
+      "topic": "idempotency",
+      "lang": "mixed",
+      "text": "Stripe webhook 重复 event_id，应如何保证 idempotency？",
+      "relevant_ids": [
+        "idempotency:zh",
+        "idempotency:en"
+      ]
+    },
+    {
+      "id": "password:zh",
+      "topic": "password",
+      "lang": "zh",
+      "text": "需要验证登录密码而不保存明文，应该采用可逆加密还是专门哈希？",
+      "relevant_ids": [
+        "password:zh",
+        "password:en"
+      ]
+    },
+    {
+      "id": "password:en",
+      "topic": "password",
+      "lang": "en",
+      "text": "Should stored login passwords use reversible encryption or a password-hashing function?",
+      "relevant_ids": [
+        "password:zh",
+        "password:en"
+      ]
+    },
+    {
+      "id": "password:mixed",
+      "topic": "password",
+      "lang": "mixed",
+      "text": "password 用 Argon2，与 Fernet encrypted API key 有什么区别？",
+      "relevant_ids": [
+        "password:zh",
+        "password:en"
+      ]
+    },
+    {
+      "id": "fernet:zh",
+      "topic": "fernet",
+      "lang": "zh",
+      "text": "后端换语言后，怎样让旧登录状态和已加密的密钥继续可读？",
+      "relevant_ids": [
+        "fernet:zh",
+        "fernet:en"
+      ]
+    },
+    {
+      "id": "fernet:en",
+      "topic": "fernet",
+      "lang": "en",
+      "text": "How can existing encrypted credentials and session tokens survive a backend language migration?",
+      "relevant_ids": [
+        "fernet:zh",
+        "fernet:en"
+      ]
+    },
+    {
+      "id": "fernet:mixed",
+      "topic": "fernet",
+      "lang": "mixed",
+      "text": "Rust 迁移要继续解密旧 Fernet token，需要保持哪些兼容？",
+      "relevant_ids": [
+        "fernet:zh",
+        "fernet:en"
+      ]
+    },
+    {
+      "id": "ssh_permissions:zh",
+      "topic": "ssh_permissions",
+      "lang": "zh",
+      "text": "私钥明明存在，SSH 却说权限不安全而忽略，应该怎么处理？",
+      "relevant_ids": [
+        "ssh_permissions:zh",
+        "ssh_permissions:en"
+      ]
+    },
+    {
+      "id": "ssh_permissions:en",
+      "topic": "ssh_permissions",
+      "lang": "en",
+      "text": "SSH ignores an existing private key due to unsafe file permissions; what should I change?",
+      "relevant_ids": [
+        "ssh_permissions:zh",
+        "ssh_permissions:en"
+      ]
+    },
+    {
+      "id": "ssh_permissions:mixed",
+      "topic": "ssh_permissions",
+      "lang": "mixed",
+      "text": "UNPROTECTED PRIVATE KEY FILE 出现时该检查 chmod 吗？",
+      "relevant_ids": [
+        "ssh_permissions:zh",
+        "ssh_permissions:en"
+      ]
+    },
+    {
+      "id": "disk_inodes:zh",
+      "topic": "disk_inodes",
+      "lang": "zh",
+      "text": "磁盘没满却提示无法再创建文件，除了容量还要看什么？",
+      "relevant_ids": [
+        "disk_inodes:zh",
+        "disk_inodes:en"
+      ]
+    },
+    {
+      "id": "disk_inodes:en",
+      "topic": "disk_inodes",
+      "lang": "en",
+      "text": "Why can a filesystem refuse new files even though it has free disk space?",
+      "relevant_ids": [
+        "disk_inodes:zh",
+        "disk_inodes:en"
+      ]
+    },
+    {
+      "id": "disk_inodes:mixed",
+      "topic": "disk_inodes",
+      "lang": "mixed",
+      "text": "df -h 有空闲但写入 ENOSPC，要检查 df -i 吗？",
+      "relevant_ids": [
+        "disk_inodes:zh",
+        "disk_inodes:en"
+      ]
+    },
+    {
+      "id": "token_budget:zh",
+      "topic": "token_budget",
+      "lang": "zh",
+      "text": "同样几百个字的中英文耗时差很多，公平测速应该记录什么？",
+      "relevant_ids": [
+        "token_budget:zh",
+        "token_budget:en"
+      ]
+    },
+    {
+      "id": "token_budget:en",
+      "topic": "token_budget",
+      "lang": "en",
+      "text": "What input measurements are needed for fair multilingual inference-speed comparisons?",
+      "relevant_ids": [
+        "token_budget:zh",
+        "token_budget:en"
+      ]
+    },
+    {
+      "id": "token_budget:mixed",
+      "topic": "token_budget",
+      "lang": "mixed",
+      "text": "benchmark 只有 chars 没有 token count，可能哪里不公平？",
+      "relevant_ids": [
+        "token_budget:zh",
+        "token_budget:en"
+      ]
+    },
+    {
+      "id": "rerank:zh",
+      "topic": "rerank",
+      "lang": "zh",
+      "text": "重排模型效果不错，为什么最终还是找不到最相关但未召回的文章？",
+      "relevant_ids": [
+        "rerank:zh",
+        "rerank:en"
+      ]
+    },
+    {
+      "id": "rerank:en",
+      "topic": "rerank",
+      "lang": "en",
+      "text": "Why can't a reranker recover the right passage when the initial retriever omitted it?",
+      "relevant_ids": [
+        "rerank:zh",
+        "rerank:en"
+      ]
+    },
+    {
+      "id": "rerank:mixed",
+      "topic": "rerank",
+      "lang": "mixed",
+      "text": "reranker 能修排序，但 candidate pool 根本没有答案怎么办？",
+      "relevant_ids": [
+        "rerank:zh",
+        "rerank:en"
+      ]
+    },
+    {
+      "id": "metrics:zh",
+      "topic": "metrics",
+      "lang": "zh",
+      "text": "量化前后向量很接近，还需要测实际检索排名吗？",
+      "relevant_ids": [
+        "metrics:zh",
+        "metrics:en"
+      ]
+    },
+    {
+      "id": "metrics:en",
+      "topic": "metrics",
+      "lang": "en",
+      "text": "Does high cosine similarity between quantized and reference vectors prove equal retrieval quality?",
+      "relevant_ids": [
+        "metrics:zh",
+        "metrics:en"
+      ]
+    },
+    {
+      "id": "metrics:mixed",
+      "topic": "metrics",
+      "lang": "mixed",
+      "text": "cosine agreement 很高，为什么还要测 Recall@5 和 MRR？",
+      "relevant_ids": [
+        "metrics:zh",
+        "metrics:en"
+      ]
+    }
+  ],
+  "query_instruction": "Given a technical troubleshooting question, retrieve passages that explain the relevant cause or solution.",
+  "seed": 20261104
+}

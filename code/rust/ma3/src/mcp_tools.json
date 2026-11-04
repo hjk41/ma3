@@ -1,0 +1,1573 @@
+{
+  "protocol_version": "2025-03-26",
+  "tool_schema_version": "ma3.mcp.v2",
+  "tools": [
+    {
+      "description": "Retrieve compact prior ma3 knowledge for the current task. Required: problem.",
+      "inputSchema": {
+        "$defs": {
+          "EnvironmentFingerprint": {
+            "description": "All fields are optional so non-technical records (e.g. travel tips) can omit them.",
+            "properties": {
+              "network_profile": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Network Profile"
+              },
+              "os": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Os"
+              },
+              "runtime": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Runtime"
+              },
+              "sandbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Sandbox"
+              },
+              "shell": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Shell"
+              },
+              "workspace_boundary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Workspace Boundary"
+              }
+            },
+            "title": "EnvironmentFingerprint",
+            "type": "object"
+          },
+          "TargetRef": {
+            "properties": {
+              "component": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Component"
+              },
+              "product": {
+                "title": "Product",
+                "type": "string"
+              }
+            },
+            "required": [
+              "product"
+            ],
+            "title": "TargetRef",
+            "type": "object"
+          },
+          "VersionInfo": {
+            "properties": {
+              "agent": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agent"
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target"
+              }
+            },
+            "title": "VersionInfo",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_context``.\n\nThe MCP layer is intentionally looser than ``V2AgentContextRequest``:\n``task_type`` / ``goal`` default server-side, and callers may supply\n``target_product`` / ``target_component`` as flat strings instead of a\nnested ``target`` object.",
+        "examples": [
+          {
+            "goal": "find ma3 cases describing how to keep inputSchema aligned with the validator",
+            "max_cases": 5,
+            "max_records_per_case": 3,
+            "problem": "Looking for prior cases on MCP schema drift between client and server.",
+            "tags": [
+              "mcp",
+              "schema-validation"
+            ],
+            "target": {
+              "component": "remote-mcp",
+              "product": "ma3"
+            },
+            "task_type": "debug_mcp_protocol"
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional ma3 client/plugin version (e.g. 4.0.0). When set, every tool response includes structuredContent.server with client_update_* hints.",
+            "title": "Client Version"
+          },
+          "constraints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Constraints",
+            "type": "array"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EnvironmentFingerprint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Goal"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "max_cases": {
+            "default": 3,
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Max Cases",
+            "type": "integer"
+          },
+          "max_records_per_case": {
+            "default": 3,
+            "maximum": 10,
+            "minimum": 1,
+            "title": "Max Records Per Case",
+            "type": "integer"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "problem": {
+            "minLength": 1,
+            "title": "Problem",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TargetRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "target_component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Component"
+          },
+          "target_product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Product"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Task Type"
+          },
+          "versions": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/VersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "problem"
+        ],
+        "title": "Ma3ContextPayload",
+        "type": "object"
+      },
+      "name": "ma3_context"
+    },
+    {
+      "description": "Read one case timeline. Required: case_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_case``.",
+        "examples": [
+          {
+            "case_id": "cs_01HX9F...",
+            "include_full_json": false
+          }
+        ],
+        "properties": {
+          "case_id": {
+            "minLength": 1,
+            "title": "Case Id",
+            "type": "string"
+          },
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id"
+        ],
+        "title": "Ma3CasePayload",
+        "type": "object"
+      },
+      "name": "ma3_case"
+    },
+    {
+      "description": "Fetch a single record (vk_...) or case (cs_...) by its id. Required: id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_locate_by_id``.\n\nUnified read-by-id entry: accepts either a record id (``vk_...``) or a case\nid (``cs_...``) and returns whichever it resolves to. Applies read ACL; the\nrecord/case author can always see their own items even when draft/invalid.",
+        "examples": [
+          {
+            "id": "vk_01HX9F...",
+            "include_full_json": false
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "Ma3LocateByIdPayload",
+        "type": "object"
+      },
+      "name": "ma3_locate_by_id"
+    },
+    {
+      "description": "Write verified agent outcome; default status active. Required: problem, outcome, result_summary. Omitted visibility means active, and active records require at least one evidence item or action; use visibility=draft otherwise.",
+      "inputSchema": {
+        "$defs": {
+          "AgentAction": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Note"
+              },
+              "rationale": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Rationale"
+              },
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ref"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "AgentAction",
+            "type": "object"
+          },
+          "EnvironmentFingerprint": {
+            "description": "All fields are optional so non-technical records (e.g. travel tips) can omit them.",
+            "properties": {
+              "network_profile": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Network Profile"
+              },
+              "os": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Os"
+              },
+              "runtime": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Runtime"
+              },
+              "sandbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Sandbox"
+              },
+              "shell": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Shell"
+              },
+              "workspace_boundary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Workspace Boundary"
+              }
+            },
+            "title": "EnvironmentFingerprint",
+            "type": "object"
+          },
+          "EvidenceItem": {
+            "properties": {
+              "kind": {
+                "title": "Kind",
+                "type": "string"
+              },
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ref"
+              },
+              "summary": {
+                "title": "Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "summary"
+            ],
+            "title": "EvidenceItem",
+            "type": "object"
+          },
+          "TargetRef": {
+            "properties": {
+              "component": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Component"
+              },
+              "product": {
+                "title": "Product",
+                "type": "string"
+              }
+            },
+            "required": [
+              "product"
+            ],
+            "title": "TargetRef",
+            "type": "object"
+          },
+          "VersionInfo": {
+            "properties": {
+              "agent": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agent"
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target"
+              }
+            },
+            "title": "VersionInfo",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_report``.\n\nSame looseness as ``Ma3ContextPayload`` for ``task_type``/``goal``/``target``,\nplus the write-side fields. ``actions`` and ``evidence`` are the typed\nnested arrays whose absence caused the original -32602 confusion.\n\nOmitted ``visibility`` means ``active``. Active reports require a nonempty\n``evidence`` list or a nonempty ``actions`` list. Explicit\n``visibility=draft`` may omit both. The schema ``if``/``then`` states the\nsame rule for clients that validate ``inputSchema`` directly.",
+        "examples": [
+          {
+            "actions": [
+              {
+                "action": "Compared published inputSchema against V2AgentReportRequest",
+                "rationale": "Confirm the loose array shape mismatched the strict model",
+                "ref": "server/app/services/mcp_tool_service.py"
+              }
+            ],
+            "based_on_record_ids": [],
+            "dry_run": false,
+            "evidence": [
+              {
+                "kind": "log",
+                "ref": "ma3 stderr",
+                "summary": "tools/call returned -32602 Invalid params"
+              }
+            ],
+            "goal": "explain how ma3 inputSchema is generated and verified",
+            "observations": [
+              "Manual binary-bisection identified actions as the offending field.",
+              "Server-side Pydantic refused the AgentAction shape silently."
+            ],
+            "outcome": "resolved",
+            "problem": "MCP server returns -32602 with no field info",
+            "result_summary": "Inputs are now validated against a Pydantic schema and validation errors surface as a structured list under error.data.validation_errors.",
+            "tags": [
+              "mcp",
+              "schema-validation"
+            ],
+            "target": {
+              "component": "remote-mcp",
+              "product": "ma3"
+            },
+            "task_type": "debug_mcp_protocol"
+          }
+        ],
+        "if": {
+          "not": {
+            "properties": {
+              "visibility": {
+                "const": "draft"
+              }
+            },
+            "required": [
+              "visibility"
+            ]
+          }
+        },
+        "properties": {
+          "actions": {
+            "description": "Actions taken. When visibility is omitted or active, this list or evidence must be nonempty. Optional when visibility is draft.",
+            "items": {
+              "$ref": "#/$defs/AgentAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "applicable_if": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applicable If",
+            "type": "array"
+          },
+          "based_on_record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Based On Record Ids",
+            "type": "array"
+          },
+          "case_assignment_mode": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "force",
+              "manual"
+            ],
+            "title": "Case Assignment Mode",
+            "type": "string"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Case Id"
+          },
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional ma3 client/plugin version (e.g. 4.0.0). When set, every tool response includes structuredContent.server with client_update_* hints.",
+            "title": "Client Version"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional audit metadata, never a gate: how the write was confirmed (user_confirmed | agent_judged). Omit to default to agent_judged. Do NOT stop to ask the user for this value.",
+            "title": "Confirmation"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EnvironmentFingerprint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "evidence": {
+            "description": "Evidence items. When visibility is omitted or active, this list or actions must be nonempty. Optional when visibility is draft.",
+            "items": {
+              "$ref": "#/$defs/EvidenceItem"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Goal"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "pattern": "^[A-Za-z0-9._:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Idempotency Key"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target library for supplement/new writes. Omit only when the caller has exactly one owned personal writable library (DB keys); pass explicitly for public/community writes (usually lib_default).",
+            "title": "Library Id"
+          },
+          "not_applicable_if": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Applicable If",
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "outcome": {
+            "minLength": 1,
+            "title": "Outcome",
+            "type": "string"
+          },
+          "problem": {
+            "minLength": 1,
+            "title": "Problem",
+            "type": "string"
+          },
+          "redaction_mode": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "none"
+            ],
+            "title": "Redaction Mode",
+            "type": "string"
+          },
+          "relation_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "derived_from",
+                  "supersedes",
+                  "related"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relation Type"
+          },
+          "report_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Report Kind"
+          },
+          "result_summary": {
+            "minLength": 1,
+            "title": "Result Summary",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TargetRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "target_component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Component"
+          },
+          "target_product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Product"
+          },
+          "target_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Record Id"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Task Type"
+          },
+          "versions": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/VersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "visibility": {
+            "default": "active",
+            "description": "Record visibility. Omitted means active. Active requires a nonempty evidence list or a nonempty actions list. draft may omit both.",
+            "enum": [
+              "active",
+              "draft"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "problem",
+          "outcome",
+          "result_summary"
+        ],
+        "then": {
+          "anyOf": [
+            {
+              "properties": {
+                "evidence": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "evidence"
+              ]
+            },
+            {
+              "properties": {
+                "actions": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "actions"
+              ]
+            }
+          ]
+        },
+        "title": "Ma3ReportPayload",
+        "type": "object"
+      },
+      "name": "ma3_report"
+    },
+    {
+      "description": "List the caller's write audit history. Optional: limit, offset.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_list_my_writes``.",
+        "examples": [
+          {
+            "limit": 50,
+            "offset": 0
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "Ma3ListMyWritesPayload",
+        "type": "object"
+      },
+      "name": "ma3_list_my_writes"
+    },
+    {
+      "description": "Owner delete a record (hard by default; soft when library has deletion protection). Required: record_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_delete_record``.",
+        "examples": [
+          {
+            "record_id": "vk_01HX9F..."
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "title": "Ma3DeleteRecordPayload",
+        "type": "object"
+      },
+      "name": "ma3_delete_record"
+    },
+    {
+      "description": "Owner publish a buffered record early (status active). Required: record_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_publish_record``.",
+        "examples": [
+          {
+            "record_id": "vk_01HX9F..."
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "title": "Ma3PublishRecordPayload",
+        "type": "object"
+      },
+      "name": "ma3_publish_record"
+    },
+    {
+      "description": "Owner edit a buffered record; resets publish_at. Required: record_id, problem, outcome, result_summary.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_patch_record`` (buffered owner edit).",
+        "examples": [
+          {
+            "outcome": "resolved",
+            "problem": "updated problem",
+            "record_id": "vk_01HX9F...",
+            "result_summary": "updated summary"
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "outcome": {
+            "minLength": 1,
+            "title": "Outcome",
+            "type": "string"
+          },
+          "problem": {
+            "minLength": 1,
+            "title": "Problem",
+            "type": "string"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          },
+          "result_summary": {
+            "minLength": 1,
+            "title": "Result Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "problem",
+          "outcome",
+          "result_summary"
+        ],
+        "title": "Ma3PatchRecordPayload",
+        "type": "object"
+      },
+      "name": "ma3_patch_record"
+    },
+    {
+      "description": "Restore a trashed record in a deletion-protected library. Required: record_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_restore_record``.",
+        "examples": [
+          {
+            "record_id": "vk_01HX9F..."
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "title": "Ma3RestoreRecordPayload",
+        "type": "object"
+      },
+      "name": "ma3_restore_record"
+    },
+    {
+      "description": "Dry-run validate another tool payload. Required: tool_name, arguments.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for the diagnostic ``ma3_validate`` tool.\n\nRuns only the Pydantic validation pipeline for ``tool_name`` against the\ncomplete JSON payload supplied in ``arguments``. ``tool_name`` only selects\nwhich target tool schema to validate. For ``ma3_report`` that pipeline\nincludes the active-visibility rule (nonempty ``evidence`` or ``actions``,\nunless ``visibility`` is ``draft``). Returns either ``{ok: true}`` or the\nsame structured ``validation_errors`` shape clients get on a real call so\nan agent can iterate quickly without consuming write quota or polluting the\ncase graph. No database writes.",
+        "examples": [
+          {
+            "arguments": {
+              "actions": [
+                {
+                  "action": "Compared published inputSchema against V2AgentReportRequest",
+                  "rationale": "Confirm the loose array shape mismatched the strict model",
+                  "ref": "server/app/services/mcp_tool_service.py"
+                }
+              ],
+              "based_on_record_ids": [],
+              "dry_run": false,
+              "evidence": [
+                {
+                  "kind": "log",
+                  "ref": "ma3 stderr",
+                  "summary": "tools/call returned -32602 Invalid params"
+                }
+              ],
+              "goal": "explain how ma3 inputSchema is generated and verified",
+              "observations": [
+                "Manual binary-bisection identified actions as the offending field.",
+                "Server-side Pydantic refused the AgentAction shape silently."
+              ],
+              "outcome": "resolved",
+              "problem": "MCP server returns -32602 with no field info",
+              "result_summary": "Inputs are now validated against a Pydantic schema and validation errors surface as a structured list under error.data.validation_errors.",
+              "tags": [
+                "mcp",
+                "schema-validation"
+              ],
+              "target": {
+                "component": "remote-mcp",
+                "product": "ma3"
+              },
+              "task_type": "debug_mcp_protocol"
+            },
+            "tool_name": "ma3_report"
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Complete JSON object to validate as the target tool's arguments. For example, when tool_name='ma3_report', this must contain the full ma3_report payload; tool_name only selects the target schema.",
+            "title": "Arguments"
+          },
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "tool_name": {
+            "enum": [
+              "ma3_report",
+              "ma3_context",
+              "ma3_case",
+              "ma3_locate_by_id",
+              "ma3_list_my_writes",
+              "ma3_delete_record",
+              "ma3_publish_record",
+              "ma3_patch_record",
+              "ma3_restore_record",
+              "ma3_doctor",
+              "ma3_whoami",
+              "ma3_list_drafts",
+              "ma3_review_record",
+              "ma3_feedback"
+            ],
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name"
+        ],
+        "title": "Ma3ValidatePayload",
+        "type": "object"
+      },
+      "name": "ma3_validate"
+    },
+    {
+      "description": "Server, auth, and index diagnostics.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_doctor``.",
+        "examples": [
+          {}
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          }
+        },
+        "title": "Ma3DoctorPayload",
+        "type": "object"
+      },
+      "name": "ma3_doctor"
+    },
+    {
+      "description": "Caller identity and library visibility.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_whoami``.",
+        "examples": [
+          {}
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          }
+        },
+        "title": "Ma3WhoamiPayload",
+        "type": "object"
+      },
+      "name": "ma3_whoami"
+    },
+    {
+      "description": "Thumbs up/down on an active record. Required: record_id, vote (up|down|clear).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_feedback`` — thumbs up/down on an active record.",
+        "examples": [
+          {
+            "include_full_json": false,
+            "record_id": "vk_01HX9F...",
+            "vote": "up"
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          },
+          "vote": {
+            "enum": [
+              "up",
+              "down",
+              "clear"
+            ],
+            "title": "Vote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "vote"
+        ],
+        "title": "Ma3FeedbackPayload",
+        "type": "object"
+      },
+      "name": "ma3_feedback"
+    },
+    {
+      "description": "List draft records in a library. Required: library_id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_list_drafts``.",
+        "examples": [
+          {
+            "include_full_json": false,
+            "library_id": "lib_ca4043b1c70d",
+            "limit": 20,
+            "offset": 0
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "library_id": {
+            "minLength": 1,
+            "title": "Library Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "library_id"
+        ],
+        "title": "Ma3ListDraftsPayload",
+        "type": "object"
+      },
+      "name": "ma3_list_drafts"
+    },
+    {
+      "description": "Approve/reject draft or mark invalid (maintainer). Required: record_id, decision, review_note.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Wire payload for ``ma3_review_record``.",
+        "examples": [
+          {
+            "decision": "approve",
+            "include_full_json": false,
+            "record_id": "vk_01HX9F...",
+            "review_note": "Validated against source docs and safe to promote."
+          }
+        ],
+        "properties": {
+          "client_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Version"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "include_full_json": {
+            "default": false,
+            "title": "Include Full Json",
+            "type": "boolean"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          },
+          "review_note": {
+            "minLength": 1,
+            "title": "Review Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "decision",
+          "review_note"
+        ],
+        "title": "Ma3ReviewRecordPayload",
+        "type": "object"
+      },
+      "name": "ma3_review_record"
+    }
+  ]
+}

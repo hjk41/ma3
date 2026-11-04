@@ -50,9 +50,8 @@ services:
       MA3_INSTANCE_ID: ${MA3_INSTANCE_ID:-ma3-selfhost}
       MA3_BOOTSTRAP_SELFHOST: ${MA3_BOOTSTRAP_SELFHOST:-1}
       MA3_BOOTSTRAP_KEY_FILE: /data/bootstrap_api_key.txt
-      MA3_HF_HOME: /data/hf
-      HF_HOME: /data/hf
-      # Embeddings on by default (set MA3_DISABLE_EMBEDDINGS=1 to skip)
+      MA3_CLIENT_DIR: /app/client
+      # Alibaba Flash embeddings are computed remotely; no local model is needed.
       MA3_DISABLE_EMBEDDINGS: ${MA3_DISABLE_EMBEDDINGS:-0}
       MA3_DEV_AUTH: "0"
       # Optional egress proxy for first-time HF model download (Docker often lacks IPv6/WAN)
@@ -64,7 +63,7 @@ services:
     ports:
       - "${MA3_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
       interval: 10s
       timeout: 5s
       retries: 30

@@ -8,9 +8,12 @@
 ```text
 1. 人：/ui/keys/ 创建 API key
 2. curl ma3-client.env.example → ~/.ma3/ma3-client.env（编辑 MA3_BASE_URL）
-3. curl sync 脚本 → ~/.ma3/bin + ~/.ma3/lib
-4. sync_ma3_client.sh sync → ~/.ma3/ma3-client.json + policy + mcp-tools 缓存
+3. curl sync wrapper → ~/.ma3/bin/sync_ma3_client.sh
+4. wrapper 下载校验和验证过的 Rust 运行时，再 sync → ~/.ma3/ma3-client.json + policy + mcp-tools 缓存
 5. 配置 IDE MCP（X-API-Key）+ 复制 policy 到 runtime
+
+旧版 `sync_ma3_client.py` / `ma3_sync_core.py` URL 仅作为 pre-Rust 客户端的
+静态兼容产物保留；默认运行时不依赖 Python。
 ```
 
 ## Scheme B 版本字段

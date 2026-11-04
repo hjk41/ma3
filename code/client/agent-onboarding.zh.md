@@ -52,16 +52,18 @@ key 丢失或泄漏：回 `/ui/keys/` 撤销并重建。
 ### 1. 一次性 bootstrap
 
 ```bash
-mkdir -p ~/.ma3/bin ~/.ma3/lib
+mkdir -p ~/.ma3/bin
 export MA3_BASE_URL=https://ma3.io   # ma3.io 默认；仅自托管时改
 curl -fsSL "$MA3_BASE_URL/client/templates/ma3-client.env.example" -o ~/.ma3/ma3-client.env
 # 编辑 ~/.ma3/ma3-client.env：MA3_BASE_URL、策略安装路径注释等
-curl -fsSL "$MA3_BASE_URL/client/scripts/sync_ma3_client.py" -o ~/.ma3/bin/sync_ma3_client.py
-curl -fsSL "$MA3_BASE_URL/client/lib/ma3_sync_core.py" -o ~/.ma3/lib/ma3_sync_core.py
 curl -fsSL "$MA3_BASE_URL/client/scripts/sync_ma3_client.sh" -o ~/.ma3/bin/sync_ma3_client.sh
 chmod +x ~/.ma3/bin/sync_ma3_client.sh
 bash ~/.ma3/bin/sync_ma3_client.sh sync
 ```
+
+shell wrapper 会先下载校验和验证过的、匹配当前平台的 Rust `ma3-client`
+运行时，再执行 `sync`。默认运行时不需要 Python；旧的
+`sync_ma3_client.py` / `ma3_sync_core.py` URL 仅作为 pre-Rust 客户端的静态兼容产物保留。
 
 之后每次 MCP 调用带上 `~/.ma3/ma3-client.json` 里的：
 

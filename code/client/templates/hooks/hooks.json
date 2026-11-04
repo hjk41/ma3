@@ -3,7 +3,7 @@
   "hooks": {
     "beforeShellExecution": [
       {
-        "command": "python3 ${HOME}/.cursor/hooks/ma3_gate.py",
+        "command": "bash \"${HOME}/.ma3/bin/sync_ma3_client.sh\" gate",
         "env": {
           "CURSOR_HOOK_EVENT": "beforeShellExecution"
         }
@@ -11,7 +11,7 @@
     ],
     "afterMCPExecution": [
       {
-        "command": "python3 ${HOME}/.cursor/hooks/ma3_gate.py",
+        "command": "bash \"${HOME}/.ma3/bin/sync_ma3_client.sh\" gate",
         "env": {
           "CURSOR_HOOK_EVENT": "afterMCPExecution"
         }

@@ -1,5 +1,11 @@
 # ma3 deployment and verification
 
+> **Default production runtime is Rust.** Use `deploy/rust/deploy.sh <config.env>` for
+> build/upload/blue-green/rollback of the immutable `ma3` binary. The legacy
+> `deploy/deploy.sh` and its remote helpers remain only as the Python reference
+> and rollback path for pre-Rust releases (`MA3_RUNTIME=python`).
+> Self-host Docker builds the Rust binary; Python is not installed in the runtime image.
+
 > Chinese version: [README.zh.md](README.zh.md)
 
 ## Principles (mandatory)

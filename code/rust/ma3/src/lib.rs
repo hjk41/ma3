@@ -1,0 +1,16 @@
+pub mod auth;
+pub mod billing;
+pub mod config;
+pub mod database;
+pub mod embedding;
+pub mod management;
+pub mod mcp;
+pub mod portal_ui;
+pub mod rate_limit;
+pub mod ranking;
+pub mod reembedding;
+pub mod repo;
+pub mod schema;
+pub mod server;
+pub mod sync_client;
+pub mod ui;

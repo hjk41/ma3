@@ -1,0 +1,22 @@
+# Template: install only after reviewing paths and the runtime user.
+# It starts the immutable release recorded in RUN_DIR/data/bluegreen, so a
+# rollback/redeploy needs no unit edit. No ma3.service is assumed to exist.
+[Unit]
+Description=ma3 active immutable release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ma3
+Group=ma3
+Environment=RUN_DIR=/srv/ma3
+Environment=MA3_ENV_FILE=/srv/ma3/ma3-rust.env
+ExecStart=/srv/ma3/bin/run-active.sh
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -10,9 +10,13 @@
 ```text
 1. Human: create API key at /ui/keys/
 2. curl ma3-client.env.example → ~/.ma3/ma3-client.env (edit MA3_BASE_URL)
-3. curl sync scripts → ~/.ma3/bin + ~/.ma3/lib
-4. sync_ma3_client.sh sync → ~/.ma3/ma3-client.json + policy + skill + mcp-tools cache
+3. curl sync wrapper → ~/.ma3/bin/sync_ma3_client.sh
+4. wrapper downloads the checksum-verified Rust runtime, then sync → ~/.ma3/ma3-client.json + policy + skill + mcp-tools cache
 5. Configure IDE MCP (X-API-Key) + copy policy and skill to runtime
+
+The legacy `sync_ma3_client.py` / `ma3_sync_core.py` URLs remain fetchable as
+static compatibility artifacts for pre-Rust clients; the default runtime does not
+require Python.
 ```
 
 ## Scheme B Version Fields

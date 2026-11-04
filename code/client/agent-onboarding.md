@@ -54,16 +54,19 @@ If the key is lost or leaked: go back to `/ui/keys/` to revoke and recreate it.
 ### 1. One-time bootstrap
 
 ```bash
-mkdir -p ~/.ma3/bin ~/.ma3/lib
+mkdir -p ~/.ma3/bin
 export MA3_BASE_URL=https://ma3.io   # default for ma3.io; only change for self-host
 curl -fsSL "$MA3_BASE_URL/client/templates/ma3-client.env.example" -o ~/.ma3/ma3-client.env
 # Edit ~/.ma3/ma3-client.env: MA3_BASE_URL, policy install path comments, etc.
-curl -fsSL "$MA3_BASE_URL/client/scripts/sync_ma3_client.py" -o ~/.ma3/bin/sync_ma3_client.py
-curl -fsSL "$MA3_BASE_URL/client/lib/ma3_sync_core.py" -o ~/.ma3/lib/ma3_sync_core.py
 curl -fsSL "$MA3_BASE_URL/client/scripts/sync_ma3_client.sh" -o ~/.ma3/bin/sync_ma3_client.sh
 chmod +x ~/.ma3/bin/sync_ma3_client.sh
 bash ~/.ma3/bin/sync_ma3_client.sh sync
 ```
+
+The shell wrapper downloads the checksum-verified Rust `ma3-client` runtime for the
+current target and then runs `sync`. No Python is required for the default runtime;
+the old `sync_ma3_client.py` / `ma3_sync_core.py` URLs remain available only as
+static compatibility artifacts for pre-Rust clients.
 
 From then on, every MCP call should carry the values from `~/.ma3/ma3-client.json`:
 

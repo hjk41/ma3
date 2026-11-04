@@ -494,7 +494,16 @@ def initialize_database() -> None:
             "ON billing_events(provider, provider_event_id) "
             "WHERE provider_event_id IS NOT NULL",
         )
-        payload_length = "octet_length(records.payload_json::text)" if is_postgres() else "length(records.payload_json)"
+        if is_postgres():
+            problem_length = "octet_length(records.problem)"
+            outcome_length = "octet_length(records.outcome)"
+            result_length = "octet_length(records.result_summary)"
+            payload_length = "octet_length(records.payload_json::text)"
+        else:
+            problem_length = "length(CAST(records.problem AS BLOB))"
+            outcome_length = "length(CAST(records.outcome AS BLOB))"
+            result_length = "length(CAST(records.result_summary AS BLOB))"
+            payload_length = "length(CAST(records.payload_json AS BLOB))"
         _execute(
             conn,
             f"""
@@ -506,8 +515,8 @@ def initialize_database() -> None:
               ),
               storage_bytes = (
                 SELECT COALESCE(SUM(
-                  length(records.problem) + length(records.outcome)
-                  + length(records.result_summary) + {payload_length}
+                  {problem_length} + {outcome_length}
+                  + {result_length} + {payload_length}
                 ), 0)
                 FROM records
                 WHERE records.library_id = libraries.id
@@ -1309,9 +1318,24 @@ def insert_record(
                     storage_bytes = storage_bytes + ?
                 WHERE id = ?
                 """,
-                (len(problem) + len(outcome) + len(result_summary) + len(raw), library_id),
+                (
+                    len(problem.encode("utf-8"))
+                    + len(outcome.encode("utf-8"))
+                    + len(result_summary.encode("utf-8"))
+                    + len(raw.encode("utf-8")),
+                    library_id,
+                ),
             )
-            payload_length = "octet_length(payload_json::text)" if is_postgres() else "length(payload_json)"
+            if is_postgres():
+                problem_length = "octet_length(problem)"
+                outcome_length = "octet_length(outcome)"
+                result_length = "octet_length(result_summary)"
+                payload_length = "octet_length(payload_json::text)"
+            else:
+                problem_length = "length(CAST(problem AS BLOB))"
+                outcome_length = "length(CAST(outcome AS BLOB))"
+                result_length = "length(CAST(result_summary AS BLOB))"
+                payload_length = "length(CAST(payload_json AS BLOB))"
             _execute(
                 conn,
                 f"""
@@ -1321,8 +1345,8 @@ def insert_record(
                     WHERE library_id = ? AND status IN ('active', 'buffered', 'draft')
                   ),
                   storage_bytes = (
-                    SELECT COALESCE(SUM(length(problem) + length(outcome)
-                      + length(result_summary) + {payload_length}), 0)
+                    SELECT COALESCE(SUM({problem_length} + {outcome_length}
+                      + {result_length} + {payload_length}), 0)
                     FROM records
                     WHERE library_id = ? AND status IN ('active', 'buffered', 'draft')
                   )
@@ -1753,7 +1777,8 @@ def sum_library_record_content_bytes(library_id: str, *, exclude_record_id: str 
     else:
         sql = f"""
             SELECT COALESCE(SUM(
-                length(problem) + length(outcome) + length(result_summary) + length(payload_json)
+                length(CAST(problem AS BLOB)) + length(CAST(outcome AS BLOB))
+                + length(CAST(result_summary AS BLOB)) + length(CAST(payload_json AS BLOB))
             ), 0) AS total
             FROM records
             WHERE library_id = ? AND status IN ({status_placeholders}){exclude_clause}

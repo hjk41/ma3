@@ -35,6 +35,21 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Rust build artifacts and workspace-local toolchain
+target/
+.tools/
+
+# Operator-only migration assignments and private production acceptance output
+/code/rust/migration/*.json
+/code/rust/migration/*assignment.txt
+
+# Generated benchmark traces stay local; only synthetic inputs are shared
+/benchmarks/**/*.json
+/benchmarks/**/*.jsonl
+/benchmarks/**/*.log
+!/benchmarks/qwen-cpu-20261104/dataset.json
+!/benchmarks/qwen-cpu-20261104/length-probe-texts.json
+
 # Local bootstrap / runtime data
 code/server/data/
 **/bootstrap_api_key.txt
