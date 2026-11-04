@@ -121,6 +121,14 @@ pub async fn current_handle(ctx: &AppCtx, user_id: &str) -> AppResult<String> {
         .handle)
 }
 
+/// The user's preferred locale (`users.locale`).
+pub async fn current_locale(ctx: &AppCtx, user_id: &str) -> AppResult<String> {
+    Ok(users::find_by_id(&ctx.pool, user_id)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .locale)
+}
+
 /// Change a user's handle.
 ///
 /// Handles are unique case-insensitively. A user may change their handle at

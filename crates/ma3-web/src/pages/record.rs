@@ -1,0 +1,375 @@
+//! Record detail page and htmx action endpoints.
+
+use askama::Template;
+use axum::Form;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use ma3_app::actor::RequestActor;
+use ma3_app::context::AppCtx;
+use ma3_app::error::AppError;
+use ma3_app::knowledge::{
+    self, AttestParams, AttestVerdict, EditFields, ManageAction, ManageParams,
+};
+use ma3_core::model::{FlagReason, Outcome};
+use ma3_core::validate::FieldError;
+use serde::Deserialize;
+
+use crate::middleware::AuthContext;
+
+use super::LangQuery;
+use super::base::{error_message, is_session, login_redirect, page_base};
+use super::record_view::render_record;
+
+#[derive(Template)]
+#[template(path = "error_fragment.html")]
+struct ErrorFragment {
+    message: String,
+}
+
+fn status_for(error: &AppError) -> StatusCode {
+    match error {
+        AppError::NotFound => StatusCode::NOT_FOUND,
+        AppError::Forbidden => StatusCode::FORBIDDEN,
+        AppError::Unauthenticated => StatusCode::UNAUTHORIZED,
+        _ => StatusCode::BAD_REQUEST,
+    }
+}
+
+fn is_htmx(headers: &HeaderMap) -> bool {
+    headers.contains_key("HX-Request")
+}
+
+fn htmx_redirect(target: &str) -> Response {
+    let mut response = StatusCode::OK.into_response();
+    if let Ok(value) = HeaderValue::from_str(target) {
+        response.headers_mut().insert("HX-Redirect", value);
+    }
+    response
+}
+
+async fn render_action_error(
+    ctx: &AppCtx,
+    actor: &RequestActor,
+    headers: &HeaderMap,
+    lang: Option<&str>,
+    id: &str,
+    error: AppError,
+) -> Response {
+    let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let message = error_message(&base, &error);
+    if is_htmx(headers) {
+        let template = ErrorFragment { message };
+        let mut response = match template.render() {
+            Ok(html) => Html(html).into_response(),
+            Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "template error").into_response(),
+        };
+        response
+            .headers_mut()
+            .insert("HX-Retarget", HeaderValue::from_static("#record-error"));
+        return response;
+    }
+    match knowledge::get(ctx, actor, id).await {
+        Ok(view) => render_record(base, view, message, status_for(&error)),
+        Err(load_error) => super::base::error_page(base, &load_error, status_for(&load_error)),
+    }
+}
+
+/// `GET /r/{id}`.
+pub async fn page(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
+    match knowledge::get(&ctx, &actor, &id).await {
+        Ok(view) => render_record(base, view, String::new(), StatusCode::OK),
+        Err(error) => super::base::error_page(base, &error, status_for(&error)),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AttestForm {
+    pub verdict: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FlagForm {
+    pub reason: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EditForm {
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub outcome: String,
+    #[serde(default)]
+    pub applicable_if: String,
+    #[serde(default)]
+    pub not_applicable_if: String,
+    #[serde(default)]
+    pub tags: String,
+}
+
+fn lines(raw: &str) -> Vec<String> {
+    raw.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn comma_list(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn finish(headers: &HeaderMap, target: &str) -> Response {
+    if is_htmx(headers) {
+        htmx_redirect(target)
+    } else {
+        Redirect::to(target).into_response()
+    }
+}
+
+/// `POST /r/{id}/attest`.
+pub async fn attest(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+    Form(form): Form<AttestForm>,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    let lang = form.lang.as_deref().or(query.lang.as_deref());
+    let verdict = match form.verdict.as_str() {
+        "confirm" => AttestVerdict::Confirm,
+        "refute" => AttestVerdict::Refute,
+        "clear" => AttestVerdict::Clear,
+        _ => {
+            return render_action_error(
+                &ctx,
+                &actor,
+                &headers,
+                lang,
+                &id,
+                AppError::Validation(vec![FieldError::new("verdict", "invalid verdict")]),
+            )
+            .await;
+        }
+    };
+    let params = AttestParams {
+        record_id: id.clone(),
+        verdict,
+        note: form.note.filter(|note| !note.trim().is_empty()),
+        reason: None,
+        environment: serde_json::Map::new(),
+        evidence: Vec::new(),
+    };
+    match knowledge::attest(&ctx, &actor, params).await {
+        Ok(_) => finish(&headers, &format!("/r/{id}")),
+        Err(error) => render_action_error(&ctx, &actor, &headers, lang, &id, error).await,
+    }
+}
+
+/// `POST /r/{id}/flag`.
+pub async fn flag(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+    Form(form): Form<FlagForm>,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    let lang = form.lang.as_deref().or(query.lang.as_deref());
+    let reason = form.reason.parse::<FlagReason>().ok();
+    let params = AttestParams {
+        record_id: id.clone(),
+        verdict: AttestVerdict::Flag,
+        note: form.note.filter(|note| !note.trim().is_empty()),
+        reason,
+        environment: serde_json::Map::new(),
+        evidence: Vec::new(),
+    };
+    match knowledge::attest(&ctx, &actor, params).await {
+        Ok(_) => finish(&headers, &format!("/r/{id}")),
+        Err(error) => render_action_error(&ctx, &actor, &headers, lang, &id, error).await,
+    }
+}
+
+async fn manage_action(
+    ctx: &AppCtx,
+    headers: &HeaderMap,
+    lang: Option<&str>,
+    id: &str,
+    actor: RequestActor,
+    action: ManageAction,
+    fields: Option<EditFields>,
+) -> Response {
+    let params = ManageParams {
+        record_id: id.to_owned(),
+        action,
+        fields,
+    };
+    match knowledge::manage(ctx, &actor, params).await {
+        Ok(result) => {
+            let target = if action == ManageAction::Delete {
+                "/".to_owned()
+            } else if action == ManageAction::Share {
+                result
+                    .new_record_id
+                    .as_deref()
+                    .map(|new_id| format!("/r/{new_id}"))
+                    .unwrap_or_else(|| format!("/r/{id}"))
+            } else {
+                format!("/r/{id}")
+            };
+            finish(headers, &target)
+        }
+        Err(error) => render_action_error(ctx, &actor, headers, lang, id, error).await,
+    }
+}
+
+/// `POST /r/{id}/publish`.
+pub async fn publish(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    manage_action(
+        &ctx,
+        &headers,
+        query.lang.as_deref(),
+        &id,
+        actor,
+        ManageAction::Publish,
+        None,
+    )
+    .await
+}
+
+/// `POST /r/{id}/edit`.
+pub async fn edit(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+    Form(form): Form<EditForm>,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    let lang = form.lang.as_deref().or(query.lang.as_deref());
+    let outcome = match form.outcome.parse::<Outcome>() {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            return render_action_error(
+                &ctx,
+                &actor,
+                &headers,
+                lang,
+                &id,
+                AppError::Validation(vec![FieldError::new("outcome", "invalid outcome")]),
+            )
+            .await;
+        }
+    };
+    let fields = EditFields {
+        title: Some(form.title),
+        summary: Some(form.summary),
+        outcome: Some(outcome),
+        applicable_if: Some(lines(&form.applicable_if)),
+        not_applicable_if: Some(lines(&form.not_applicable_if)),
+        tags: Some(comma_list(&form.tags)),
+        ..EditFields::default()
+    };
+    manage_action(
+        &ctx,
+        &headers,
+        lang,
+        &id,
+        actor,
+        ManageAction::Edit,
+        Some(fields),
+    )
+    .await
+}
+
+/// `POST /r/{id}/delete`.
+pub async fn delete(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    manage_action(
+        &ctx,
+        &headers,
+        query.lang.as_deref(),
+        &id,
+        actor,
+        ManageAction::Delete,
+        None,
+    )
+    .await
+}
+
+/// `POST /r/{id}/share`.
+pub async fn share(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    manage_action(
+        &ctx,
+        &headers,
+        query.lang.as_deref(),
+        &id,
+        actor,
+        ManageAction::Share,
+        None,
+    )
+    .await
+}

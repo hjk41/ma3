@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card narrow">
+  <h1>{{ title }}</h1>
+  <p class="alert alert-error" role="alert">{{ message }}</p>
+  <p><a class="button" href="/">{{ base.t.t("nav.home") }}</a></p>
+</section>
+{% endblock %}

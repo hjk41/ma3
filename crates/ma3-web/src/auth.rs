@@ -2,13 +2,15 @@
 
 use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ma3_app::account::{self, LoginOutcome};
 use ma3_app::actor::Credential;
 use ma3_app::context::{AppCtx, Mode};
 use ma3_app::error::AppError;
+
+use crate::pages::{render_handle, render_login};
 use rand::RngCore;
 use serde::Deserialize;
 
@@ -34,68 +36,6 @@ fn base(ctx: &AppCtx) -> String {
 
 fn encode(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
-}
-
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-fn page(title: &str, body: &str) -> String {
-    format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>{title}</title></head><body><main>{body}</main></body></html>"
-    )
-}
-
-fn login_form(next: &str, error: Option<&str>) -> String {
-    let error = error
-        .map(|message| {
-            format!(
-                "<p role=\"alert\" style=\"color:#b00020\">{}</p>",
-                escape(message)
-            )
-        })
-        .unwrap_or_default();
-    page(
-        "Sign in",
-        &format!(
-            "<h1>Sign in</h1>{error}\
-             <form method=\"post\" action=\"/auth/local\">\
-             <input type=\"hidden\" name=\"next\" value=\"{}\">\
-             <p><label>Username<br><input name=\"username\" autocomplete=\"username\" required></label></p>\
-             <p><label>Password<br><input name=\"password\" type=\"password\" autocomplete=\"current-password\" required></label></p>\
-             <p><button type=\"submit\">Sign in</button></p>\
-             </form>",
-            escape(next)
-        ),
-    )
-}
-
-fn handle_form_page(handle: &str, next: &str, csrf: &str, message: Option<&str>) -> String {
-    let message = message
-        .map(|text| format!("<p role=\"alert\">{}</p>", escape(text)))
-        .unwrap_or_default();
-    page(
-        "Choose a handle",
-        &format!(
-            "<h1>Choose a handle</h1>{message}\
-             <p>Your handle is your public name in Commons.</p>\
-             <form method=\"post\" action=\"/settings/handle\">\
-             <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\
-             <input type=\"hidden\" name=\"next\" value=\"{next}\">\
-             <p><input name=\"handle\" value=\"{handle}\" required pattern=\"[a-z0-9][a-z0-9_-]{{1,38}}\"></p>\
-             <p><button type=\"submit\">Save</button></p></form>",
-            csrf = escape(csrf),
-            next = escape(next),
-            handle = escape(handle)
-        ),
-    )
 }
 
 fn redirect_with_cookies(target: &str, cookies: Vec<HeaderValue>) -> Response {
@@ -125,12 +65,23 @@ fn authenticated_session(actor: &ma3_app::actor::RequestActor) -> bool {
 pub struct NextQuery {
     #[serde(default)]
     pub next: Option<String>,
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub updated: Option<String>,
 }
 
 /// `GET /auth/login` — redirect to the configured IdP (or the local form).
-pub async fn login(State(ctx): State<AppCtx>, Query(query): Query<NextQuery>) -> Response {
+pub async fn login(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<NextQuery>,
+) -> Response {
     let next = cookies::safe_next(query.next.as_deref());
     let Some(idp) = ctx.idp.as_ref() else {
+        if ctx.config.mode == Mode::SelfHost {
+            return render_login(&ctx, &headers, query.lang.as_deref(), None, &next).await;
+        }
         return Redirect::to(&format!("/auth/local?next={}", encode(&next))).into_response();
     };
 
@@ -264,12 +215,16 @@ pub async fn callback(
 }
 
 /// `GET /auth/local` — minimal self-host login form.
-pub async fn local_form(State(ctx): State<AppCtx>, Query(query): Query<NextQuery>) -> Response {
+pub async fn local_form(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<NextQuery>,
+) -> Response {
     if ctx.config.mode != Mode::SelfHost {
         return (StatusCode::NOT_FOUND, "local login is disabled").into_response();
     }
     let next = cookies::safe_next(query.next.as_deref());
-    Html(login_form(&next, None)).into_response()
+    render_login(&ctx, &headers, query.lang.as_deref(), None, &next).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -278,10 +233,16 @@ pub struct LocalForm {
     pub password: String,
     #[serde(default)]
     pub next: Option<String>,
+    #[serde(default)]
+    pub lang: Option<String>,
 }
 
 /// `POST /auth/local` — verify credentials and create a session.
-pub async fn local_submit(State(ctx): State<AppCtx>, Form(form): Form<LocalForm>) -> Response {
+pub async fn local_submit(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Form(form): Form<LocalForm>,
+) -> Response {
     if ctx.config.mode != Mode::SelfHost {
         return (StatusCode::NOT_FOUND, "local login is disabled").into_response();
     }
@@ -291,7 +252,14 @@ pub async fn local_submit(State(ctx): State<AppCtx>, Form(form): Form<LocalForm>
         Ok(None) => {
             return (
                 StatusCode::UNAUTHORIZED,
-                Html(login_form(&next, Some("invalid username or password"))),
+                render_login(
+                    &ctx,
+                    &headers,
+                    form.lang.as_deref(),
+                    Some("auth.invalid_credentials"),
+                    &next,
+                )
+                .await,
             )
                 .into_response();
         }
@@ -299,7 +267,14 @@ pub async fn local_submit(State(ctx): State<AppCtx>, Form(form): Form<LocalForm>
             tracing::error!(error = %error, "local login failed");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Html(login_form(&next, Some("login is temporarily unavailable"))),
+                render_login(
+                    &ctx,
+                    &headers,
+                    form.lang.as_deref(),
+                    Some("auth.unavailable"),
+                    &next,
+                )
+                .await,
             )
                 .into_response();
         }
@@ -345,17 +320,24 @@ pub async fn handle_form(
     if !authenticated_session(&actor) {
         return (StatusCode::FORBIDDEN, "open this page in a browser session").into_response();
     }
-    let Some(session_id) = cookies::read(&headers, account::SESSION_COOKIE_NAME) else {
-        return Redirect::to("/auth/login?next=%2Fsettings%2Fhandle").into_response();
-    };
-    let Ok(Some(session)) = account::sessions::load_session(&ctx, &session_id).await else {
-        return Redirect::to("/auth/login?next=%2Fsettings%2Fhandle").into_response();
-    };
     let next = cookies::safe_next(query.next.as_deref());
     let handle = account::users::current_handle(&ctx, actor.user_id())
         .await
         .unwrap_or_default();
-    Html(handle_form_page(&handle, &next, &session.csrf_token, None)).into_response()
+    let temporary = handle.starts_with("u-");
+    let updated = query.updated.as_deref() == Some("1");
+    render_handle(
+        &ctx,
+        &headers,
+        query.lang.as_deref(),
+        &actor,
+        &handle,
+        &next,
+        temporary,
+        updated,
+        None,
+    )
+    .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -363,6 +345,8 @@ pub struct HandleForm {
     pub handle: String,
     #[serde(default)]
     pub next: Option<String>,
+    #[serde(default)]
+    pub lang: Option<String>,
     #[serde(default, rename = "_csrf")]
     pub csrf: String,
 }
@@ -381,16 +365,10 @@ pub async fn handle_submit(
         return (StatusCode::FORBIDDEN, "open this page in a browser session").into_response();
     }
     let next = cookies::safe_next(form.next.as_deref());
-    let session = match cookies::read(&headers, account::SESSION_COOKIE_NAME) {
-        Some(session_id) => account::sessions::load_session(&ctx, &session_id)
-            .await
-            .ok()
-            .flatten(),
-        None => None,
-    };
-    let csrf = session
-        .map(|session| session.csrf_token)
+    let current = account::users::current_handle(&ctx, actor.user_id())
+        .await
         .unwrap_or_default();
+    let temporary = current.starts_with("u-");
 
     match account::set_handle(&ctx, actor.user_id(), &form.handle).await {
         Ok(()) => {
@@ -404,14 +382,18 @@ pub async fn handle_submit(
         Err(AppError::RateLimited { retry_after_secs }) => {
             let mut response = (
                 StatusCode::TOO_MANY_REQUESTS,
-                Html(handle_form_page(
+                render_handle(
+                    &ctx,
+                    &headers,
+                    form.lang.as_deref(),
+                    &actor,
                     &form.handle,
                     &next,
-                    &csrf,
-                    Some(&format!(
-                        "handle can only be changed once every 30 days; retry in {retry_after_secs}s"
-                    )),
-                )),
+                    temporary,
+                    false,
+                    Some("auth.handle_rate_limited"),
+                )
+                .await,
             )
                 .into_response();
             if let Ok(value) = HeaderValue::from_str(&retry_after_secs.to_string()) {
@@ -419,15 +401,24 @@ pub async fn handle_submit(
             }
             response
         }
-        Err(error) => (
-            StatusCode::BAD_REQUEST,
-            Html(handle_form_page(
-                &form.handle,
-                &next,
-                &csrf,
-                Some(&error.to_string()),
-            )),
-        )
-            .into_response(),
+        Err(error) => {
+            let key = format!("error.{}", error.code());
+            (
+                StatusCode::BAD_REQUEST,
+                render_handle(
+                    &ctx,
+                    &headers,
+                    form.lang.as_deref(),
+                    &actor,
+                    &form.handle,
+                    &next,
+                    temporary,
+                    false,
+                    Some(&key),
+                )
+                .await,
+            )
+                .into_response()
+        }
     }
 }

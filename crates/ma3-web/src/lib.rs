@@ -36,6 +36,7 @@ pub fn router(ctx: AppCtx) -> Router {
             get(auth::handle_form).post(auth::handle_submit),
         )
         .merge(oauth::router())
+        .merge(pages::router())
         // ── M1-C mounts the real MCP transport here ──────────────────────
         .route("/mcp", get(mcp_placeholder).post(mcp_placeholder))
         .layer(axum::middleware::from_fn_with_state(
