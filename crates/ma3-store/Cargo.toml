@@ -1,0 +1,9 @@
+[package]
+name = "ma3-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ma3-core = { path = "../ma3-core" }

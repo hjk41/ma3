@@ -111,9 +111,9 @@ scp -q -i "$SSH_KEY" "$MA3_RUST_BINARY" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/
 rsync -az -e "ssh -i $SSH_KEY" --delete --copy-links "$CLIENT_SOURCE_DIR/" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/code/client/"
 rsync -az -e "ssh -i $SSH_KEY" --delete --copy-links "$DIST_DIR/" "$REMOTE_USER@$REMOTE_HOST:$RELEASE_DIR/code/rust/dist/"
 rsync -az -e "ssh -i $SSH_KEY" "$SCRIPT_DIR/bluegreen.sh" "$SCRIPT_DIR/run-active.sh" \
-  "$SCRIPT_DIR/legacy-python-bridge.sh" "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/bin/"
+  "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/bin/"
 scp -q -i "$SSH_KEY" "$SCRIPT_DIR/ma3-active.service" "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DIR/bin/ma3-active.service"
-$SSH "$REMOTE_USER@$REMOTE_HOST" "chmod 0755 '$RELEASE_DIR/bin/ma3' '$REMOTE_DIR/bin/bluegreen.sh' '$REMOTE_DIR/bin/run-active.sh' '$REMOTE_DIR/bin/legacy-python-bridge.sh' && chmod 0644 '$REMOTE_DIR/bin/ma3-active.service' && printf '%s\n' '$RELEASE_ID' > '$RELEASE_DIR/.release'"
+$SSH "$REMOTE_USER@$REMOTE_HOST" "chmod 0755 '$RELEASE_DIR/bin/ma3' '$REMOTE_DIR/bin/bluegreen.sh' '$REMOTE_DIR/bin/run-active.sh' && chmod 0644 '$REMOTE_DIR/bin/ma3-active.service' && printf '%s\n' '$RELEASE_ID' > '$RELEASE_DIR/.release'"
 add_env BINARY "$RELEASE_DIR/bin/ma3"
 add_env RELEASE_ID "$RELEASE_ID"
 add_env ASSET_DIR "$RELEASE_DIR"

@@ -1,0 +1,9 @@
+[package]
+name = "ma3-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ma3-app = { path = "../ma3-app" }

@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased — 2.0
+
+### Changed
+
+- Start of 2.0 rewrite; legacy Python server, client sync scripts, eval harness and v1 docs removed.
+
 ## [Unreleased]
 
 ### Added
