@@ -7,3 +7,21 @@ license.workspace = true
 
 [dependencies]
 ma3-app = { path = "../ma3-app" }
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hex.workspace = true
+hmac.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+ma3-store = { path = "../ma3-store" }
+sqlx.workspace = true
+tokio.workspace = true
+tower.workspace = true

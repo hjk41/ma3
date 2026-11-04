@@ -10,11 +10,15 @@ ma3-core = { path = "../ma3-core" }
 ma3-store = { path = "../ma3-store" }
 aes-gcm.workspace = true
 anyhow.workspace = true
+argon2.workspace = true
 async-trait.workspace = true
+base64.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 http.workspace = true
+rand.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -24,3 +28,7 @@ tokio-util.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tower.workspace = true

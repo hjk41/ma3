@@ -211,6 +211,17 @@ pub async fn enqueue_purge(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Result<O
     Ok(jobs::enqueue(pool, "purge", json!({}), Some(at), Some(&key)).await?)
 }
 
+/// Daily dedupe key for the authentication purge (`purge_auth:<yyyy-mm-dd>`).
+pub fn purge_auth_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("purge_auth:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue today's authentication purge (sessions, OAuth codes/tokens, rate counters).
+pub async fn enqueue_purge_auth(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Result<Option<i64>> {
+    let key = purge_auth_dedupe_key(at);
+    Ok(jobs::enqueue(pool, "purge_auth", json!({}), Some(at), Some(&key)).await?)
+}
+
 /// Enqueue the purge job once per UTC day until cancelled.
 pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
     loop {
@@ -221,6 +232,9 @@ pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
         let now = Utc::now();
         if let Err(err) = enqueue_purge(&pool, now).await {
             tracing::error!(error = %err, "failed to enqueue purge job");
+        }
+        if let Err(err) = enqueue_purge_auth(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue purge_auth job");
         }
 
         let next = next_midnight(now);
@@ -250,6 +264,9 @@ pub fn register_builtins(registry: &mut JobRegistry) {
         let deleted = jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
         tracing::info!(deleted, "purged completed jobs older than 7 days");
         Ok(())
+    });
+    registry.register("purge_auth", |_job, ctx| async move {
+        crate::account::oauth::purge_auth_data(&ctx).await
     });
 }
 

@@ -188,6 +188,34 @@ pub trait IdentityProvider: Send + Sync {
         code_verifier: &str,
         redirect_uri: &str,
     ) -> PortResult<ExternalIdentity>;
+
+    /// Build an authorize URL that also binds an OIDC `nonce`.
+    ///
+    /// The default ignores the nonce so simple providers remain source
+    /// compatible.
+    async fn authorize_url_with_nonce(
+        &self,
+        redirect_uri: &str,
+        state: &str,
+        code_challenge: &str,
+        nonce: &str,
+    ) -> PortResult<Url> {
+        let _ = nonce;
+        self.authorize_url(redirect_uri, state, code_challenge)
+            .await
+    }
+
+    /// Exchange a code and validate the ID-token `nonce` when present.
+    async fn exchange_code_with_nonce(
+        &self,
+        code: &str,
+        code_verifier: &str,
+        redirect_uri: &str,
+        nonce: &str,
+    ) -> PortResult<ExternalIdentity> {
+        let _ = nonce;
+        self.exchange_code(code, code_verifier, redirect_uri).await
+    }
 }
 
 // ── Clock ───────────────────────────────────────────────────────────────────

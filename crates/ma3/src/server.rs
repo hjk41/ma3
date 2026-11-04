@@ -7,7 +7,10 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use ma3_app::jobs::{self, AppCtx, JobRegistry, Worker, WorkerConfig};
+use ma3_app::adapters::OidcProvider;
+use ma3_app::context::AppCtx;
+use ma3_app::jobs::{self, JobRegistry, Worker, WorkerConfig};
+use ma3_app::ports::IdentityProvider;
 use ma3_store::db;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -16,18 +19,18 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
 
-/// Shared HTTP state.
-#[derive(Clone)]
-pub struct AppState {
-    pub pool: PgPool,
+/// Build the HTTP router from a bare pool (tests and simple embedders).
+pub fn router(pool: PgPool) -> Router {
+    router_with_ctx(AppCtx::new(pool))
 }
 
-/// Build the HTTP router.
-pub fn router(pool: PgPool) -> Router {
-    Router::new()
+/// Build the complete router: health endpoints plus the web layer.
+pub fn router_with_ctx(ctx: AppCtx) -> Router {
+    let health = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .with_state(AppState { pool })
+        .with_state(ctx.clone());
+    health.merge(ma3_web::router(ctx))
 }
 
 async fn healthz() -> Json<Value> {
@@ -37,7 +40,7 @@ async fn healthz() -> Json<Value> {
     }))
 }
 
-async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
+async fn readyz(State(state): State<AppCtx>) -> impl IntoResponse {
     let expected_migrations = ma3_store::migration_count();
     let expected_latest = ma3_store::latest_migration_version();
 
@@ -100,7 +103,10 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
 
     let token = CancellationToken::new();
-    let ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
+    let mut ctx = AppCtx::new(pool.clone()).with_config(config.app_config()?);
+    if let Some(idp) = build_idp(&config)? {
+        ctx = ctx.with_idp(idp);
+    }
 
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);
@@ -112,7 +118,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         concurrency: config.worker_concurrency,
         ..WorkerConfig::default()
     };
-    let worker = Worker::new(ctx, registry, worker_config);
+    let worker = Worker::new(ctx.clone(), registry, worker_config);
     let worker_token = token.clone();
     let worker_task = tokio::spawn(async move { worker.run(worker_token).await });
 
@@ -121,7 +127,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let scheduler_task =
         tokio::spawn(async move { jobs::run_scheduler(scheduler_pool, scheduler_token).await });
 
-    let app = router(pool);
+    let app = router_with_ctx(ctx);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(
         bind = %config.bind,
@@ -140,6 +146,26 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let _ = scheduler_task.await;
 
     Ok(())
+}
+
+fn build_idp(config: &Config) -> anyhow::Result<Option<Arc<dyn IdentityProvider>>> {
+    if let Some(authing) = &config.authing {
+        return Ok(Some(Arc::new(OidcProvider::new(
+            &authing.issuer,
+            &authing.client_id,
+            &authing.client_secret,
+            "authing",
+        )?)));
+    }
+    if let Some(oidc) = &config.oidc {
+        return Ok(Some(Arc::new(OidcProvider::new(
+            &oidc.issuer,
+            &oidc.client_id,
+            &oidc.client_secret,
+            "oidc",
+        )?)));
+    }
+    Ok(None)
 }
 
 async fn shutdown_signal() {
