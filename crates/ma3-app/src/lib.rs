@@ -10,6 +10,7 @@ pub mod error;
 pub mod ids;
 pub mod jobs;
 pub mod knowledge;
+pub mod migrate_v1;
 pub mod moderation;
 pub mod org;
 pub mod ports;
