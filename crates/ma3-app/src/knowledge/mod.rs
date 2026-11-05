@@ -19,7 +19,7 @@ pub use attest::attest;
 pub use get::get;
 pub use manage::manage;
 pub use permissions::{RecordPermissions, permissions};
-pub use search::search;
+pub use search::{search, search_with_source};
 pub use types::*;
 pub use usage::usage;
 pub use write::write;

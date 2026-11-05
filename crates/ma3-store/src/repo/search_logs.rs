@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::Result;
 
-/// Record one search.
+/// Record one search made through the MCP endpoint.
 #[allow(clippy::too_many_arguments)]
 pub async fn insert(
     pool: &PgPool,
@@ -17,11 +17,38 @@ pub async fn insert(
     latency_ms: i32,
     now: DateTime<Utc>,
 ) -> Result<()> {
+    insert_with_source(
+        pool,
+        user_id,
+        credential_id,
+        query,
+        scope,
+        result_ids,
+        latency_ms,
+        "mcp",
+        now,
+    )
+    .await
+}
+
+/// Record one search and its source (`mcp` or `web`).
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_with_source(
+    pool: &PgPool,
+    user_id: &str,
+    credential_id: Option<&str>,
+    query: &str,
+    scope: &str,
+    result_ids: &[String],
+    latency_ms: i32,
+    source: &str,
+    now: DateTime<Utc>,
+) -> Result<()> {
     sqlx::query!(
         r#"
         INSERT INTO search_logs
-            (user_id, credential_id, query, scope, result_ids, latency_ms, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (user_id, credential_id, query, scope, result_ids, latency_ms, source, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
         user_id,
         credential_id,
@@ -29,6 +56,7 @@ pub async fn insert(
         scope,
         result_ids,
         latency_ms,
+        source,
         now,
     )
     .execute(pool)

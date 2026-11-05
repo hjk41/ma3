@@ -163,13 +163,17 @@ pub async fn revoke_grant_by_id(pool: &PgPool, grant_id: &str, now: DateTime<Utc
     Ok(())
 }
 
-/// Record grant usage.
+/// Record grant usage, throttled to at most once per minute per credential.
 pub async fn touch_grant(pool: &PgPool, grant_id: &str, now: DateTime<Utc>) -> Result<()> {
-    sqlx::query("UPDATE oauth_grants SET last_used_at = $2 WHERE id = $1")
-        .bind(grant_id)
-        .bind(now)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE oauth_grants SET last_used_at = $2 \
+         WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $3)",
+    )
+    .bind(grant_id)
+    .bind(now)
+    .bind(now - chrono::Duration::minutes(1))
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

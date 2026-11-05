@@ -197,3 +197,45 @@ pub async fn for_records(pool: &PgPool, record_ids: &[String]) -> Result<Vec<Att
     .await?;
     Ok(rows)
 }
+
+/// An attestation received by a record author.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReceivedRow {
+    pub record_id: String,
+    pub record_title: String,
+    pub verdict: String,
+    pub attester: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Attestations on records authored by `author_id` since `since`, newest first.
+///
+/// The author's own attestations on their Commons records are excluded, matching
+/// the ranking rule (Commons self-reviews never count).
+pub async fn received_by_author(
+    pool: &PgPool,
+    author_id: &str,
+    since: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<ReceivedRow>> {
+    sqlx::query_as::<_, ReceivedRow>(
+        r#"
+        SELECT a.record_id, r.title AS record_title, a.verdict,
+               u.handle::text AS attester, a.updated_at AS created_at
+        FROM attestations a
+        JOIN records r ON r.id = a.record_id
+        JOIN spaces s ON s.id = r.space_id
+        JOIN users u ON u.id = a.user_id
+        WHERE r.author_id = $1
+          AND a.updated_at >= $2
+          AND NOT (s.kind = 'commons' AND a.user_id = r.author_id)
+        ORDER BY a.updated_at DESC, a.record_id
+        LIMIT $3
+        "#,
+    )
+    .bind(author_id)
+    .bind(since)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}

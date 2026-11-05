@@ -8,13 +8,16 @@ pub mod base;
 pub mod billing;
 pub mod connect;
 pub mod export;
+pub mod home;
 pub mod i18n;
 pub mod keys;
 pub mod legal;
+pub mod me;
 pub mod orgs;
 pub mod profile;
 pub mod record;
 mod record_view;
+pub mod search;
 
 use askama::Template;
 use axum::Router;
@@ -28,7 +31,7 @@ use serde::Deserialize;
 
 use crate::middleware::AuthContext;
 
-use base::{PageBase, page_base};
+use base::{PageBase, is_session, page_base};
 use i18n::I18n;
 
 /// `?lang=` locale override.
@@ -61,6 +64,9 @@ async fn landing(
     Query(query): Query<LangQuery>,
     auth: AuthContext,
 ) -> Response {
+    if auth.0.as_ref().is_some_and(is_session) {
+        return axum::response::Redirect::to("/home").into_response();
+    }
     let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
     render(&LandingPage { base })
 }
@@ -136,6 +142,11 @@ pub async fn render_handle(
 pub fn router() -> Router<AppCtx> {
     Router::new()
         .route("/", get(landing))
+        .route("/home", get(home::page))
+        .route("/search", get(search::page))
+        .route("/me/records", get(me::page).post(me::bulk))
+        .route("/me/records/bulk", post(me::bulk))
+        .route("/settings/email/verify", get(profile::verify_email))
         .route("/connect", get(connect::page))
         .route("/connect/skill.md", get(connect::skill))
         .route("/pricing", get(legal::pricing))

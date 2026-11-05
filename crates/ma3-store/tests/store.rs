@@ -33,6 +33,7 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "api_keys",
         "attestation_events",
         "attestations",
+        "email_verifications",
         "flags",
         "identities",
         "jobs",

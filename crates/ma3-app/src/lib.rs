@@ -8,6 +8,7 @@ pub mod billing;
 pub mod context;
 pub mod crypto;
 pub mod error;
+pub mod home;
 pub mod ids;
 pub mod jobs;
 pub mod knowledge;

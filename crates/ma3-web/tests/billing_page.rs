@@ -129,7 +129,7 @@ async fn billing_page_is_owner_only_and_has_a_paddle_csp(pool: PgPool) {
     .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
-    let response = get(&app, "/?lang=en-US", Some(&owner_cookie)).await;
+    let response = get(&app, "/home?lang=en-US", Some(&owner_cookie)).await;
     assert_eq!(response.status(), StatusCode::OK);
     let header = csp(&response);
     assert!(

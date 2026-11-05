@@ -7,6 +7,13 @@
   <p class="muted">{{ base.t.t("billing.subtitle") }}</p>
 </header>
 
+{% if missing_notification_email %}
+  <p class="alert alert-warning" role="status">
+    {{ base.t.t("orgs.email_warning") }}
+    <a href="/settings/profile">{{ base.t.t("orgs.email_warning_link") }}</a>
+  </p>
+{% endif %}
+
 {% if error != "" %}
   <p class="alert alert-error" role="alert">{{ error }}</p>
 {% endif %}

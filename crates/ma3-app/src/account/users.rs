@@ -245,3 +245,61 @@ pub async fn pending_default_space_notice(
     users::clear_default_space_notice(&ctx.pool, user_id).await?;
     Ok(Some(name))
 }
+
+/// Profile fields shown on `/settings/profile`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileDetails {
+    pub handle: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub locale: String,
+}
+
+/// Load the profile fields for a user.
+pub async fn details(ctx: &AppCtx, user_id: &str) -> AppResult<ProfileDetails> {
+    let user = users::find_by_id(&ctx.pool, user_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(ProfileDetails {
+        handle: user.handle,
+        display_name: user.display_name,
+        email: user.email,
+        locale: user.locale,
+    })
+}
+
+/// Change a user's display name.
+pub async fn set_display_name(ctx: &AppCtx, user_id: &str, raw: &str) -> AppResult<String> {
+    let display_name = raw.trim();
+    if display_name.is_empty() {
+        return Err(AppError::Validation(vec![
+            ma3_core::validate::FieldError::new("display_name", "must not be empty"),
+        ]));
+    }
+    if display_name.chars().count() > 100 {
+        return Err(AppError::Validation(vec![
+            ma3_core::validate::FieldError::new("display_name", "must be at most 100 characters"),
+        ]));
+    }
+    if !users::set_display_name(&ctx.pool, user_id, display_name).await? {
+        return Err(AppError::NotFound);
+    }
+    Ok(display_name.to_owned())
+}
+
+/// Change a user's interface language (`zh-CN` / `en-US`).
+pub async fn set_locale(ctx: &AppCtx, user_id: &str, raw: &str) -> AppResult<()> {
+    let locale = match raw.trim() {
+        "zh-CN" | "zh" => "zh-CN",
+        "en-US" | "en" => "en-US",
+        _ => {
+            return Err(AppError::Validation(vec![
+                ma3_core::validate::FieldError::new("locale", "must be zh-CN or en-US"),
+            ]));
+        }
+    };
+    if !users::set_locale(&ctx.pool, user_id, locale).await? {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}

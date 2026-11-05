@@ -3,6 +3,7 @@
 pub mod attestations;
 pub mod billing;
 pub mod credentials;
+pub mod email_verifications;
 pub mod export;
 pub mod flags;
 pub mod jobs;

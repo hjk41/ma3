@@ -18,6 +18,11 @@
         <span class="brand-name">{{ base.t.t("app.name") }}</span>
       </a>
       <nav class="topnav" aria-label="{{ base.t.t("nav.main") }}">
+        {% if base.logged_in %}
+          <a href="/home">{{ base.t.t("nav.home") }}</a>
+          <a href="/search">{{ base.t.t("nav.search") }}</a>
+          <a href="/me/records">{{ base.t.t("nav.records") }}</a>
+        {% endif %}
         <a href="/connect">{{ base.t.t("nav.connect") }}</a>
         {% if base.logged_in %}<a href="/settings/keys">{{ base.t.t("nav.keys") }}</a>{% endif %}
         {% if base.logged_in %}<a href="/settings/profile">{{ base.t.t("nav.profile") }}</a>{% endif %}
