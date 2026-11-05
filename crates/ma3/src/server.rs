@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use ma3_app::adapters::OidcProvider;
+use ma3_app::adapters::{OidcProvider, PaddleOptions, PaddleProvider};
 use ma3_app::context::AppCtx;
 use ma3_app::jobs::{self, JobRegistry, Worker, WorkerConfig};
 use ma3_app::ports::IdentityProvider;
@@ -115,6 +115,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     if let Some(embedder) = build_embedder(&config) {
         ctx = ctx.with_embedder(embedder);
     }
+    if let Some(payment) = build_payment(&config) {
+        ctx = ctx.with_payment(payment);
+    }
 
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);
@@ -213,6 +216,33 @@ pub fn build_embedder(config: &Config) -> Option<Arc<dyn ma3_app::ports::Embedde
         Ok(embedder) => Some(Arc::new(embedder)),
         Err(error) => {
             tracing::warn!(error = %error, "embedding provider is not usable; running lexical-only");
+            None
+        }
+    }
+}
+
+/// Build the configured payment provider. Billing is disabled when Paddle is
+/// not configured (self-host default).
+pub fn build_payment(config: &Config) -> Option<Arc<dyn ma3_app::ports::PaymentProvider>> {
+    let paddle = config.paddle.as_ref()?;
+    let options = PaddleOptions {
+        api_key: paddle.api_key.clone(),
+        webhook_secret: paddle.webhook_secret.clone().unwrap_or_default(),
+        client_token: paddle.client_token.clone().unwrap_or_default(),
+        environment: paddle.env.clone(),
+        base_url: paddle.base_url.clone(),
+        product_id: paddle.product_id.clone(),
+        team_usd_month: paddle.team_usd_month.clone(),
+        team_usd_year: paddle.team_usd_year.clone(),
+        team_cny_month: paddle.team_cny_month.clone(),
+        team_cny_year: paddle.team_cny_year.clone(),
+        prepaid_cny_month: paddle.prepaid_cny_month.clone(),
+        prepaid_cny_year: paddle.prepaid_cny_year.clone(),
+    };
+    match PaddleProvider::new(options) {
+        Ok(provider) => Some(Arc::new(provider)),
+        Err(error) => {
+            tracing::warn!(error = %error, "payment provider is not usable; billing disabled");
             None
         }
     }

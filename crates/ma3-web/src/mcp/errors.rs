@@ -106,6 +106,7 @@ impl From<AppError> for ToolError {
             AppError::QuotaExceeded(message) => {
                 format!("{message}; free space or wait for the quota window to reset.")
             }
+            AppError::SeatsExhausted(message) => message.clone(),
             AppError::RateLimited {
                 retry_after_secs,
             } => format!("Retry after {retry_after_secs} seconds."),

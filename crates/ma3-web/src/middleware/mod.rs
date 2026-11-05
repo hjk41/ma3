@@ -151,7 +151,10 @@ fn retry_after_secs(now: chrono::DateTime<chrono::Utc>) -> u64 {
 /// Per-user / per-IP minute-window rate limiting.
 pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    if matches!(path, "/healthz" | "/readyz" | "/metrics") || path.starts_with("/.well-known/") {
+    if matches!(path, "/healthz" | "/readyz" | "/metrics")
+        || path.starts_with("/.well-known/")
+        || path.starts_with("/webhooks/")
+    {
         return next.run(req).await;
     }
 
@@ -225,6 +228,7 @@ pub async fn csrf(State(ctx): State<AppCtx>, req: Request, next: Next) -> Respon
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     let machine_endpoint = path.starts_with("/mcp")
+        || path.starts_with("/webhooks/")
         || matches!(
             path.as_str(),
             "/oauth/token" | "/oauth/register" | "/oauth/revoke"

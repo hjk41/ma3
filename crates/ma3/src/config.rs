@@ -105,12 +105,24 @@ pub struct EmbeddingConfig {
 }
 
 /// Paddle billing configuration.
+///
+/// Billing is disabled unless `MA3_PADDLE_API_KEY` is set. Price ids are
+/// optional at startup so self-host deployments can leave billing off; a
+/// missing id only fails the checkout that needs it.
 #[derive(Debug, Clone)]
 pub struct PaddleConfig {
     pub api_key: String,
-    pub webhook_secret: String,
+    pub webhook_secret: Option<String>,
+    pub client_token: Option<String>,
     pub env: String,
-    pub price_ids: Option<String>,
+    pub base_url: Option<String>,
+    pub product_id: Option<String>,
+    pub team_usd_month: Option<String>,
+    pub team_usd_year: Option<String>,
+    pub team_cny_month: Option<String>,
+    pub team_cny_year: Option<String>,
+    pub prepaid_cny_month: Option<String>,
+    pub prepaid_cny_year: Option<String>,
 }
 
 /// Transactional mail configuration.
@@ -346,9 +358,17 @@ impl Config {
             })),
             "paddle": self.paddle.as_ref().map(|c| json!({
                 "api_key": "<set>",
-                "webhook_secret": "<set>",
+                "webhook_secret": if c.webhook_secret.is_some() { "<set>" } else { "<unset>" },
+                "client_token": if c.client_token.is_some() { "<set>" } else { "<unset>" },
                 "env": c.env,
-                "price_ids": c.price_ids,
+                "base_url": c.base_url,
+                "product_id": c.product_id,
+                "team_usd_month": c.team_usd_month,
+                "team_usd_year": c.team_usd_year,
+                "team_cny_month": c.team_cny_month,
+                "team_cny_year": c.team_cny_year,
+                "prepaid_cny_month": c.prepaid_cny_month,
+                "prepaid_cny_year": c.prepaid_cny_year,
             })),
             "mail": self.mail.as_ref().map(|c| json!({
                 "provider": c.provider,
@@ -492,27 +512,28 @@ fn load_paddle<F>(get: &F) -> Result<Option<PaddleConfig>>
 where
     F: Fn(&str) -> Result<Option<String>>,
 {
-    let price_ids = get("MA3_PADDLE_PRICE_IDS")?;
-    let Some(values) = required_group(
-        "Paddle",
-        &[
-            ("MA3_PADDLE_API_KEY", get("MA3_PADDLE_API_KEY")?),
-            (
-                "MA3_PADDLE_WEBHOOK_SECRET",
-                get("MA3_PADDLE_WEBHOOK_SECRET")?,
-            ),
-            ("MA3_PADDLE_ENV", get("MA3_PADDLE_ENV")?),
-        ],
-    )?
-    else {
+    let Some(api_key) = get("MA3_PADDLE_API_KEY")? else {
         return Ok(None);
     };
+    let env = get("MA3_PADDLE_ENV")?.unwrap_or_else(|| "sandbox".to_owned());
+    match env.trim().to_ascii_lowercase().as_str() {
+        "sandbox" | "live" | "production" => {}
+        other => bail!("MA3_PADDLE_ENV must be 'sandbox' or 'live', got {other:?}"),
+    }
 
     Ok(Some(PaddleConfig {
-        api_key: values[0].clone(),
-        webhook_secret: values[1].clone(),
-        env: values[2].clone(),
-        price_ids,
+        api_key,
+        webhook_secret: get("MA3_PADDLE_WEBHOOK_SECRET")?,
+        client_token: get("MA3_PADDLE_CLIENT_TOKEN")?,
+        env,
+        base_url: get("MA3_PADDLE_BASE_URL")?,
+        product_id: get("MA3_PADDLE_PRODUCT_ID")?,
+        team_usd_month: get("MA3_PADDLE_PRICE_TEAM_USD_MONTH")?,
+        team_usd_year: get("MA3_PADDLE_PRICE_TEAM_USD_YEAR")?,
+        team_cny_month: get("MA3_PADDLE_PRICE_TEAM_CNY_MONTH")?,
+        team_cny_year: get("MA3_PADDLE_PRICE_TEAM_CNY_YEAR")?,
+        prepaid_cny_month: get("MA3_PADDLE_PRICE_PREPAID_CNY_MONTH")?,
+        prepaid_cny_year: get("MA3_PADDLE_PRICE_PREPAID_CNY_YEAR")?,
     }))
 }
 
@@ -652,6 +673,37 @@ mod tests {
         .expect("config");
         assert_eq!(config.reported_version(), "2.0.0+abc");
         assert_eq!(config.metrics_token.as_deref(), Some("scrape-me"));
+    }
+
+    #[test]
+    fn paddle_is_optional_and_redacted() {
+        let config = load(&base(&[])).expect("config");
+        assert!(config.paddle.is_none());
+
+        let config = load(&base(&[
+            ("MA3_PADDLE_API_KEY", "pdl_live_supersecret"),
+            ("MA3_PADDLE_WEBHOOK_SECRET", "whsec_supersecret"),
+            ("MA3_PADDLE_CLIENT_TOKEN", "client_supersecret"),
+            ("MA3_PADDLE_PRICE_TEAM_CNY_MONTH", "pri_123"),
+        ]))
+        .expect("config");
+        let paddle = config.paddle.as_ref().expect("paddle");
+        assert_eq!(paddle.env, "sandbox");
+        let redacted = config.redacted();
+        assert_eq!(redacted["paddle"]["api_key"], "<set>");
+        assert_eq!(redacted["paddle"]["webhook_secret"], "<set>");
+        assert!(!redacted.to_string().contains("supersecret"));
+    }
+
+    #[test]
+    fn paddle_rejects_an_unknown_environment() {
+        assert!(
+            load(&base(&[
+                ("MA3_PADDLE_API_KEY", "key"),
+                ("MA3_PADDLE_ENV", "staging"),
+            ]))
+            .is_err()
+        );
     }
 
     #[test]

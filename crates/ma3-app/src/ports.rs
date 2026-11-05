@@ -34,6 +34,9 @@ pub trait Embedder: Send + Sync {
 
 // ── Billing ─────────────────────────────────────────────────────────────────
 
+pub use ma3_core::model::Plan;
+pub use ma3_core::plans::{Currency, Interval};
+
 /// Placeholder for the core organization model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Org {
@@ -41,47 +44,67 @@ pub struct Org {
     pub name: String,
 }
 
-/// Subscription plan.
+/// Kind of one-time payment order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Plan {
-    Team,
-    Enterprise,
+pub enum PaymentOrderKind {
+    PrepaidTerm,
+    SeatTopup,
 }
 
-/// Billing interval.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Interval {
-    Month,
-    Year,
+impl PaymentOrderKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PrepaidTerm => "prepaid_term",
+            Self::SeatTopup => "seat_topup",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "prepaid_term" => Some(Self::PrepaidTerm),
+            "seat_topup" => Some(Self::SeatTopup),
+            _ => None,
+        }
+    }
 }
 
-/// Billing currency.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Currency {
-    Usd,
-    Cny,
+/// A local one-time payment order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentOrder {
+    pub id: String,
+    pub org_id: String,
+    pub kind: PaymentOrderKind,
+    pub seats: u32,
+    pub interval: Option<Interval>,
+    pub amount_minor: u64,
+    pub currency: Currency,
+    /// Catalog price id for prepaid terms; `None` for custom seat top-ups.
+    pub provider_price_id: Option<String>,
+    /// Custom-item description for seat top-ups.
+    pub description: Option<String>,
 }
 
 /// Result of creating a hosted checkout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckoutSession {
-    pub id: String,
-    pub url: Url,
+    /// Paddle transaction id (`txn_…`); the browser opens it with Paddle.js.
+    pub transaction_id: String,
+    /// Hosted URL when the provider uses redirects instead of an overlay.
+    pub url: Option<Url>,
 }
 
-/// Placeholder for the core payment order model.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PaymentOrder {
-    pub id: String,
-    pub org_id: String,
-}
-
-/// Placeholder for the core subscription model.
+/// A local subscription projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscription {
     pub org_id: String,
     pub provider_subscription_id: Option<String>,
+    pub provider_customer_id: Option<String>,
+    pub interval: Option<Interval>,
+    pub currency: Option<Currency>,
     pub seats: u32,
+    pub status: String,
+    pub current_period_end: Option<DateTime<Utc>>,
+    pub cancel_at_period_end: bool,
 }
 
 /// Remote subscription snapshot returned by the provider.
@@ -90,6 +113,13 @@ pub struct RemoteSubscription {
     pub id: String,
     pub status: String,
     pub seats: u32,
+    pub current_period_end: Option<DateTime<Utc>>,
+    pub cancel_at_period_end: bool,
+    pub customer_id: Option<String>,
+    pub currency: Option<Currency>,
+    pub interval: Option<Interval>,
+    pub price_id: Option<String>,
+    pub org_id: Option<String>,
 }
 
 /// Remote transaction snapshot returned by the provider.
@@ -98,7 +128,12 @@ pub struct RemoteTransaction {
     pub id: String,
     pub status: String,
     pub amount_minor: i64,
-    pub currency: String,
+    pub currency: Option<Currency>,
+    pub subscription_id: Option<String>,
+    pub customer_id: Option<String>,
+    pub org_id: Option<String>,
+    pub kind: Option<String>,
+    pub order_id: Option<String>,
 }
 
 /// A verified webhook event.
@@ -112,6 +147,16 @@ pub struct WebhookEvent {
 /// Payments/subscription provider (architecture §9.2).
 #[async_trait]
 pub trait PaymentProvider: Send + Sync {
+    /// Paddle.js client-side token (safe to render in the page).
+    fn client_token(&self) -> &str {
+        ""
+    }
+
+    /// Paddle.js environment (`sandbox` / `production`).
+    fn environment(&self) -> &str {
+        "sandbox"
+    }
+
     async fn create_subscription_checkout(
         &self,
         org: &Org,
