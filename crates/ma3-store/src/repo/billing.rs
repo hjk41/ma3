@@ -379,6 +379,16 @@ pub async fn set_order_period(
     Ok(())
 }
 
+/// Record the seat count actually paid for an order.
+pub async fn set_order_seats(pool: &PgPool, id: &str, seats: i32) -> Result<()> {
+    sqlx::query("UPDATE payment_orders SET seats = $2 WHERE id = $1")
+        .bind(id)
+        .bind(seats)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Insert a raw webhook event; `false` means it was a duplicate.
 pub async fn insert_event(
     pool: &PgPool,

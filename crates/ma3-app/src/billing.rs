@@ -797,6 +797,21 @@ pub async fn reconcile_transaction(
     }
 
     let org_id = order.org_id.clone();
+    // Credit what was paid: the buyer can change the quantity in the checkout.
+    let paid_seats = remote
+        .quantity
+        .and_then(|quantity| i32::try_from(quantity).ok())
+        .filter(|quantity| *quantity > 0)
+        .unwrap_or(order.seats);
+    if paid_seats != order.seats {
+        tracing::info!(
+            order = %order.id,
+            ordered = order.seats,
+            paid = paid_seats,
+            "buyer changed the seat quantity at checkout"
+        );
+        billing::set_order_seats(&ctx.pool, &order.id, paid_seats).await?;
+    }
     match order.kind.as_str() {
         "prepaid_term" => {
             let interval = parse_interval(order.interval.as_deref()).unwrap_or(Interval::Month);
@@ -814,7 +829,7 @@ pub async fn reconcile_transaction(
             billing::upsert_prepaid(
                 &ctx.pool,
                 &org_id,
-                order.seats,
+                paid_seats,
                 interval.as_str(),
                 order.currency.as_str(),
                 end,
@@ -828,7 +843,7 @@ pub async fn reconcile_transaction(
                 .ok_or_else(|| AppError::InvalidState("seat top-up has no subscription".into()))?;
             let seats = existing
                 .seats
-                .saturating_add(order.seats)
+                .saturating_add(paid_seats)
                 .max(i32::try_from(plans::minimum_seats(0)).unwrap_or(2));
             billing::update_seats(&ctx.pool, &org_id, seats, now).await?;
         }

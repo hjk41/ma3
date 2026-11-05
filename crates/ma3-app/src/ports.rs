@@ -134,6 +134,9 @@ pub struct RemoteTransaction {
     pub org_id: Option<String>,
     pub kind: Option<String>,
     pub order_id: Option<String>,
+    /// Total quantity across the transaction's items, as actually paid. The
+    /// buyer can change it in Paddle's checkout, so it may differ from ours.
+    pub quantity: Option<u32>,
 }
 
 /// A verified webhook event.

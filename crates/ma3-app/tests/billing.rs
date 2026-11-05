@@ -385,6 +385,7 @@ async fn prepaid_transaction_extends_period_once(pool: PgPool) {
         org_id: Some(org_id.clone()),
         kind: Some("prepaid_term".to_owned()),
         order_id: Some("ord_prepaid".to_owned()),
+        quantity: None,
     });
     let ctx = ctx_with_fake(&env, fake);
 
@@ -559,6 +560,7 @@ async fn lifecycle_trial_past_due_cancel_resubscribe(pool: PgPool) {
         org_id: Some(org_id.clone()),
         kind: Some("subscription".to_owned()),
         order_id: Some("ord_lifecycle".to_owned()),
+        quantity: None,
     });
     billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_lifecycle"}))
         .await
@@ -756,6 +758,7 @@ async fn attacker_custom_data_cannot_bind_a_victim_org(pool: PgPool) {
         org_id: Some(org_id.clone()),
         kind: Some("subscription".to_owned()),
         order_id: None,
+        quantity: None,
     });
     billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_attacker"}))
         .await
@@ -1005,4 +1008,60 @@ async fn simulated_and_missing_objects_do_not_retry_forever(pool: PgPool) {
     )
     .await
     .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn prepaid_credits_the_quantity_actually_paid(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "paidqty").await;
+    repo::insert_order(
+        env.pool(),
+        &NewPaymentOrder {
+            id: "ord_qty".to_owned(),
+            org_id: org_id.clone(),
+            provider: "paddle".to_owned(),
+            provider_txn_id: Some("txn_qty".to_owned()),
+            kind: "prepaid_term".to_owned(),
+            seats: 3,
+            interval: Some("month".to_owned()),
+            amount_minor: 14_700,
+            currency: "CNY".to_owned(),
+            status: "created".to_owned(),
+            period_start: None,
+            period_end: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // The buyer raised the quantity from 3 to 5 in Paddle's checkout.
+    let fake = Arc::new(FakePaymentProvider::new());
+    fake.set_transaction(RemoteTransaction {
+        id: "txn_qty".to_owned(),
+        status: "completed".to_owned(),
+        amount_minor: 24_500,
+        currency: Some(Currency::Cny),
+        subscription_id: None,
+        customer_id: None,
+        org_id: Some(org_id.clone()),
+        kind: Some("prepaid_term".to_owned()),
+        order_id: Some("ord_qty".to_owned()),
+        quantity: Some(5),
+    });
+    let ctx = ctx_with_fake(&env, fake);
+    billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_qty"}))
+        .await
+        .unwrap();
+
+    let sub = repo::subscription(env.pool(), &org_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(sub.seats, 5);
+    let order = repo::order_by_id(env.pool(), "ord_qty")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(order.seats, 5);
 }

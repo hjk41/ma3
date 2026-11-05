@@ -52,6 +52,12 @@ struct BillingPage {
     cancel_at_period_end: bool,
     payment_enabled: bool,
     checkout_done: bool,
+    /// Returned from checkout and the plan is already active: no more polling.
+    checkout_confirmed: bool,
+    /// Auto-renewing subscription is live: manage it in the portal only.
+    show_subscribe: bool,
+    show_portal: bool,
+    show_topup: bool,
     has_checkout: bool,
     checkout_transaction_id: String,
     checkout_client_token: String,
@@ -127,6 +133,18 @@ async fn render_page(
             String::new(),
         ),
     };
+    let sub = snapshot.subscription.as_ref();
+    let live_auto = sub.is_some_and(|sub| {
+        sub.billing_mode == "auto" && matches!(sub.status.as_str(), "active" | "past_due")
+    });
+    let live_prepaid = sub.is_some_and(|sub| {
+        sub.billing_mode == "prepaid" && snapshot.state != ma3_core::model::OrgState::ReadOnly
+    });
+    let manual = sub.is_some_and(|sub| sub.billing_mode == "manual");
+    let active = matches!(
+        snapshot.state,
+        ma3_core::model::OrgState::Active | ma3_core::model::OrgState::PastDue
+    );
     let template = BillingPage {
         base,
         org_name: snapshot.org.name.clone(),
@@ -140,7 +158,11 @@ async fn render_page(
         period_end,
         cancel_at_period_end,
         payment_enabled: ctx.payment.is_some(),
-        checkout_done,
+        checkout_done: checkout_done && !active,
+        checkout_confirmed: checkout_done && active,
+        show_subscribe: !live_auto && !manual,
+        show_portal: live_auto || sub.is_some_and(|sub| sub.provider_customer_id.is_some()),
+        show_topup: live_prepaid,
         has_checkout,
         checkout_transaction_id,
         checkout_client_token,

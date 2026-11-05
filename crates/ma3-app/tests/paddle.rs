@@ -26,6 +26,7 @@ async fn fake_server() -> (String, tokio::task::JoinHandle<()>) {
                         "currency_code": "CNY",
                         "subscription_id": "sub_http",
                         "custom_data": {"org_id": "org_http", "kind": "prepaid_term", "order_id": "ord_http"},
+                        "items": [{"quantity": 2, "price": {"id": "pri_a"}}, {"quantity": 1, "price": {"id": "pri_b"}}],
                         "details": {"totals": {"grand_total": "4900"}}
                     }
                 }))
@@ -118,6 +119,7 @@ async fn paddle_adapter_calls_the_expected_endpoints() {
     assert_eq!(txn.status, "completed");
     assert_eq!(txn.amount_minor, 4_900);
     assert_eq!(txn.order_id.as_deref(), Some("ord_http"));
+    assert_eq!(txn.quantity, Some(3));
 
     let sub = Subscription {
         org_id: "org_http".to_owned(),

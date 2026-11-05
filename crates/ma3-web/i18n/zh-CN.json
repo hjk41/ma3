@@ -51,6 +51,7 @@
   "auth.username": "用户名",
   "billing.alipay_cap_warning": "支付宝订阅单次扣款上限为 ¥1,600。金额超过上限时，请改用银行卡、选择按月付款，或联系我们开通 Enterprise。",
   "billing.cancel_pending": "到期后取消",
+  "billing.checkout_confirmed": "付款已确认，Team 计划已生效。",
   "billing.checkout_done": "已收到付款，正在激活计划…",
   "billing.checkout_help": "Paddle 结账窗口会自动打开。本页会持续刷新，直到付款确认。",
   "billing.checkout_title": "完成付款",

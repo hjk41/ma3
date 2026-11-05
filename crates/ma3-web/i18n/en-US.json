@@ -51,6 +51,7 @@
   "auth.username": "Username",
   "billing.alipay_cap_warning": "Alipay subscriptions are capped at ¥1,600 per charge. For a larger amount, pay by card, choose monthly billing, or contact us about Enterprise.",
   "billing.cancel_pending": "Cancels at period end",
+  "billing.checkout_confirmed": "Payment confirmed. Your Team plan is active.",
   "billing.checkout_done": "Payment received. We are activating your plan…",
   "billing.checkout_help": "Paddle checkout opens automatically. This page refreshes until the payment is confirmed.",
   "billing.checkout_title": "Complete payment",
