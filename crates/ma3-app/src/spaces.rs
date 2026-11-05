@@ -9,9 +9,11 @@ use chrono::{DateTime, Utc};
 use ma3_core::model::{
     BillingMode, OrgId, OrgRole, Plan, SpaceId, SpaceKind, SubscriptionStatus, UserId,
 };
-use ma3_core::policy::{SpaceCtx, can_read_space};
+use ma3_core::policy::{Action, Actor, SpaceCtx, authorize, can_read_space};
 use ma3_core::quota::{SubscriptionView, org_state};
 use ma3_store::repo::spaces::{self, SpaceRow};
+use ma3_store::repo::users;
+use serde::{Deserialize, Serialize};
 
 use crate::actor::RequestActor;
 use crate::context::AppCtx;
@@ -26,6 +28,22 @@ pub struct ResolvedSpace {
     /// `personal` or the org slug (the value accepted by the MCP `space` argument).
     pub handle: Option<String>,
     pub seats: Option<i32>,
+}
+
+/// Where a resolved default write space came from (L1-18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultSpaceSource {
+    Credential,
+    User,
+    Fallback,
+}
+
+/// A default write target plus the level that produced it.
+#[derive(Debug, Clone)]
+pub struct DefaultWriteTarget {
+    pub space: ResolvedSpace,
+    pub source: DefaultSpaceSource,
 }
 
 fn parse<T: FromStr>(value: Option<&str>) -> Option<T> {
@@ -79,22 +97,177 @@ pub fn to_resolved(row: SpaceRow, now: DateTime<Utc>) -> AppResult<ResolvedSpace
     })
 }
 
-/// Spaces the actor can read right now (policy-filtered; honours API key restrictions).
-/// Commons is omitted when disabled by config.
-pub async fn readable_spaces(ctx: &AppCtx, who: &RequestActor) -> AppResult<Vec<ResolvedSpace>> {
+async fn spaces_for_actor(ctx: &AppCtx, actor: &Actor) -> AppResult<Vec<ResolvedSpace>> {
     let now = ctx.clock.now();
-    let rows = spaces::candidate_spaces_for_user(&ctx.pool, who.user_id()).await?;
+    let rows = spaces::candidate_spaces_for_user(&ctx.pool, actor.user_id.as_str()).await?;
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let resolved = to_resolved(row, now)?;
         if resolved.ctx.kind == SpaceKind::Commons && !ctx.config.commons_enabled {
             continue;
         }
-        if can_read_space(&who.actor, &resolved.ctx) {
+        if can_read_space(actor, &resolved.ctx) {
             out.push(resolved);
         }
     }
     Ok(out)
+}
+
+/// Spaces the actor can read right now (policy-filtered; honours API key restrictions).
+/// Commons is omitted when disabled by config.
+pub async fn readable_spaces(ctx: &AppCtx, who: &RequestActor) -> AppResult<Vec<ResolvedSpace>> {
+    spaces_for_actor(ctx, &who.actor).await
+}
+
+/// Private spaces the actor may actually write to right now. Read-only
+/// credentials, read-only orgs and spaces outside an API key's restriction are
+/// excluded, so defaults pointing at them can be skipped.
+pub async fn writable_private_spaces(
+    ctx: &AppCtx,
+    who: &RequestActor,
+) -> AppResult<Vec<ResolvedSpace>> {
+    // Read-only credentials still have a meaningful default (ma3_whoami shows
+    // it; the write itself is then rejected by policy), so ignore only the
+    // read_only flag here. Space restrictions and read-only orgs still apply.
+    let mut relaxed = who.actor.clone();
+    if let Some(restriction) = &mut relaxed.restriction {
+        restriction.read_only = false;
+    }
+    Ok(spaces_for_actor(ctx, &relaxed)
+        .await?
+        .into_iter()
+        .filter(|space| {
+            space.ctx.kind != SpaceKind::Commons
+                && authorize(&relaxed, Action::Write(&space.ctx)).is_ok()
+        })
+        .collect())
+}
+
+fn session_actor_for(user_id: &str, banned: bool) -> Actor {
+    Actor {
+        user_id: UserId::new(user_id.to_owned()),
+        banned,
+        is_platform_admin: false,
+        restriction: None,
+    }
+}
+
+/// Writable private spaces for a user acting through a browser session (used
+/// when creating a credential without a `RequestActor`).
+pub async fn writable_private_spaces_for_user(
+    ctx: &AppCtx,
+    user_id: &str,
+) -> AppResult<Vec<ResolvedSpace>> {
+    let user = users::find_by_id(&ctx.pool, user_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let actor = session_actor_for(&user.id, user.banned_at.is_some());
+    Ok(spaces_for_actor(ctx, &actor)
+        .await?
+        .into_iter()
+        .filter(|space| {
+            space.ctx.kind != SpaceKind::Commons
+                && authorize(&actor, Action::Write(&space.ctx)).is_ok()
+        })
+        .collect())
+}
+
+/// The default for a newly created credential: the first org when the user
+/// belongs to one (and can write it), otherwise the personal space.
+pub fn new_credential_default(spaces: &[ResolvedSpace]) -> Option<&ResolvedSpace> {
+    spaces
+        .iter()
+        .find(|space| space.ctx.kind == SpaceKind::Org)
+        .or_else(|| {
+            spaces
+                .iter()
+                .find(|space| space.ctx.kind == SpaceKind::Personal)
+        })
+}
+
+/// Default space id for a newly created key/grant (L1-18).
+pub async fn default_credential_space_id(ctx: &AppCtx, user_id: &str) -> AppResult<Option<String>> {
+    let spaces = writable_private_spaces_for_user(ctx, user_id).await?;
+    Ok(new_credential_default(&spaces).map(|space| space.ctx.id.to_string()))
+}
+
+/// Resolve a handle or space id to a private space the user can write.
+pub async fn resolve_writable_private_for_user(
+    ctx: &AppCtx,
+    user_id: &str,
+    reference: &str,
+) -> AppResult<ResolvedSpace> {
+    let reference = reference.trim();
+    let spaces = writable_private_spaces_for_user(ctx, user_id).await?;
+    spaces
+        .iter()
+        .find(|space| {
+            space.ctx.id.as_str() == reference || space.handle.as_deref() == Some(reference)
+        })
+        .cloned()
+        .ok_or_else(|| {
+            AppError::Validation(vec![ma3_core::validate::FieldError::new(
+                "default_space",
+                unavailable_private_spaces(&spaces),
+            )])
+        })
+}
+
+fn unavailable_private_spaces(spaces: &[ResolvedSpace]) -> String {
+    let choices = spaces
+        .iter()
+        .filter_map(|space| space.handle.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if choices.is_empty() {
+        "no writable private space is available".to_owned()
+    } else {
+        format!("choose one of: {choices}")
+    }
+}
+
+/// Resolve the default write target for a private write: credential default,
+/// then user default, then fallback (L1-18). Invalid defaults are skipped.
+pub async fn resolve_default_write_target(
+    ctx: &AppCtx,
+    who: &RequestActor,
+) -> AppResult<DefaultWriteTarget> {
+    let spaces = writable_private_spaces(ctx, who).await?;
+    if let Some(id) = who.default_space_id.as_deref()
+        && let Some(space) = spaces.iter().find(|space| space.ctx.id.as_str() == id)
+    {
+        return Ok(DefaultWriteTarget {
+            space: space.clone(),
+            source: DefaultSpaceSource::Credential,
+        });
+    }
+    if let Some(id) = users::default_space_id(&ctx.pool, who.user_id()).await?
+        && let Some(space) = spaces.iter().find(|space| space.ctx.id.as_str() == id)
+    {
+        return Ok(DefaultWriteTarget {
+            space: space.clone(),
+            source: DefaultSpaceSource::User,
+        });
+    }
+    if spaces.len() == 1 {
+        return Ok(DefaultWriteTarget {
+            space: spaces.into_iter().next().expect("len checked"),
+            source: DefaultSpaceSource::Fallback,
+        });
+    }
+    Err(AppError::Validation(vec![
+        ma3_core::validate::FieldError::new(
+            "space",
+            format!(
+                "you belong to several private spaces; pass space = one of: {}",
+                spaces
+                    .iter()
+                    .filter_map(|space| space.handle.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
+    ]))
 }
 
 /// Load one space as seen by the actor. Returns `NotFound` if it does not exist
@@ -109,9 +282,9 @@ pub async fn space(ctx: &AppCtx, who: &RequestActor, space_id: &str) -> AppResul
 /// Resolve the MCP/web `scope` + `space` arguments to a write target (architecture §5 step 2).
 ///
 /// * `scope = commons` → Commons (must be enabled).
-/// * `scope = private`, `space = None` → the personal space if it is the only
-///   private space, otherwise `Validation` asking for `space`.
-/// * `space = "personal"` or an org slug → that space.
+/// * `space = "personal"` or an org slug → that space (the policy layer still
+///   decides whether it is writable).
+/// * no `space` → credential default > user default > fallback (L1-18).
 pub async fn resolve_write_target(
     ctx: &AppCtx,
     who: &RequestActor,
@@ -125,28 +298,12 @@ pub async fn resolve_write_target(
             .find(|s| s.ctx.kind == SpaceKind::Commons)
             .ok_or_else(|| AppError::InvalidState("Commons is not available".into()));
     }
-    let private: Vec<ResolvedSpace> = readable
-        .into_iter()
-        .filter(|s| s.ctx.kind != SpaceKind::Commons)
-        .collect();
     match space {
-        Some(handle) => private
+        Some(handle) => readable
             .into_iter()
+            .filter(|s| s.ctx.kind != SpaceKind::Commons)
             .find(|s| s.handle.as_deref() == Some(handle))
             .ok_or(AppError::NotFound),
-        None if private.len() == 1 => Ok(private.into_iter().next().expect("len checked")),
-        None => Err(AppError::Validation(vec![
-            ma3_core::validate::FieldError::new(
-                "space",
-                format!(
-                    "you belong to several private spaces; pass space = one of: {}",
-                    private
-                        .iter()
-                        .filter_map(|s| s.handle.clone())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            ),
-        ])),
+        None => Ok(resolve_default_write_target(ctx, who).await?.space),
     }
 }

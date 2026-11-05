@@ -653,6 +653,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 }
 // output
 { "id": "vk_…", "status": "pending|published", "publish_at": "…|null", "url": "…",
+  "space": {"kind": "commons|personal|org", "name": "Commons|personal|<org name>", "handle": "personal|<org slug>|null"},
   "warnings": ["…"], "similar": [{"id": "…", "title": "…", "similarity": 0.83}] }
 ```
 
@@ -693,6 +694,8 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 {
   "user": {"handle": "…", "display_name": "…"},
   "credential": {"type": "oauth|api_key", "read_only": false, "spaces": "all|[…]", "expires_at": "…|null"},
+  "default_write_space": {"name": "…", "handle": "personal|<org slug>|null",
+                          "source": "credential|user|fallback"},
   "spaces": [{"kind": "commons|personal|org", "name": "…", "slug": "…", "can_write": true,
               "org_state": "trialing|active|past_due|read_only|null",
               "records": {"used": 744, "limit": 5000}}],

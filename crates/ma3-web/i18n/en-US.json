@@ -92,6 +92,8 @@
   "keys.create_title": "Create a key",
   "keys.created_help": "Copy it now. You can reveal it again from this page while signed in.",
   "keys.created_title": "Your new key",
+  "keys.default_space": "Default write space",
+  "keys.default_space_help": "Writes go here when the key does not pass `space`.",
   "keys.delete_confirm": "Delete this key? Clients using it will stop working immediately.",
   "keys.edit_title": "Edit key",
   "keys.expires": "Expires",
@@ -139,8 +141,14 @@
   "nav.connect": "Connect",
   "nav.home": "Home",
   "nav.keys": "API keys",
+  "nav.profile": "Profile",
   "nav.main": "Main",
   "nav.settings": "Settings",
+  "profile.default_space": "Default write space",
+  "profile.default_space_help": "Used for private writes without an explicit space. It changes automatically when you join an organization.",
+  "profile.saved": "Default write space updated.",
+  "profile.subtitle": "Choose where private writes go by default.",
+  "profile.title": "Profile",
   "record.applicable_if": "Applies if",
   "record.attestations": "Attestations",
   "record.author_actions": "Author actions",
@@ -201,5 +209,6 @@
   "record.tags": "Tags",
   "record.target": "Target",
   "record.title_field": "Title",
-  "record.viewer_actions": "Your actions"
+  "record.viewer_actions": "Your actions",
+  "settings.default_notice": "Default writes now go to {space}; change this in settings."
 }

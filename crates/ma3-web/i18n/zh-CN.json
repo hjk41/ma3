@@ -92,6 +92,8 @@
   "keys.create_title": "创建密钥",
   "keys.created_help": "请立即复制。登录状态下你仍可在本页再次查看。",
   "keys.created_title": "你的新密钥",
+  "keys.default_space": "默认写入空间",
+  "keys.default_space_help": "该密钥未指定 space 时写入这里。",
   "keys.delete_confirm": "删除该密钥？使用它的客户端会立即失效。",
   "keys.edit_title": "编辑密钥",
   "keys.expires": "过期时间",
@@ -139,8 +141,14 @@
   "nav.connect": "接入",
   "nav.home": "首页",
   "nav.keys": "API 密钥",
+  "nav.profile": "个人资料",
   "nav.main": "主导航",
   "nav.settings": "设置",
+  "profile.default_space": "默认写入空间",
+  "profile.default_space_help": "私有写入未指定空间时使用。加入组织时这里会自动改为该组织。",
+  "profile.saved": "默认写入空间已更新。",
+  "profile.subtitle": "选择私有写入默认进入的空间。",
+  "profile.title": "个人资料",
   "record.applicable_if": "适用条件",
   "record.attestations": "确认与反驳",
   "record.author_actions": "作者操作",
@@ -201,5 +209,6 @@
   "record.tags": "标签",
   "record.target": "目标",
   "record.title_field": "标题",
-  "record.viewer_actions": "你的操作"
+  "record.viewer_actions": "你的操作",
+  "settings.default_notice": "默认写入现在进入 {space}；可在设置中更改。"
 }

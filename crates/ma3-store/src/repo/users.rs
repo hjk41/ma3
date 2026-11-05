@@ -13,14 +13,16 @@ pub struct UserRow {
     pub display_name: String,
     pub email: Option<String>,
     pub locale: String,
+    pub default_space_id: Option<String>,
+    pub default_space_notice_pending: bool,
     pub handle_changed_at: Option<DateTime<Utc>>,
     pub banned_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
 const USER_COLUMNS: &str = r#"
-    id, handle::text AS handle, display_name, email, locale,
-    handle_changed_at, banned_at, created_at
+    id, handle::text AS handle, display_name, email, locale, default_space_id,
+    default_space_notice_pending, handle_changed_at, banned_at, created_at
 "#;
 
 /// Find a user by id.
@@ -39,6 +41,7 @@ pub async fn find_by_identity(
     subject: &str,
 ) -> Result<Option<UserRow>> {
     let sql = "SELECT u.id, u.handle::text AS handle, u.display_name, u.email, u.locale, \
+               u.default_space_id, u.default_space_notice_pending, \
                u.handle_changed_at, u.banned_at, u.created_at \
                FROM users u JOIN identities i ON i.user_id = u.id \
                WHERE i.provider = $1 AND i.subject = $2";
@@ -72,6 +75,7 @@ pub async fn insert(
         INSERT INTO users (id, handle, display_name, email, created_at)
         VALUES ($1, $2::citext, $3, $4, $5)
         RETURNING id, handle::text AS handle, display_name, email, locale,
+                  default_space_id, default_space_notice_pending,
                   handle_changed_at, banned_at, created_at
         "#,
     )
@@ -106,6 +110,43 @@ pub async fn insert_identity(
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// Set the user's default write space (and optionally queue the one-time notice).
+pub async fn set_default_space(
+    pool: &PgPool,
+    user_id: &str,
+    space_id: Option<&str>,
+    notice_pending: bool,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE users SET default_space_id = $2, default_space_notice_pending = $3 \
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .bind(space_id)
+    .bind(notice_pending)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Mark the "default writes changed" notice as shown.
+pub async fn clear_default_space_notice(pool: &PgPool, user_id: &str) -> Result<()> {
+    sqlx::query("UPDATE users SET default_space_notice_pending = false WHERE id = $1")
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// The user's default write space id, if any.
+pub async fn default_space_id(pool: &PgPool, user_id: &str) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT default_space_id FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(Option::flatten)
 }
 
 /// Change a user's handle and record when it happened.

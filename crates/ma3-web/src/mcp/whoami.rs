@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::mcp::format;
+use ma3_app::spaces::DefaultSpaceSource;
 
 /// One line the credential can be identified by.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -54,9 +55,17 @@ pub struct WhoamiServer {
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct WhoamiDefaultWriteSpace {
+    pub name: String,
+    pub handle: Option<String>,
+    pub source: DefaultSpaceSource,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WhoamiResponse {
     pub user: WhoamiUser,
     pub credential: WhoamiCredential,
+    pub default_write_space: WhoamiDefaultWriteSpace,
     pub spaces: Vec<knowledge::UsageSpace>,
     pub limits: WhoamiLimits,
     pub server: WhoamiServer,
@@ -147,6 +156,8 @@ pub async fn build(ctx: &AppCtx, who: &ma3_app::actor::RequestActor) -> AppResul
         .as_ref()
         .is_some_and(|restriction| restriction.read_only);
 
+    let default = spaces::resolve_default_write_target(ctx, who).await?;
+
     Ok(WhoamiResponse {
         user,
         credential: WhoamiCredential {
@@ -154,6 +165,11 @@ pub async fn build(ctx: &AppCtx, who: &ma3_app::actor::RequestActor) -> AppResul
             read_only,
             spaces: space_handles,
             expires_at,
+        },
+        default_write_space: WhoamiDefaultWriteSpace {
+            name: default.space.display_name,
+            handle: default.space.handle,
+            source: default.source,
         },
         spaces: usage.spaces,
         limits: WhoamiLimits {
@@ -210,7 +226,13 @@ pub fn text(response: &WhoamiResponse) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     line.push_str(&format!(
-        " · records: {records} · rpm {} · server {} · embedding {} · {}",
+        " · default write: {} ({}) · records: {records} · rpm {} · server {} · embedding {} · {}",
+        response.default_write_space.name,
+        match response.default_write_space.source {
+            DefaultSpaceSource::Credential => "credential",
+            DefaultSpaceSource::User => "user",
+            DefaultSpaceSource::Fallback => "fallback",
+        },
         response.limits.rpm,
         response.server.version,
         match response.server.embedding {

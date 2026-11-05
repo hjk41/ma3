@@ -95,6 +95,15 @@ impl I18n {
             .unwrap_or_else(|| key.to_owned())
     }
 
+    /// Look up a message and replace `{name}` placeholders.
+    pub fn format(&self, key: &str, values: &[(&str, &str)]) -> String {
+        let mut out = self.t(key);
+        for (name, value) in values {
+            out = out.replace(&format!("{{{name}}}"), value);
+        }
+        out
+    }
+
     /// Message for an application error code.
     pub fn error(&self, code: &str) -> String {
         let key = format!("error.{code}");

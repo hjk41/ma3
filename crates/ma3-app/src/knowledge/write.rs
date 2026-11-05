@@ -19,7 +19,7 @@ use crate::ids;
 use crate::spaces;
 
 use super::common;
-use super::types::{WriteParams, WriteResult, WriteScope};
+use super::types::{WriteParams, WriteResult, WriteScope, WriteSpace};
 
 const EMBED_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -46,6 +46,11 @@ pub async fn write(
         spaces::resolve_write_target(ctx, who, scope_commons, params.space.as_deref()).await?;
     authorize(&who.actor, Action::Write(&target.ctx))?;
     let is_commons = target.ctx.kind == SpaceKind::Commons;
+    let write_space = WriteSpace {
+        kind: target.ctx.kind,
+        name: target.display_name.clone(),
+        handle: target.handle.clone(),
+    };
 
     let now = ctx.clock.now();
     let input_hash = validate::content_hash(&validated);
@@ -62,7 +67,7 @@ pub async fn write(
             if stored_hash != input_hash {
                 return Err(AppError::IdempotencyConflict);
             }
-            return replay(ctx, &record_id).await;
+            return replay(ctx, who, &record_id).await;
         }
     }
 
@@ -152,6 +157,7 @@ pub async fn write(
             status: Some(status),
             publish_at,
             url: None,
+            space: write_space,
             warnings,
             similar,
         });
@@ -194,7 +200,7 @@ pub async fn write(
         if existing_hash != input_hash {
             return Err(AppError::IdempotencyConflict);
         }
-        return replay(ctx, &existing_id).await;
+        return replay(ctx, who, &existing_id).await;
     }
     tx.commit().await?;
 
@@ -236,6 +242,7 @@ pub async fn write(
         status: Some(status),
         publish_at,
         url: Some(common::record_url(ctx, &id)),
+        space: write_space,
         warnings,
         similar,
     })
@@ -249,7 +256,7 @@ fn similar_record(candidate: records::SimilarRow) -> SimilarRecord {
     }
 }
 
-async fn replay(ctx: &AppCtx, record_id: &str) -> AppResult<WriteResult> {
+async fn replay(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<WriteResult> {
     let record = records::get(&ctx.pool, record_id)
         .await?
         .ok_or_else(|| AppError::Conflict("idempotent record was deleted".into()))?;
@@ -257,11 +264,17 @@ async fn replay(ctx: &AppCtx, record_id: &str) -> AppResult<WriteResult> {
         .status
         .parse::<RecordStatus>()
         .map_err(|e| AppError::Internal(anyhow::anyhow!("bad status: {e}")))?;
+    let target = spaces::space(ctx, who, &record.space_id).await?;
     Ok(WriteResult {
         id: Some(record.id.clone()),
         status: Some(status),
         publish_at: record.publish_at,
         url: Some(common::record_url(ctx, &record.id)),
+        space: WriteSpace {
+            kind: target.ctx.kind,
+            name: target.display_name,
+            handle: target.handle,
+        },
         warnings: Vec::new(),
         similar: Vec::new(),
     })

@@ -385,3 +385,100 @@ async fn search_text_has_url_and_pending_marker(pool: PgPool) {
         "text was {text}"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn write_uses_credential_default_and_reports_the_space(pool: PgPool) {
+    let env = setup(pool).await;
+    sqlx::query(
+        "INSERT INTO orgs (id, slug, name, created_by, trial_ends_at) \
+         VALUES ('org_houdu', 'houdu', 'Houdu', $1, $2)",
+    )
+    .bind(&env.user_id)
+    .bind(env.ctx.clock.now() + chrono::Duration::days(14))
+    .execute(&env.ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO org_members (org_id, user_id, role) VALUES ('org_houdu', $1, 'owner')",
+    )
+    .bind(&env.user_id)
+    .execute(&env.ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO spaces (id, kind, owner_org_id) VALUES ('sp_houdu', 'org', 'org_houdu')",
+    )
+    .execute(&env.ctx.pool)
+    .await
+    .unwrap();
+
+    let user = ma3_store::repo::users::find_by_id(&env.ctx.pool, &env.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let session_actor = ma3_app::account::build_actor(
+        &env.ctx,
+        &user,
+        ma3_app::actor::Credential::Session {
+            session_id: "audit".to_owned(),
+        },
+        None,
+    );
+    let key = ma3_app::account::create_key(
+        &env.ctx,
+        &session_actor,
+        "org key",
+        false,
+        None,
+        Some("sp_houdu".to_owned()),
+        None,
+    )
+    .await
+    .unwrap()
+    .plaintext;
+
+    let session = session_id(&env).await;
+    let written = tools_call(
+        env.app.clone(),
+        &key,
+        Some(&session),
+        "ma3_write",
+        write_arguments(),
+    )
+    .await;
+    let written = written.body.unwrap();
+    assert_eq!(
+        written["result"]["structuredContent"]["space"]["handle"],
+        "houdu"
+    );
+    assert_eq!(
+        written["result"]["structuredContent"]["space"]["name"],
+        "Houdu"
+    );
+    let text = content_text(&written);
+    println!("ma3_write text: {text}");
+    assert!(text.contains("in Houdu"), "text was {text}");
+    let record_id = written["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let space_id: String = sqlx::query_scalar("SELECT space_id FROM records WHERE id = $1")
+        .bind(&record_id)
+        .fetch_one(&env.ctx.pool)
+        .await
+        .unwrap();
+    assert_eq!(space_id, "sp_houdu");
+
+    let whoami = tools_call(env.app, &key, Some(&session), "ma3_whoami", json!({})).await;
+    let whoami = whoami.body.unwrap();
+    assert_eq!(
+        whoami["result"]["structuredContent"]["default_write_space"]["source"],
+        "credential"
+    );
+    assert_eq!(
+        whoami["result"]["structuredContent"]["default_write_space"]["name"],
+        "Houdu"
+    );
+    println!("ma3_whoami text: {}", content_text(&whoami));
+    assert!(content_text(&whoami).contains("default write: Houdu (credential)"));
+}

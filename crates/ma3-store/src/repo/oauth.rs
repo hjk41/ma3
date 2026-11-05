@@ -14,13 +14,15 @@ pub struct GrantRow {
     pub client_id: String,
     pub client_name: Option<String>,
     pub scope: String,
+    pub default_space_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub revoked_at: Option<DateTime<Utc>>,
 }
 
 const GRANT_COLUMNS: &str = r#"
-    id, user_id, client_id, client_name, scope, created_at, last_used_at, revoked_at
+    id, user_id, client_id, client_name, scope, default_space_id, created_at,
+    last_used_at, revoked_at
 "#;
 
 /// An authorization code row.
@@ -46,10 +48,12 @@ pub struct TokenWithGrant {
     pub created_at: DateTime<Utc>,
     pub user_id: String,
     pub client_id: String,
+    pub grant_default_space_id: Option<String>,
     pub grant_revoked_at: Option<DateTime<Utc>>,
 }
 
 /// Insert a grant.
+#[allow(clippy::too_many_arguments)]
 pub async fn insert_grant(
     pool: &PgPool,
     id: &str,
@@ -57,11 +61,13 @@ pub async fn insert_grant(
     client_id: &str,
     client_name: Option<&str>,
     scope: &str,
+    default_space_id: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<GrantRow> {
     let sql = format!(
-        "INSERT INTO oauth_grants (id, user_id, client_id, client_name, scope, created_at) \
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING {GRANT_COLUMNS}"
+        "INSERT INTO oauth_grants \
+         (id, user_id, client_id, client_name, scope, default_space_id, created_at) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {GRANT_COLUMNS}"
     );
     sqlx::query_as::<_, GrantRow>(&sql)
         .bind(id)
@@ -69,9 +75,20 @@ pub async fn insert_grant(
         .bind(client_id)
         .bind(client_name)
         .bind(scope)
+        .bind(default_space_id)
         .bind(now)
         .fetch_one(pool)
         .await
+}
+
+/// Set the grant's default write space.
+pub async fn set_default_space(pool: &PgPool, grant_id: &str, space_id: &str) -> Result<()> {
+    sqlx::query("UPDATE oauth_grants SET default_space_id = $2 WHERE id = $1")
+        .bind(grant_id)
+        .bind(space_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Find an existing grant for a user + client pair.
@@ -247,7 +264,9 @@ pub async fn find_token_with_grant(
     sqlx::query_as::<_, TokenWithGrant>(
         r#"
         SELECT t.token_hash, t.grant_id, t.kind, t.resource, t.expires_at, t.rotated_at,
-               t.created_at, g.user_id, g.client_id, g.revoked_at AS grant_revoked_at
+               t.created_at, g.user_id, g.client_id,
+               g.default_space_id AS grant_default_space_id,
+               g.revoked_at AS grant_revoked_at
         FROM oauth_tokens t
         JOIN oauth_grants g ON g.id = t.grant_id
         WHERE t.token_hash = $1

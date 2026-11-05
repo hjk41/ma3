@@ -139,10 +139,11 @@ pub fn write(result: &WriteResult) -> String {
                 .unwrap_or_else(|| "unknown".to_owned());
             match result.publish_at {
                 Some(publish_at) => format!(
-                    "Recorded {id} ({status}, publishes at {}).",
+                    "Recorded {id} in {} ({status}, publishes at {}).",
+                    result.space.name,
                     publish_at.to_rfc3339()
                 ),
-                None => format!("Recorded {id} ({status})."),
+                None => format!("Recorded {id} in {} ({status}).", result.space.name),
             }
         }
         None => "Dry run: nothing was recorded.".to_owned(),
