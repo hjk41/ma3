@@ -63,7 +63,7 @@
       <option value="year">{{ base.t.t("billing.interval.year") }}</option>
     </select>
     <label for="billing-seats">{{ base.t.t("billing.seats") }}</label>
-    <input id="billing-seats" type="number" name="seats" min="2" value="{{ seats }}" required>
+    <input id="billing-seats" type="number" name="seats" min="2" value="{{ seat_default }}" required>
     <fieldset class="checkset">
       <legend>{{ base.t.t("billing.method") }}</legend>
       <label class="checkbox-row">

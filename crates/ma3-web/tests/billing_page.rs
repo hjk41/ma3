@@ -114,6 +114,11 @@ async fn billing_page_is_owner_only_and_has_a_paddle_csp(pool: PgPool) {
         header.contains("frame-src https://*.paddle.com"),
         "{header}"
     );
+    // Paddle.js shows its overlay with inline styles.
+    assert!(
+        header.contains("style-src 'self' 'unsafe-inline'"),
+        "{header}"
+    );
 
     let member_cookie = format!("ma3_session={}", member_session.session_id);
     let response = get(

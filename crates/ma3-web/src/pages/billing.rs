@@ -45,6 +45,8 @@ struct BillingPage {
     plan_label: String,
     billing_mode: String,
     seats: i32,
+    /// Pre-filled seat count for a new checkout: at least 2 and every active member.
+    seat_default: i64,
     members: i64,
     period_end: String,
     cancel_at_period_end: bool,
@@ -128,6 +130,7 @@ async fn render_page(
         plan_label,
         billing_mode,
         seats,
+        seat_default: snapshot.members.max(i64::from(seats)).max(2),
         members: snapshot.members,
         period_end,
         cancel_at_period_end,
