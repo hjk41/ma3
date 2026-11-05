@@ -880,7 +880,7 @@ fn org_state(org, sub, now) -> OrgState:
       else                               → ReadOnly
 ```
 
-`ReadOnly`：组织空间可读、可搜、可导出；写入、确认、新增成员被拒绝（`org_read_only`）。
+`ReadOnly`：组织空间可读、可搜、可导出；写入、编辑、发布、分享、确认、新增成员被拒绝（`org_read_only`）；作者删除与 owner 下架仍允许（L6-16）。
 
 ### 9.2 PaymentProvider 抽象
 
@@ -928,6 +928,8 @@ reconcile 任务：
 ```
 
 另有每日 `reconcile_all` 任务，遍历所有 `provider_subscription_id` 兜底对账。
+
+**组织绑定（L6-17）**：订阅归属哪个组织，只从两处得出——已有的 `subscriptions.provider_subscription_id` 映射，或服务端创建的 `payment_orders` 行（交易回调时记录该交易产生的 `provider_subscription_id`）。`custom_data.org_id` 只做一致性校验，不一致则拒绝写入；尚无映射的订阅事件返回可重试错误。组织已有 `active` / `past_due` 订阅时，不同 id 的订阅不会覆盖它。状态类通知只在状态转换时入队，`dedupe_key = notify:<org>:<template>:<周期结束日>`。
 
 ### 9.5 结账防重复
 
