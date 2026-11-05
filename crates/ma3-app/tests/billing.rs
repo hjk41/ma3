@@ -991,3 +991,18 @@ async fn sandbox_checkout_is_limited_to_platform_admins(pool: PgPool) {
     .await
     .unwrap();
 }
+
+#[sqlx::test(migrations = false)]
+async fn simulated_and_missing_objects_do_not_retry_forever(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    let ctx = ctx_with_fake(&env, fake);
+
+    // Paddle's webhook simulator: sample entity ids that do not exist.
+    billing::reconcile_payment(
+        &ctx,
+        &json!({"event_id": "ntfsimevt_01test", "transaction_id": "txn_01doesnotexist"}),
+    )
+    .await
+    .unwrap();
+}

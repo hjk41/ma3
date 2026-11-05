@@ -835,6 +835,12 @@ pub async fn reconcile_payment(ctx: &AppCtx, payload: &Value) -> anyhow::Result<
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("billing is not configured"))?;
     let event_id = payload.get("event_id").and_then(Value::as_str);
+    // Paddle's webhook simulator sends sample payloads whose entities do not
+    // exist in the account; record them and stop.
+    if let Some(id) = event_id.filter(|id| id.starts_with("ntfsimevt_")) {
+        billing::mark_event_processed(&ctx.pool, PROVIDER, id, ctx.clock.now()).await?;
+        return Ok(());
+    }
     let result = async {
         if let Some(id) = payload.get("subscription_id").and_then(Value::as_str) {
             let remote = provider.fetch_subscription(id).await?;
@@ -870,6 +876,11 @@ pub async fn reconcile_payment(ctx: &AppCtx, payload: &Value) -> anyhow::Result<
             if let Some(event_id) = event_id {
                 billing::mark_event_error(&ctx.pool, PROVIDER, event_id, &error.to_string())
                     .await?;
+            }
+            // The provider says the object does not exist: retrying cannot help.
+            if error.to_string().contains("HTTP 404") {
+                tracing::error!(error = %error, "Paddle object not found; not retrying");
+                return Ok(());
             }
         }
     }

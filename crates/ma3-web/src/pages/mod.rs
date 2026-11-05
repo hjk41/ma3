@@ -216,7 +216,7 @@ async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
          script-src 'self' https://cdn.paddle.com https://*.paddle.com; \
          connect-src 'self' https://*.paddle.com https://*.paddle.io; \
          frame-src https://*.paddle.com https://*.paddle.io; \
-         base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+         base-uri 'self'; form-action 'self' https://*.paddle.com; frame-ancestors 'none'"
     } else {
         "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
          base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
