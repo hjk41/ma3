@@ -10,6 +10,7 @@ use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
 use ma3_app::knowledge::{self, Scope, SearchParams};
 use ma3_app::org::{self, OrgView};
+use ma3_app::usage;
 use ma3_core::model::{OrgRole, OrgState};
 use serde::Deserialize;
 
@@ -191,6 +192,29 @@ pub struct OverviewQuery {
     pub q: Option<String>,
 }
 
+struct ValueRecordView {
+    id: String,
+    title: String,
+    reuses: i64,
+}
+
+struct ValueContributorView {
+    handle: String,
+    count: i64,
+}
+
+struct TeamValueView {
+    has_data: bool,
+    searches: i64,
+    reuse_rate: String,
+    reuse_pct: i64,
+    hits: i64,
+    writes: i64,
+    confirmations: i64,
+    top_records: Vec<ValueRecordView>,
+    contributors: Vec<ValueContributorView>,
+}
+
 struct OrgPageView {
     name: String,
     slug: String,
@@ -200,6 +224,7 @@ struct OrgPageView {
     is_owner: bool,
     records: Vec<OrgRecordView>,
     query: String,
+    value: TeamValueView,
 }
 
 #[derive(Template)]
@@ -270,6 +295,35 @@ pub async fn overview(
             Err(error) => return render_error(&ctx, &headers, lang, &actor, error).await,
         }
     };
+    let value = match usage::team_value(&ctx, &actor, &slug).await {
+        Ok(value) => TeamValueView {
+            has_data: value.has_data(),
+            searches: value.searches,
+            reuse_rate: format!("{:.0}%", value.reuse_rate * 100.0),
+            reuse_pct: (value.reuse_rate * 100.0).round() as i64,
+            hits: value.org_hits,
+            writes: value.writes,
+            confirmations: value.confirmations,
+            top_records: value
+                .top_records
+                .into_iter()
+                .map(|row| ValueRecordView {
+                    id: row.id,
+                    title: row.title,
+                    reuses: row.reuses,
+                })
+                .collect(),
+            contributors: value
+                .contributors
+                .into_iter()
+                .map(|row| ValueContributorView {
+                    handle: row.handle,
+                    count: row.count,
+                })
+                .collect(),
+        },
+        Err(error) => return render_error(&ctx, &headers, lang, &actor, error).await,
+    };
     let state_code = org.state.as_str().to_owned();
     let state_label = state_label(&base, org.state);
     let detail = state_detail(&base, &org, ctx.clock.now());
@@ -283,6 +337,7 @@ pub async fn overview(
         is_owner,
         records,
         query: query_text,
+        value,
     };
     render_template(&OrgPage { base, org: view })
 }

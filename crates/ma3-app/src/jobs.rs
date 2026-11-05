@@ -260,6 +260,39 @@ pub async fn enqueue_prepaid_expiry_check(
     .await?)
 }
 
+/// Daily dedupe key for trial/read-only reminders.
+pub fn trial_reminders_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("trial_reminders:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue the daily trial/read-only reminder check.
+pub async fn enqueue_trial_reminders(
+    pool: &PgPool,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    let key = trial_reminders_dedupe_key(at);
+    Ok(jobs::enqueue(pool, "trial_reminders", json!({}), Some(at), Some(&key)).await?)
+}
+
+/// Daily dedupe key for the usage rollup (one run per UTC day).
+pub fn rollup_dedupe_key(day: chrono::NaiveDate) -> String {
+    format!("rollup_org_usage:{day}")
+}
+
+/// Enqueue the daily rollup for yesterday.
+pub async fn enqueue_rollup(pool: &PgPool, now: DateTime<Utc>) -> anyhow::Result<Option<i64>> {
+    let day = crate::usage::default_rollup_day(now);
+    let key = rollup_dedupe_key(day);
+    Ok(jobs::enqueue(
+        pool,
+        "rollup_org_usage",
+        json!({"day": day.format("%Y-%m-%d").to_string()}),
+        None,
+        Some(&key),
+    )
+    .await?)
+}
+
 /// Enqueue the purge job once per UTC day until cancelled.
 pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
     loop {
@@ -279,6 +312,12 @@ pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
         }
         if let Err(err) = enqueue_prepaid_expiry_check(&pool, now).await {
             tracing::error!(error = %err, "failed to enqueue prepaid_expiry_check job");
+        }
+        if let Err(err) = enqueue_trial_reminders(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue trial_reminders job");
+        }
+        if let Err(err) = enqueue_rollup(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue rollup_org_usage job");
         }
 
         let next = next_midnight(now);
@@ -356,10 +395,23 @@ pub fn register_builtins(registry: &mut JobRegistry) {
             .await
             .map_err(anyhow::Error::from)
     });
-    // M3-D replaces this with the Mailer-backed sender; for now the queued
-    // notifications are acknowledged so they do not retry forever.
-    registry.register("notify", |job, _ctx| async move {
-        tracing::debug!(payload = %job.payload, "notification queued");
+    registry.register("trial_reminders", |_job, ctx| async move {
+        crate::billing::trial_reminders(&ctx)
+            .await
+            .map_err(anyhow::Error::from)
+    });
+    registry.register("notify", |job, ctx| async move {
+        crate::mail::notify(&ctx, &job).await
+    });
+    registry.register("rollup_org_usage", |job, ctx| async move {
+        let day = match job.payload.get("day").and_then(serde_json::Value::as_str) {
+            Some(raw) => chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d")?,
+            None => crate::usage::default_rollup_day(ctx.clock.now()),
+        };
+        let written = crate::usage::rollup_day(&ctx, day)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::info!(%day, written, "org usage rollup complete");
         Ok(())
     });
 }

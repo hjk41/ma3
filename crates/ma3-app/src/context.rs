@@ -10,7 +10,8 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use url::Url;
 
-use crate::ports::{Clock, Embedder, IdentityProvider, PaymentProvider, SystemClock};
+use crate::adapters::LogMailer;
+use crate::ports::{Clock, Embedder, IdentityProvider, Mailer, PaymentProvider, SystemClock};
 
 /// Deployment mode (decision L0-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,8 @@ pub struct AppCtx {
     pub idp: Option<Arc<dyn IdentityProvider>>,
     /// Payment provider. `None` disables billing (self-host default).
     pub payment: Option<Arc<dyn PaymentProvider>>,
+    /// Transactional mailer. Always set; defaults to the logging adapter.
+    pub mailer: Arc<dyn Mailer>,
 }
 
 impl AppCtx {
@@ -98,6 +101,7 @@ impl AppCtx {
             embedder: None,
             idp: None,
             payment: None,
+            mailer: Arc::new(LogMailer::new()),
         }
     }
 
@@ -126,6 +130,11 @@ impl AppCtx {
 
     pub fn with_payment(mut self, payment: Arc<dyn PaymentProvider>) -> Self {
         self.payment = Some(payment);
+        self
+    }
+
+    pub fn with_mailer(mut self, mailer: Arc<dyn Mailer>) -> Self {
+        self.mailer = mailer;
         self
     }
 }

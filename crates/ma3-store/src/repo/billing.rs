@@ -488,3 +488,50 @@ pub async fn trialing_orgs(pool: &PgPool) -> Result<Vec<TrialOrgRow>> {
     .fetch_all(pool)
     .await
 }
+
+/// Every subscription projection (read-only reminders).
+pub async fn all_subscriptions(pool: &PgPool) -> Result<Vec<SubscriptionRow>> {
+    let sql = format!("SELECT {SUBSCRIPTION_COLUMNS} FROM subscriptions ORDER BY org_id");
+    sqlx::query_as::<_, SubscriptionRow>(&sql)
+        .fetch_all(pool)
+        .await
+}
+
+/// Insert or replace a manual enterprise subscription (platform admin only).
+#[allow(clippy::too_many_arguments)]
+pub async fn upsert_manual(
+    pool: &PgPool,
+    org_id: &str,
+    seats: i32,
+    status: &str,
+    current_period_end: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO subscriptions \
+         (org_id, plan, billing_mode, provider, provider_customer_id, provider_subscription_id, \
+          interval, currency, seats, status, current_period_end, cancel_at_period_end, synced_at) \
+         VALUES ($1,'enterprise','manual',NULL,NULL,NULL,NULL,NULL,$2,$3,$4,false,$5) \
+         ON CONFLICT (org_id) DO UPDATE SET \
+           plan = 'enterprise', \
+           billing_mode = 'manual', \
+           provider = NULL, \
+           provider_customer_id = NULL, \
+           provider_subscription_id = NULL, \
+           interval = NULL, \
+           currency = NULL, \
+           seats = EXCLUDED.seats, \
+           status = EXCLUDED.status, \
+           current_period_end = EXCLUDED.current_period_end, \
+           cancel_at_period_end = false, \
+           synced_at = EXCLUDED.synced_at",
+    )
+    .bind(org_id)
+    .bind(seats)
+    .bind(status)
+    .bind(current_period_end)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

@@ -5,6 +5,7 @@
 
 mod attest;
 mod common;
+pub mod export;
 mod get;
 pub mod jobs;
 mod manage;

@@ -372,7 +372,7 @@ impl Config {
             })),
             "mail": self.mail.as_ref().map(|c| json!({
                 "provider": c.provider,
-                "api_key": "<set>",
+                "api_key": if c.api_key.is_empty() { "<unset>" } else { "<set>" },
                 "from": c.from,
             })),
         })
@@ -541,22 +541,23 @@ fn load_mail<F>(get: &F) -> Result<Option<MailConfig>>
 where
     F: Fn(&str) -> Result<Option<String>>,
 {
-    let Some(values) = required_group(
-        "mail",
-        &[
-            ("MA3_MAIL_PROVIDER", get("MA3_MAIL_PROVIDER")?),
-            ("MA3_MAIL_API_KEY", get("MA3_MAIL_API_KEY")?),
-            ("MA3_MAIL_FROM", get("MA3_MAIL_FROM")?),
-        ],
-    )?
-    else {
-        return Ok(None);
-    };
-
+    // Logging is the self-host/dev default: no provider and no key required.
+    let provider = get("MA3_MAIL_PROVIDER")?.unwrap_or_else(|| "log".to_owned());
+    let provider = provider.trim().to_ascii_lowercase();
+    if provider != "log" && provider != "resend" {
+        bail!("MA3_MAIL_PROVIDER must be 'resend' or 'log', got {provider:?}");
+    }
+    let api_key = get("MA3_RESEND_API_KEY")?
+        .or(get("MA3_MAIL_API_KEY")?)
+        .unwrap_or_default();
+    if provider == "resend" && api_key.is_empty() {
+        bail!("MA3_RESEND_API_KEY is required when MA3_MAIL_PROVIDER=resend");
+    }
+    let from = get("MA3_MAIL_FROM")?.unwrap_or_else(|| "ma3 <noreply@ma3.io>".to_owned());
     Ok(Some(MailConfig {
-        provider: values[0].clone(),
-        api_key: values[1].clone(),
-        from: values[2].clone(),
+        provider,
+        api_key,
+        from,
     }))
 }
 
@@ -748,5 +749,32 @@ mod tests {
         let redacted = config.redacted();
         assert_eq!(redacted["secret_key"], "<set>");
         assert!(!redacted.to_string().contains(&raw));
+    }
+    #[test]
+    fn mail_defaults_to_log_and_accepts_resend_key() {
+        let config = load(&base(&[])).expect("config");
+        let mail = config.mail.expect("mail defaults");
+        assert_eq!(mail.provider, "log");
+        assert!(mail.api_key.is_empty());
+        assert_eq!(mail.from, "ma3 <noreply@ma3.io>");
+
+        let config = load(&base(&[
+            ("MA3_MAIL_PROVIDER", "resend"),
+            ("MA3_RESEND_API_KEY", "re_secret"),
+            ("MA3_MAIL_FROM", "ma3 <noreply@example.com>"),
+        ]))
+        .expect("config");
+        let mail = config.mail.as_ref().expect("mail");
+        assert_eq!(mail.provider, "resend");
+        assert_eq!(mail.api_key, "re_secret");
+        let redacted = config.redacted();
+        assert_eq!(redacted["mail"]["api_key"], "<set>");
+        assert!(!redacted.to_string().contains("re_secret"));
+    }
+
+    #[test]
+    fn resend_requires_a_key_and_provider_is_validated() {
+        assert!(load(&base(&[("MA3_MAIL_PROVIDER", "resend")])).is_err());
+        assert!(load(&base(&[("MA3_MAIL_PROVIDER", "smtp")])).is_err());
     }
 }

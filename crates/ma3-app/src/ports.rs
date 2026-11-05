@@ -198,6 +198,24 @@ pub struct Email {
     pub html: Option<String>,
 }
 
+/// Why an email could not be delivered.
+#[derive(Debug, thiserror::Error)]
+pub enum MailError {
+    /// The provider rejected the message; retrying cannot help.
+    #[error("mail delivery failed: {0}")]
+    Permanent(String),
+    /// A transient failure (429, 5xx, network); the job should retry.
+    #[error("mail delivery failed (retryable): {0}")]
+    Retryable(String),
+}
+
+impl MailError {
+    /// Whether the caller should retry later.
+    pub fn retryable(&self) -> bool {
+        matches!(self, Self::Retryable(_))
+    }
+}
+
 /// Transactional mail provider.
 #[async_trait]
 pub trait Mailer: Send + Sync {

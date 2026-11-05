@@ -7,10 +7,10 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use ma3_app::adapters::{OidcProvider, PaddleOptions, PaddleProvider};
+use ma3_app::adapters::{LogMailer, OidcProvider, PaddleOptions, PaddleProvider, ResendMailer};
 use ma3_app::context::AppCtx;
 use ma3_app::jobs::{self, JobRegistry, Worker, WorkerConfig};
-use ma3_app::ports::IdentityProvider;
+use ma3_app::ports::{IdentityProvider, Mailer};
 use ma3_store::db;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -118,6 +118,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     if let Some(payment) = build_payment(&config) {
         ctx = ctx.with_payment(payment);
     }
+    ctx = ctx.with_mailer(build_mailer(&config)?);
 
     let mut registry = JobRegistry::new();
     jobs::register_builtins(&mut registry);
@@ -219,6 +220,18 @@ pub fn build_embedder(config: &Config) -> Option<Arc<dyn ma3_app::ports::Embedde
             None
         }
     }
+}
+
+/// Build the configured transactional mailer (logging by default).
+pub fn build_mailer(config: &Config) -> anyhow::Result<Arc<dyn Mailer>> {
+    let Some(mail) = config.mail.as_ref() else {
+        return Ok(Arc::new(LogMailer::new()));
+    };
+    if mail.provider == "resend" {
+        let mailer = ResendMailer::new(mail.api_key.clone(), mail.from.clone(), None)?;
+        return Ok(Arc::new(mailer));
+    }
+    Ok(Arc::new(LogMailer::new()))
 }
 
 /// Build the configured payment provider. Billing is disabled when Paddle is

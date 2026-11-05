@@ -210,3 +210,27 @@ pub async fn set_local_password(
     .await?;
     Ok(())
 }
+
+/// An organization owner's contact details for notifications.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct OrgOwnerContact {
+    pub user_id: String,
+    pub email: Option<String>,
+    pub locale: Option<String>,
+}
+
+/// Owners of `org_id`, including those without an email address.
+pub async fn org_owner_contacts(pool: &PgPool, org_id: &str) -> Result<Vec<OrgOwnerContact>> {
+    sqlx::query_as::<_, OrgOwnerContact>(
+        r#"
+        SELECT u.id AS user_id, u.email, u.locale
+        FROM org_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.org_id = $1 AND m.role = 'owner'
+        ORDER BY m.joined_at, u.id
+        "#,
+    )
+    .bind(org_id)
+    .fetch_all(pool)
+    .await
+}

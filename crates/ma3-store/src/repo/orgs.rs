@@ -458,3 +458,75 @@ pub async fn recent_records(
     .fetch_all(pool)
     .await
 }
+
+/// One organization with its subscription projection for the admin list.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct AdminOrgRow {
+    pub id: String,
+    pub slug: String,
+    pub name: String,
+    pub created_at: DateTime<Utc>,
+    pub trial_ends_at: Option<DateTime<Utc>>,
+    pub plan: Option<String>,
+    pub billing_mode: Option<String>,
+    pub seats: Option<i32>,
+    pub status: Option<String>,
+    pub current_period_end: Option<DateTime<Utc>>,
+    pub provider: Option<String>,
+    pub provider_subscription_id: Option<String>,
+    pub provider_customer_id: Option<String>,
+    pub members: i64,
+}
+
+/// All live organizations, optionally filtered by a slug fragment.
+pub async fn admin_list(pool: &PgPool, search: Option<&str>) -> Result<Vec<AdminOrgRow>> {
+    sqlx::query_as::<_, AdminOrgRow>(
+        r#"
+        SELECT o.id, o.slug::text AS slug, o.name, o.created_at, o.trial_ends_at,
+               s.plan, s.billing_mode, s.seats, s.status, s.current_period_end,
+               s.provider, s.provider_subscription_id, s.provider_customer_id,
+               (SELECT count(*) FROM org_members m WHERE m.org_id = o.id) AS members
+        FROM orgs o
+        LEFT JOIN subscriptions s ON s.org_id = o.id
+        WHERE o.deleted_at IS NULL
+          AND ($1::text IS NULL OR o.slug::text ILIKE '%' || $1 || '%')
+        ORDER BY o.created_at, o.id
+        "#,
+    )
+    .bind(search.filter(|value| !value.trim().is_empty()))
+    .fetch_all(pool)
+    .await
+}
+
+/// One organization with its subscription projection (admin detail).
+pub async fn admin_org(pool: &PgPool, slug: &str) -> Result<Option<AdminOrgRow>> {
+    sqlx::query_as::<_, AdminOrgRow>(
+        r#"
+        SELECT o.id, o.slug::text AS slug, o.name, o.created_at, o.trial_ends_at,
+               s.plan, s.billing_mode, s.seats, s.status, s.current_period_end,
+               s.provider, s.provider_subscription_id, s.provider_customer_id,
+               (SELECT count(*) FROM org_members m WHERE m.org_id = o.id) AS members
+        FROM orgs o
+        LEFT JOIN subscriptions s ON s.org_id = o.id
+        WHERE o.deleted_at IS NULL AND o.slug = $1::citext
+        "#,
+    )
+    .bind(slug)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Set an organization's trial end.
+pub async fn set_trial_ends_at(
+    pool: &PgPool,
+    org_id: &str,
+    trial_ends_at: Option<DateTime<Utc>>,
+) -> Result<bool> {
+    let result =
+        sqlx::query("UPDATE orgs SET trial_ends_at = $2 WHERE id = $1 AND deleted_at IS NULL")
+            .bind(org_id)
+            .bind(trial_ends_at)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() == 1)
+}

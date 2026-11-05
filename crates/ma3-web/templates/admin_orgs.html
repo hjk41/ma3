@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("admin.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("admin.title") }}</h1>
+  <p class="muted">{{ base.t.t("admin.subtitle") }}</p>
+</header>
+<section class="card">
+  <form method="get" action="/admin/orgs" class="inline-form">
+    <input name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_placeholder") }}">
+    <button type="submit" class="button button-small">{{ base.t.t("admin.search") }}</button>
+  </form>
+  {% if orgs.is_empty() %}
+    <p class="muted">{{ base.t.t("admin.no_orgs") }}</p>
+  {% else %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>{{ base.t.t("admin.org") }}</th>
+          <th>{{ base.t.t("admin.state") }}</th>
+          <th>{{ base.t.t("admin.plan") }}</th>
+          <th>{{ base.t.t("admin.billing_mode") }}</th>
+          <th>{{ base.t.t("admin.seats") }}</th>
+          <th>{{ base.t.t("admin.members") }}</th>
+          <th>{{ base.t.t("admin.period_end") }}</th>
+          <th>{{ base.t.t("admin.provider") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for org in orgs %}
+        <tr>
+          <td><a href="/admin/orgs/{{ org.slug }}">{{ org.name }}</a><br><span class="muted">{{ org.slug }}</span></td>
+          <td>{{ org.state_label }}</td>
+          <td>{{ org.plan_label }}</td>
+          <td>{{ org.billing_mode }}</td>
+          <td>{{ org.seats }}</td>
+          <td>{{ org.members }}</td>
+          <td>{{ org.period_end }}</td>
+          <td>{{ org.provider }}<br><span class="muted">{{ org.provider_subscription }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endblock %}

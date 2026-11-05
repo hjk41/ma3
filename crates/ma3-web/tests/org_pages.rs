@@ -408,6 +408,7 @@ async fn read_only_org_rejects_web_record_actions_and_invite_accept(pool: PgPool
     )
     .await
     .unwrap();
+    let readable_id = write_org_record(&ctx, &member, "houdu", "Still readable record").await;
     let (guest, guest_session) = user_and_session(&ctx, "readonly-guest").await;
     let _ = guest;
 
@@ -441,7 +442,8 @@ async fn read_only_org_rejects_web_record_actions_and_invite_accept(pool: PgPool
         None,
     )
     .await;
-    assert_eq!(delete.status(), StatusCode::BAD_REQUEST);
+    // Deleting stays available in a read-only organization (M3-A decision).
+    assert_eq!(delete.status(), StatusCode::SEE_OTHER);
 
     let accept = send(
         &app,
@@ -459,7 +461,7 @@ async fn read_only_org_rejects_web_record_actions_and_invite_accept(pool: PgPool
     let view = send(
         &app,
         "GET",
-        &format!("/r/{record_id}"),
+        &format!("/r/{readable_id}"),
         Some(&cookie(&member_session)),
         None,
         None,
