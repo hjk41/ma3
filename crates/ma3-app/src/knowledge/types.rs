@@ -196,6 +196,7 @@ pub struct WriteParams {
     pub outcome: Outcome,
     #[serde(default)]
     pub scope: WriteScope,
+    /// Optional. Defaults to your credential's default space (see ma3_whoami).
     #[serde(default)]
     pub space: Option<String>,
     #[serde(default)]
@@ -241,6 +242,14 @@ impl WriteParams {
     }
 }
 
+/// The space a write landed in (L1-18).
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct WriteSpace {
+    pub kind: SpaceKind,
+    pub name: String,
+    pub handle: Option<String>,
+}
+
 /// `ma3_write` output.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WriteResult {
@@ -248,6 +257,7 @@ pub struct WriteResult {
     pub status: Option<RecordStatus>,
     pub publish_at: Option<DateTime<Utc>>,
     pub url: Option<String>,
+    pub space: WriteSpace,
     pub warnings: Vec<String>,
     pub similar: Vec<SimilarRecord>,
 }

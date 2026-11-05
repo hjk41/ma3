@@ -35,6 +35,9 @@ pub struct RequestActor {
     pub credential: Credential,
     /// MCP `clientInfo.name@version` when known (stored as `records.client`).
     pub client: Option<String>,
+    /// Credential-level default write space (API key / OAuth grant). `None`
+    /// for browser sessions (L1-18).
+    pub default_space_id: Option<String>,
 }
 
 impl RequestActor {

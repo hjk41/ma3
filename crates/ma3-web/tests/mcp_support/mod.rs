@@ -59,7 +59,7 @@ pub async fn setup(pool: PgPool) -> TestEnv {
         },
         None,
     );
-    let key = account::create_key(&ctx, &session_actor, "test", false, None, None)
+    let key = account::create_key(&ctx, &session_actor, "test", false, None, None, None)
         .await
         .unwrap()
         .plaintext;
@@ -85,7 +85,7 @@ pub async fn readonly_key(env: &TestEnv) -> String {
         },
         None,
     );
-    account::create_key(&env.ctx, &session_actor, "readonly", true, None, None)
+    account::create_key(&env.ctx, &session_actor, "readonly", true, None, None, None)
         .await
         .unwrap()
         .plaintext
@@ -111,6 +111,7 @@ pub async fn restricted_expiring_key(env: &TestEnv) -> String {
         "restricted",
         false,
         Some(vec!["sp_mcp_tester".to_owned()]),
+        None,
         Some(expires_at),
     )
     .await

@@ -842,6 +842,7 @@
           },
           "space": {
             "default": null,
+            "description": "Optional. Defaults to your credential's default space (see ma3_whoami).",
             "type": [
               "string",
               "null"
@@ -923,6 +924,37 @@
               "similarity"
             ],
             "type": "object"
+          },
+          "SpaceKind": {
+            "description": "Where a record lives.",
+            "enum": [
+              "commons",
+              "personal",
+              "org"
+            ],
+            "type": "string"
+          },
+          "WriteSpace": {
+            "description": "The space a write landed in (L1-18).",
+            "properties": {
+              "handle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "$ref": "#/$defs/SpaceKind"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -946,6 +978,9 @@
               "$ref": "#/$defs/SimilarRecord"
             },
             "type": "array"
+          },
+          "space": {
+            "$ref": "#/$defs/WriteSpace"
           },
           "status": {
             "anyOf": [
@@ -971,6 +1006,7 @@
           }
         },
         "required": [
+          "space",
           "warnings",
           "similar"
         ],
@@ -1388,6 +1424,15 @@
       "name": "ma3_whoami",
       "outputSchema": {
         "$defs": {
+          "DefaultSpaceSource": {
+            "description": "Where a resolved default write space came from (L1-18).",
+            "enum": [
+              "credential",
+              "user",
+              "fallback"
+            ],
+            "type": "string"
+          },
           "EmbeddingStatus": {
             "enum": [
               "ok",
@@ -1503,6 +1548,27 @@
             ],
             "type": "object"
           },
+          "WhoamiDefaultWriteSpace": {
+            "properties": {
+              "handle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/$defs/DefaultSpaceSource"
+              }
+            },
+            "required": [
+              "name",
+              "source"
+            ],
+            "type": "object"
+          },
           "WhoamiLimits": {
             "properties": {
               "commons_reads_today": {
@@ -1561,6 +1627,9 @@
           "credential": {
             "$ref": "#/$defs/WhoamiCredential"
           },
+          "default_write_space": {
+            "$ref": "#/$defs/WhoamiDefaultWriteSpace"
+          },
           "limits": {
             "$ref": "#/$defs/WhoamiLimits"
           },
@@ -1580,6 +1649,7 @@
         "required": [
           "user",
           "credential",
+          "default_write_space",
           "spaces",
           "limits",
           "server"

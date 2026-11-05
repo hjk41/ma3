@@ -21,6 +21,8 @@ pub struct PageBase {
     pub csrf: String,
     pub handle: String,
     pub logged_in: bool,
+    /// One-time notice rendered as a banner, if any.
+    pub notice: String,
 }
 
 impl PageBase {
@@ -32,6 +34,7 @@ impl PageBase {
             csrf: String::new(),
             handle: String::new(),
             logged_in: false,
+            notice: String::new(),
         }
     }
 }
@@ -91,6 +94,12 @@ pub async fn page_base(
         .await
         .unwrap_or_default();
     base.csrf = session_csrf(ctx, headers).await;
+    if let Ok(Some(space_name)) = account::pending_default_space_notice(ctx, actor.user_id()).await
+    {
+        base.notice = base
+            .t
+            .format("settings.default_notice", &[("space", &space_name)]);
+    }
     base
 }
 

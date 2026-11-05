@@ -447,6 +447,18 @@ async fn migrates_the_fixture_end_to_end(pool: PgPool) {
     let decrypted = decrypt_secret(&V2_SECRET, &ciphertext).expect("decrypt");
     assert_eq!(decrypted, PLAINTEXT_KEY.as_bytes());
     assert_eq!(sha256_hex(PLAINTEXT_KEY), hash);
+    let default_space: Option<String> =
+        sqlx::query_scalar("SELECT default_space_id FROM api_keys WHERE id = 'key_valid'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let alice_personal: String = sqlx::query_scalar(
+        "SELECT id FROM spaces WHERE kind = 'personal' AND owner_user_id = 'user:alice'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(default_space.as_deref(), Some(alice_personal.as_str()));
 
     // Vectors.
     assert_eq!(

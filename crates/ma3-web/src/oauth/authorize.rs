@@ -6,6 +6,8 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use ma3_app::account;
 use ma3_app::actor::Credential;
 use ma3_app::context::AppCtx;
+use ma3_app::spaces::{self, ResolvedSpace};
+use ma3_core::model::SpaceKind;
 use serde::Deserialize;
 
 use super::client::{self, ClientInfo};
@@ -117,7 +119,13 @@ fn encode(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
-fn consent_page(params: &AuthorizeParams, validated: &Validated, csrf: &str) -> String {
+fn consent_page(
+    params: &AuthorizeParams,
+    validated: &Validated,
+    csrf: &str,
+    default_spaces: &[ResolvedSpace],
+    selected: Option<&str>,
+) -> String {
     let host = url::Url::parse(&params.redirect_uri)
         .ok()
         .and_then(|url| url.host_str().map(ToOwned::to_owned))
@@ -155,6 +163,25 @@ fn consent_page(params: &AuthorizeParams, validated: &Validated, csrf: &str) -> 
             escape(&value)
         ));
     }
+    let mut options = String::new();
+    for space in default_spaces {
+        let id = escape(space.ctx.id.as_str());
+        let label = escape(&space.display_name);
+        let checked = if selected == Some(space.ctx.id.as_str()) {
+            " selected"
+        } else {
+            ""
+        };
+        options.push_str(&format!("<option value=\"{id}\"{checked}>{label}</option>"));
+    }
+    let required = if default_spaces
+        .iter()
+        .any(|space| space.ctx.kind == SpaceKind::Org)
+    {
+        " required"
+    } else {
+        ""
+    };
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <title>Authorize {client}</title></head><body><main>\
@@ -162,11 +189,30 @@ fn consent_page(params: &AuthorizeParams, validated: &Validated, csrf: &str) -> 
          <p><strong>{client}</strong> wants to access your ma3 account.</p>\
          <p>It will be redirected to <code>{host}</code>.</p>\
          <form method=\"post\" action=\"/oauth/authorize\">{hidden}\
+         <p><label for=\"default-space\">Default write space</label><br>\
+         <select id=\"default-space\" name=\"default_space\"{required}>{options}</select></p>\
          <p><button type=\"submit\">Approve</button></p></form>\
          <p><a href=\"/\">Cancel</a></p></main></body></html>",
         client = escape(&validated.client.client_name),
         host = escape(&host),
     )
+}
+
+fn pick_default(spaces: &[ResolvedSpace], grant_default: Option<&str>) -> Option<String> {
+    grant_default
+        .filter(|id| spaces.iter().any(|space| space.ctx.id.as_str() == *id))
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            spaces
+                .iter()
+                .find(|space| space.ctx.kind == SpaceKind::Org)
+                .or_else(|| {
+                    spaces
+                        .iter()
+                        .find(|space| space.ctx.kind == SpaceKind::Personal)
+                })
+                .map(|space| space.ctx.id.to_string())
+        })
 }
 
 /// `GET /oauth/authorize` — require a session, then show consent.
@@ -195,7 +241,24 @@ pub async fn authorize(
         return login_redirect(&uri);
     };
 
-    Html(consent_page(&params, &validated, &session.csrf_token)).into_response()
+    let default_spaces = match spaces::writable_private_spaces(&ctx, &actor).await {
+        Ok(spaces) => spaces,
+        Err(error) => return super::app_error(error),
+    };
+    let grant_default =
+        account::oauth::grant_default_space(&ctx, actor.user_id(), &validated.client.client_id)
+            .await
+            .ok()
+            .flatten();
+    let selected = pick_default(&default_spaces, grant_default.as_deref());
+    Html(consent_page(
+        &params,
+        &validated,
+        &session.csrf_token,
+        &default_spaces,
+        selected.as_deref(),
+    ))
+    .into_response()
 }
 
 fn login_redirect(uri: &axum::http::Uri) -> Response {
@@ -222,6 +285,8 @@ pub struct ApproveForm {
     pub resource: Option<String>,
     #[serde(default)]
     pub scope: Option<String>,
+    #[serde(default)]
+    pub default_space: Option<String>,
     #[serde(default, rename = "_csrf")]
     pub csrf: String,
 }
@@ -247,6 +312,7 @@ pub async fn approve(
     headers: axum::http::HeaderMap,
     Form(form): Form<ApproveForm>,
 ) -> Response {
+    let default_space = form.default_space.clone();
     let params: AuthorizeParams = form.into();
     let validated = match validate(&ctx, &params).await {
         Ok(validated) => validated,
@@ -272,6 +338,16 @@ pub async fn approve(
         Ok(grant) => grant,
         Err(error) => return super::app_error(error),
     };
+    if let Err(error) = account::oauth::set_grant_default_space(
+        &ctx,
+        actor.user_id(),
+        &grant.id,
+        default_space.as_deref(),
+    )
+    .await
+    {
+        return super::app_error(error);
+    }
 
     let Some(challenge) = params.code_challenge.as_deref() else {
         return (StatusCode::BAD_REQUEST, "missing code_challenge").into_response();

@@ -14,6 +14,7 @@ pub struct ApiKeyRow {
     pub prefix: String,
     pub secret_hash: String,
     pub read_only: bool,
+    pub default_space_id: Option<String>,
     pub space_ids: Option<Vec<String>>,
     pub expires_at: Option<DateTime<Utc>>,
     pub last_used_at: Option<DateTime<Utc>>,
@@ -22,7 +23,7 @@ pub struct ApiKeyRow {
 }
 
 const COLUMNS: &str = r#"
-    id, user_id, name, prefix, secret_hash, read_only, space_ids,
+    id, user_id, name, prefix, secret_hash, read_only, default_space_id, space_ids,
     expires_at, last_used_at, last_revealed_at, created_at
 "#;
 
@@ -37,15 +38,16 @@ pub async fn insert(
     secret_hash: &str,
     secret_ciphertext: &[u8],
     read_only: bool,
+    default_space_id: Option<&str>,
     space_ids: Option<&[String]>,
     expires_at: Option<DateTime<Utc>>,
     now: DateTime<Utc>,
 ) -> Result<ApiKeyRow> {
     let sql = format!(
         "INSERT INTO api_keys \
-         (id, user_id, name, prefix, secret_hash, secret_ciphertext, read_only, space_ids, \
-          expires_at, created_at) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {COLUMNS}"
+         (id, user_id, name, prefix, secret_hash, secret_ciphertext, read_only, \
+          default_space_id, space_ids, expires_at, created_at) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING {COLUMNS}"
     );
     sqlx::query_as::<_, ApiKeyRow>(&sql)
         .bind(id)
@@ -55,6 +57,7 @@ pub async fn insert(
         .bind(secret_hash)
         .bind(secret_ciphertext)
         .bind(read_only)
+        .bind(default_space_id)
         .bind(space_ids)
         .bind(expires_at)
         .bind(now)
@@ -130,11 +133,13 @@ pub async fn update(
     user_id: &str,
     name: &str,
     read_only: bool,
+    default_space_id: Option<&str>,
     space_ids: Option<&[String]>,
     expires_at: Option<DateTime<Utc>>,
 ) -> Result<Option<ApiKeyRow>> {
     let sql = format!(
-        "UPDATE api_keys SET name = $3, read_only = $4, space_ids = $5, expires_at = $6 \
+        "UPDATE api_keys SET name = $3, read_only = $4, default_space_id = $5, \
+         space_ids = $6, expires_at = $7 \
          WHERE id = $1 AND user_id = $2 RETURNING {COLUMNS}"
     );
     sqlx::query_as::<_, ApiKeyRow>(&sql)
@@ -142,6 +147,7 @@ pub async fn update(
         .bind(user_id)
         .bind(name)
         .bind(read_only)
+        .bind(default_space_id)
         .bind(space_ids)
         .bind(expires_at)
         .fetch_optional(pool)

@@ -35,9 +35,11 @@ struct KeyItem {
     last_revealed: String,
     read_only: bool,
     spaces_label: String,
+    default_space_label: String,
     expires_label: String,
     expiry_date: String,
     edit_spaces: Vec<SpaceOption>,
+    edit_default_spaces: Vec<SpaceOption>,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +58,8 @@ struct KeysPage {
     base: PageBase,
     keys: Vec<KeyItem>,
     spaces: Vec<SpaceOption>,
+    default_spaces: Vec<SpaceOption>,
+    default_required: bool,
     grants: Vec<GrantItem>,
     created_plaintext: String,
     revealed_plaintext: String,
@@ -102,6 +106,33 @@ fn space_options(
         .collect()
 }
 
+fn default_space_options(
+    base: &PageBase,
+    spaces: &[spaces::ResolvedSpace],
+    selected: Option<&str>,
+) -> Vec<SpaceOption> {
+    spaces
+        .iter()
+        .map(|space| SpaceOption {
+            id: space.ctx.id.to_string(),
+            label: space_label(base, space),
+            checked: selected == Some(space.ctx.id.as_str()),
+        })
+        .collect()
+}
+
+fn default_space_id(spaces: &[spaces::ResolvedSpace]) -> Option<String> {
+    spaces
+        .iter()
+        .find(|space| space.ctx.kind == SpaceKind::Org)
+        .or_else(|| {
+            spaces
+                .iter()
+                .find(|space| space.ctx.kind == SpaceKind::Personal)
+        })
+        .map(|space| space.ctx.id.to_string())
+}
+
 async fn render_page(
     ctx: &AppCtx,
     actor: &RequestActor,
@@ -131,10 +162,26 @@ async fn render_page(
         }
     };
 
+    let private: Vec<spaces::ResolvedSpace> = readable
+        .iter()
+        .filter(|space| space.ctx.kind != SpaceKind::Commons)
+        .cloned()
+        .collect();
+    let create_default = default_space_id(&private);
+    let default_required = private.iter().any(|space| space.ctx.kind == SpaceKind::Org);
+
     let key_items = keys
         .into_iter()
         .map(|key| {
             let edit_spaces = space_options(&base, &readable, key.space_ids.as_deref());
+            let edit_default_spaces =
+                default_space_options(&base, &private, key.default_space_id.as_deref());
+            let default_space_label = key
+                .default_space_id
+                .as_deref()
+                .and_then(|id| private.iter().find(|space| space.ctx.id.as_str() == id))
+                .map(|space| space_label(&base, space))
+                .unwrap_or_else(|| base.t.t("common.none").to_owned());
             let spaces_label = match key.space_ids.as_deref() {
                 None => base.t.t("keys.all_spaces").to_owned(),
                 Some(ids) => {
@@ -163,12 +210,14 @@ async fn render_page(
                 last_revealed: format_time(key.last_revealed_at, &base.t.t("common.never")),
                 read_only: key.read_only,
                 spaces_label,
+                default_space_label,
                 expires_label: format_time(key.expires_at, &base.t.t("keys.never_expires")),
                 expiry_date: key
                     .expires_at
                     .map(|value| value.format("%Y-%m-%d").to_string())
                     .unwrap_or_default(),
                 edit_spaces,
+                edit_default_spaces,
             }
         })
         .collect();
@@ -190,6 +239,8 @@ async fn render_page(
 
     let template = KeysPage {
         spaces: space_options(&base, &readable, None),
+        default_spaces: default_space_options(&base, &private, create_default.as_deref()),
+        default_required,
         base,
         keys: key_items,
         grants: grant_items,
@@ -267,9 +318,20 @@ pub async fn create(
         .map(ToOwned::to_owned)
         .collect();
     let space_ids = (!selected.is_empty()).then_some(selected);
+    let default_space = form_value(&form, "default_space").map(ToOwned::to_owned);
     let expires_at = parse_expiry(form_value(&form, "expiry"));
 
-    match account::create_key(&ctx, &actor, name, read_only, space_ids, expires_at).await {
+    match account::create_key(
+        &ctx,
+        &actor,
+        name,
+        read_only,
+        space_ids,
+        default_space,
+        expires_at,
+    )
+    .await
+    {
         Ok(created) => {
             render_page(
                 &ctx,
@@ -379,9 +441,21 @@ pub async fn edit(
         .map(ToOwned::to_owned)
         .collect();
     let space_ids = (!selected.is_empty()).then_some(selected);
+    let default_space = form_value(&form, "default_space").map(ToOwned::to_owned);
     let expires_at = parse_expiry(form_value(&form, "expiry"));
 
-    match account::update_key(&ctx, &actor, &id, name, read_only, space_ids, expires_at).await {
+    match account::update_key(
+        &ctx,
+        &actor,
+        &id,
+        name,
+        read_only,
+        space_ids,
+        default_space,
+        expires_at,
+    )
+    .await
+    {
         Ok(_) => Redirect::to("/settings/keys").into_response(),
         Err(error) => {
             let base = page_base(&ctx, &headers, lang, Some(&actor)).await;

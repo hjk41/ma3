@@ -7,6 +7,7 @@ pub mod base;
 pub mod connect;
 pub mod i18n;
 pub mod keys;
+pub mod profile;
 pub mod record;
 mod record_view;
 
@@ -133,6 +134,7 @@ pub fn router() -> Router<AppCtx> {
         .route("/connect", get(connect::page))
         .route("/connect/skill.md", get(connect::skill))
         .route("/settings/keys", get(keys::page).post(keys::create))
+        .route("/settings/profile", get(profile::page).post(profile::save))
         .route("/settings/keys/{id}/reveal", post(keys::reveal))
         .route("/settings/keys/{id}/edit", post(keys::edit))
         .route("/settings/keys/{id}/delete", post(keys::delete))

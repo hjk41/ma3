@@ -334,6 +334,7 @@ async fn keys_create_list_reveal_delete_and_revoke(pool: PgPool) {
         "https://client.example/meta.json",
         Some("Example Client"),
         "ma3",
+        None,
         ctx.clock.now(),
     )
     .await
@@ -541,4 +542,93 @@ async fn i18n_catalog_parity(pool: PgPool) {
     zh_keys.sort_unstable();
     en_keys.sort_unstable();
     assert_eq!(zh_keys, en_keys);
+}
+
+#[sqlx::test(migrations = false)]
+async fn profile_page_shows_notice_once_and_saves_default(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let (user, session) = user_and_session(&ctx, "profile-page").await;
+    sqlx::query(
+        "INSERT INTO orgs (id, slug, name, created_by, trial_ends_at) \
+         VALUES ('org_houdu', 'houdu', 'Houdu', $1, $2)",
+    )
+    .bind(&user.id)
+    .bind(ctx.clock.now() + chrono::Duration::days(14))
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO org_members (org_id, user_id, role) VALUES ('org_houdu', $1, 'owner')",
+    )
+    .bind(&user.id)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO spaces (id, kind, owner_org_id) VALUES ('sp_houdu', 'org', 'org_houdu')",
+    )
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    account::on_joined_org(&ctx, &user.id, "sp_houdu")
+        .await
+        .unwrap();
+
+    let app = ma3_web::router(ctx.clone());
+    let cookie = cookie(&session);
+    let response = send(
+        &app,
+        "GET",
+        "/settings/profile?lang=en-US",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = text(response).await;
+    assert!(body.contains("Default writes now go to Houdu"), "{body}");
+    assert!(body.contains("name=\"default_space\""));
+    assert!(body.contains("value=\"sp_houdu\" selected"));
+
+    let personal: String =
+        sqlx::query_scalar("SELECT id FROM spaces WHERE kind = 'personal' AND owner_user_id = $1")
+            .bind(&user.id)
+            .fetch_one(&ctx.pool)
+            .await
+            .unwrap();
+    let form = form_body(&[("_csrf", &session.csrf_token), ("default_space", &personal)]);
+    let response = send(
+        &app,
+        "POST",
+        "/settings/profile",
+        Some(&cookie),
+        None,
+        Some(form),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        account::default_space_id(&ctx, &user.id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(personal.as_str())
+    );
+
+    let response = send(
+        &app,
+        "GET",
+        "/settings/profile?lang=en-US",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    let body = text(response).await;
+    assert!(
+        !body.contains("Default writes now go to Houdu"),
+        "notice must only show once: {body}"
+    );
 }
