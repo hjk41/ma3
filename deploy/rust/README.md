@@ -64,6 +64,20 @@ it returns 404.
 
 ## Deploy and rollback
 
+Preferred (production): let the host download the release asset that
+`.github/workflows/release.yml` publishes for every green `main` commit
+(`build-<sha12>`, zstd + sha256). The operator only needs the commit pushed;
+nothing large crosses the operator's uplink. The host reads a read-only,
+repo-scoped GitHub token from `$REMOTE_DIR/github-release-token` (mode 600).
+
+```bash
+git push origin main            # CI, then the release workflow, build the binary
+ARTIFACT_SOURCE=github ./deploy/rust/deploy.sh deploy/deploy.ma3.io.env deploy
+```
+
+Without `ARTIFACT_SOURCE=github` the script builds locally (Docker) and uploads
+a zstd-compressed binary (~7 MB instead of ~35 MB), verifying sha256 on the host.
+
 ```bash
 ./deploy/rust/deploy.sh /path/to/deploy.env deploy
 ./deploy/rust/deploy.sh /path/to/deploy.env status
