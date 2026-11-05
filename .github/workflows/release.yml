@@ -1,0 +1,84 @@
+name: release
+
+# Builds the Linux x86_64 server binary for every main commit that passed CI and
+# publishes it as a prerelease `build-<sha12>`. The production host downloads
+# the asset itself (deploy/rust/deploy.sh with ARTIFACT_SOURCE=github), so a
+# deploy no longer pushes 30+ MB over the operator's own uplink.
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: commit to build (defaults to main)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha || github.event.inputs.ref || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    # Same image as deploy/rust/build-linux.sh: glibc 2.36, runs on the
+    # production host's newer glibc.
+    container: rust:1.99.1-bookworm
+    env:
+      SQLX_OFFLINE: "true"
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Resolve commit
+        id: sha
+        run: |
+          sha="${{ github.event.workflow_run.head_sha || github.event.inputs.ref || github.sha }}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=build-${sha:0:12}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux-x86_64
+      - name: Build
+        run: cargo build --release --locked -p ma3 --bin ma3
+      - name: Package
+        run: |
+          apt-get update -qq && apt-get install -y -qq zstd >/dev/null
+          mkdir -p dist
+          cp target/release/ma3 dist/ma3
+          sha256sum dist/ma3 | awk '{print $1}' > dist/ma3.sha256
+          zstd -q -19 -T0 dist/ma3 -o dist/ma3-linux-x86_64.zst
+          ls -l dist
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apt-get install -y -qq gh >/dev/null 2>&1 || {
+            curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli.gpg
+            echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
+            apt-get update -qq && apt-get install -y -qq gh >/dev/null
+          }
+          tag="${{ steps.sha.outputs.tag }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/ma3-linux-x86_64.zst dist/ma3.sha256 --clobber
+          else
+            gh release create "$tag" dist/ma3-linux-x86_64.zst dist/ma3.sha256 \
+              --target "${{ steps.sha.outputs.sha }}" --prerelease \
+              --title "$tag" --notes "Linux x86_64 build of ${{ steps.sha.outputs.sha }}"
+          fi
+      - name: Keep the 20 newest build releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            -q '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[20:] | .[].tagName' |
+          while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

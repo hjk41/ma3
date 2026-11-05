@@ -88,7 +88,8 @@ async fn admin_access_matrix_and_manual_enterprise(pool: PgPool) {
             .fetch_one(env.pool())
             .await
             .unwrap();
-    assert_eq!(trial, period_end);
+    // Postgres keeps microseconds; Linux clocks have nanoseconds.
+    assert_eq!(trial.timestamp_micros(), period_end.timestamp_micros());
     let audit: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM admin_audit WHERE action = 'org.extend_trial' AND target = $1",
     )
