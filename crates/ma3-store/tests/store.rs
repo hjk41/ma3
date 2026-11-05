@@ -369,3 +369,38 @@ async fn default_space_migration_backfills_existing_api_keys(pool: PgPool) {
     assert_eq!(user_default, None);
     assert!(!pending);
 }
+
+#[sqlx::test(migrations = false)]
+async fn claim_kinds_skips_unknown_job_kinds(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    jobs::enqueue(
+        &pool,
+        "only_new_release_knows",
+        serde_json::json!({}),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    jobs::enqueue(&pool, "known", serde_json::json!({}), None, None)
+        .await
+        .unwrap();
+    let kinds = vec!["known".to_owned()];
+    let claimed = jobs::claim_kinds(
+        &pool,
+        "old-release",
+        10,
+        Duration::from_secs(60),
+        Some(&kinds),
+    )
+    .await
+    .unwrap();
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].kind, "known");
+    let all = jobs::claim(&pool, "new-release", 10, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].kind, "only_new_release_knows");
+    assert_eq!(all[0].attempts, 1);
+}

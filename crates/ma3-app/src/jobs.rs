@@ -98,16 +98,18 @@ impl Worker {
     pub async fn run(self, token: CancellationToken) {
         let permits = Arc::new(Semaphore::new(self.config.concurrency.max(1)));
 
+        let kinds: Vec<String> = self.registry.kinds().map(str::to_owned).collect();
         loop {
             if token.is_cancelled() {
                 break;
             }
 
-            let jobs = match jobs::claim(
+            let jobs = match jobs::claim_kinds(
                 &self.ctx.pool,
                 &self.config.worker_id,
                 self.config.batch_size,
                 self.config.lease,
+                Some(&kinds),
             )
             .await
             {

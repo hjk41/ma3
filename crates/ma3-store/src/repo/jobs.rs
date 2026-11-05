@@ -69,6 +69,21 @@ pub async fn claim(
     limit: i64,
     lease: Duration,
 ) -> Result<Vec<Job>> {
+    claim_kinds(pool, worker_id, limit, lease, None).await
+}
+
+/// Claim due jobs, restricted to `kinds` when given.
+///
+/// During a blue/green switch the old release keeps polling for a few seconds;
+/// restricting the claim to the kinds a worker can run stops it from burning
+/// attempts on job kinds that only the new release knows.
+pub async fn claim_kinds(
+    pool: &PgPool,
+    worker_id: &str,
+    limit: i64,
+    lease: Duration,
+    kinds: Option<&[String]>,
+) -> Result<Vec<Job>> {
     let lease_secs = lease.as_secs_f64();
 
     let jobs = sqlx::query_as!(
@@ -83,6 +98,7 @@ pub async fn claim(
             WHERE done_at IS NULL
               AND run_at <= now()
               AND (locked_until IS NULL OR locked_until < now())
+              AND ($4::text[] IS NULL OR kind = ANY($4))
             ORDER BY run_at
             LIMIT $2
             FOR UPDATE SKIP LOCKED
@@ -92,6 +108,7 @@ pub async fn claim(
         worker_id,
         limit,
         lease_secs,
+        kinds as Option<&[String]>,
     )
     .fetch_all(pool)
     .await?;
