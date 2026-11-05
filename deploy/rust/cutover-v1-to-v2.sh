@@ -121,6 +121,14 @@ cutover)
   ;;
 rollback)
   DIR="$(cat "$STATE/v1_rollback_asset_dir")"; REL_ID="$(cat "$STATE/v1_rollback_release")"
+  if ! systemctl is-active --quiet ma3-active && [[ -f /etc/systemd/system/ma3@.service ]]; then
+    # After `bluegreen.sh migrate-from-legacy-unit` both slots are ma3@<port>
+    # units: rolling back to v1 is a zero-downtime deploy of the v1 release dir.
+    RUN_DIR=$ROOT CADDY_UPSTREAM_FILE=$UPSTREAM RELEASE_DIR="$DIR" RELEASE_ID="$REL_ID" \
+      SERVICE_VERSION=1.0.0 "$ROOT/bin/bluegreen.sh" deploy
+    log "rolled back to $REL_ID"
+    exit 0
+  fi
   maintenance_on
   systemctl stop ma3-active
   set_state "$DIR" "$REL_ID"; printf '%s\n' "1.0.0" > "$STATE/active_service_version"
