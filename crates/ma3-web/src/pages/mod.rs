@@ -212,7 +212,7 @@ async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
     let csp = if billing {
         // Paddle.js positions and shows its overlay iframe with inline styles.
         "default-src 'self'; img-src 'self' data: https://*.paddle.com; \
-         style-src 'self' 'unsafe-inline' https://cdn.paddle.com; \
+         style-src 'self' 'unsafe-inline' https://*.paddle.com; \
          script-src 'self' https://cdn.paddle.com https://*.paddle.com; \
          connect-src 'self' https://*.paddle.com https://*.paddle.io; \
          frame-src https://*.paddle.com https://*.paddle.io; \
