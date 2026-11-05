@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}价格 — {{ info.operator }}{% endblock %}
+{% block title %}价格 — ma3{% endblock %}
 {% block content %}
 <section class="pricing" data-currency="{{ price.currency_tag }}">
   <header class="page-header pricing-header">
@@ -71,6 +71,7 @@
 
   <section class="merchant-notice card" aria-label="记录商户">
     <p>我们的订单流程由在线经销商 Paddle.com 处理。Paddle.com 是我们所有订单的记录商户（Merchant of Record）。Paddle 负责所有客户服务咨询并处理退款。</p>
+    <p>税费因国家或地区而异：有的地区（如欧盟）价格已含增值税，有的地区（如美国）会在结账时另加销售税。税费由 Paddle 计算并代收。ma3 由 {{ info.operator }}（个人，中国大陆）运营。</p>
   </section>
 
   <section class="pricing-section card faq">

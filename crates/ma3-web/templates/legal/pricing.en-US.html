@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Pricing — {{ info.operator }}{% endblock %}
+{% block title %}Pricing — ma3{% endblock %}
 {% block content %}
 <section class="pricing" data-currency="{{ price.currency_tag }}">
   <header class="page-header pricing-header">
@@ -71,6 +71,7 @@
 
   <section class="merchant-notice card" aria-label="Merchant of Record">
     <p>Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles returns.</p>
+    <p>Taxes depend on your country: in some countries (for example the EU) the price includes VAT, in others (for example the US) sales tax is added at checkout. Paddle calculates and collects the tax. ma3 is operated by {{ info.operator }}, an individual based in mainland China.</p>
   </section>
 
   <section class="pricing-section card faq">
