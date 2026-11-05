@@ -152,6 +152,7 @@ v1 付费链路从未跑通（生产 Stripe 事件 0），且设计上不符合"
 | L6-18 | 退款政策（2026-11-05 确认，保持条件式）：首次订阅 14 天内全额退款；续费 14 天内且续费后未写入可退；微信预付 14 天内未使用可退；由 Paddle 原路退回 |
 | L6-19 | 运营方与适用法律（2026-11-05）：未注册实体，以个人身份经营——运营方 Chuntao Hong（洪春涛），个人，中国大陆；Paddle 按个人卖家认证，网站法律页、Paddle 账户与身份证件须为同一人。适用中华人民共和国法律（不含港澳台），协商不成提交运营方住所地有管辖权的人民法院；不影响用户所在地强制性消费者权益。联系邮箱 support@ma3.io（ImprovMX 转发，含 catch-all）。日后注册实体再更换运营方 |
 | L6-20 | 邮件（2026-11-05，取代风险 R4 的待定状态）：收信用 ImprovMX 免费转发（MX mx1/mx2.improvmx.com，根域 SPF `include:spf.improvmx.com`；`support@` 与 catch-all → 运营者 Gmail）；发信用 Resend（区域 ap-northeast-1，DKIM `resend._domainkey`，退信子域 `send`），发件人 `ma3 <noreply@ma3.io>`；生产只持有仅限 ma3.io 的发送权限 key。DNS 在 GoDaddy |
+| L6-21 | Paddle Live 上线（2026-11-05）：个人卖家认证通过，ma3.io 域名 Checkout approved；Live 目录（ma3 Team + 6 个价格）、webhook（17 类事件）、client token、默认付款链接 `https://ma3.io/pay` 已配置，生产 `MA3_PADDLE_ENV=live`。沙盒 key 仅留在运营者本机用于测试。支付宝需另行向 Paddle 申请开通 |
 
 ## L7 工程架构（已定）
 
