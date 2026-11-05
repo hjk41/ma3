@@ -627,14 +627,15 @@ pub struct MyRecordRow {
     pub created_at: DateTime<Utc>,
 }
 
-/// Filters for `/me/records` (all optional) with a keyset cursor.
+/// Filters for `/me/records` (all optional) with a page offset.
 #[derive(Debug, Clone, Default)]
 pub struct MyRecordsFilter {
     pub space_id: Option<String>,
     pub status: Option<String>,
     pub outcome: Option<String>,
     pub title_contains: Option<String>,
-    pub before: Option<(DateTime<Utc>, String)>,
+    /// Rows to skip (page offset).
+    pub offset: i64,
 }
 
 const MY_RECORD_COLUMNS: &str = r#"
@@ -653,6 +654,18 @@ const MY_RECORD_COLUMNS: &str = r#"
     r.publish_at, r.published_at, r.created_at
 "#;
 
+const MY_RECORDS_FROM_WHERE: &str = r#"
+    FROM records r
+    JOIN spaces s ON s.id = r.space_id
+    LEFT JOIN orgs o ON o.id = s.owner_org_id AND o.deleted_at IS NULL
+    WHERE r.author_id = $1
+      AND (r.status <> 'published' OR r.space_id = ANY($2))
+      AND ($3::text IS NULL OR r.space_id = $3)
+      AND ($4::text IS NULL OR r.status = $4)
+      AND ($5::text IS NULL OR r.outcome = $5)
+      AND ($6::text IS NULL OR r.title ILIKE '%' || $6 || '%')
+"#;
+
 /// Records authored by `user_id`, newest first, optionally filtered and paged.
 ///
 /// Published records are restricted to `readable_space_ids`; pending and hidden
@@ -664,26 +677,9 @@ pub async fn my_records(
     filter: &MyRecordsFilter,
     limit: i64,
 ) -> Result<Vec<MyRecordRow>> {
-    let (before_created, before_id) = match &filter.before {
-        Some((created, id)) => (Some(*created), Some(id.as_str())),
-        None => (None, None),
-    };
     let sql = format!(
-        r#"
-        SELECT {MY_RECORD_COLUMNS}
-        FROM records r
-        JOIN spaces s ON s.id = r.space_id
-        LEFT JOIN orgs o ON o.id = s.owner_org_id AND o.deleted_at IS NULL
-        WHERE r.author_id = $1
-          AND (r.status <> 'published' OR r.space_id = ANY($2))
-          AND ($3::text IS NULL OR r.space_id = $3)
-          AND ($4::text IS NULL OR r.status = $4)
-          AND ($5::text IS NULL OR r.outcome = $5)
-          AND ($6::text IS NULL OR r.title ILIKE '%' || $6 || '%')
-          AND ($7::timestamptz IS NULL OR r.created_at < $7 OR (r.created_at = $7 AND r.id < $8))
-        ORDER BY r.created_at DESC, r.id DESC
-        LIMIT $9
-        "#
+        "SELECT {MY_RECORD_COLUMNS} {MY_RECORDS_FROM_WHERE} \
+         ORDER BY r.created_at DESC, r.id DESC LIMIT $7 OFFSET $8"
     );
     sqlx::query_as::<_, MyRecordRow>(&sql)
         .bind(user_id)
@@ -692,10 +688,28 @@ pub async fn my_records(
         .bind(filter.status.as_deref())
         .bind(filter.outcome.as_deref())
         .bind(filter.title_contains.as_deref())
-        .bind(before_created)
-        .bind(before_id)
         .bind(limit)
+        .bind(filter.offset.max(0))
         .fetch_all(pool)
+        .await
+}
+
+/// Number of records matching `filter` (ignores `offset`).
+pub async fn count_my_records(
+    pool: &PgPool,
+    user_id: &str,
+    readable_space_ids: &[String],
+    filter: &MyRecordsFilter,
+) -> Result<i64> {
+    let sql = format!("SELECT count(*) {MY_RECORDS_FROM_WHERE}");
+    sqlx::query_scalar::<_, i64>(&sql)
+        .bind(user_id)
+        .bind(readable_space_ids)
+        .bind(filter.space_id.as_deref())
+        .bind(filter.status.as_deref())
+        .bind(filter.outcome.as_deref())
+        .bind(filter.title_contains.as_deref())
+        .fetch_one(pool)
         .await
 }
 

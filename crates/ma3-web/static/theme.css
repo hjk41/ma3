@@ -385,6 +385,7 @@ pre {
   background: var(--bg); border-radius: 0 0 var(--radius) var(--radius);
   font-size: 12.5px; color: var(--mute);
 }
+.card-foot:not(:last-child) { border-radius: 0; }
 .card-flush { overflow: hidden; }
 .card-accent { border-color: var(--acc-line); box-shadow: 0 0 0 1px var(--acc-line), var(--shadow-xs); }
 .card-ok { border-color: var(--ok-line); background: linear-gradient(180deg, var(--ok-soft), #f6fcf8); }
@@ -425,6 +426,32 @@ a.list-title:hover { color: var(--acc); text-decoration: none; }
 .votes .yes { color: var(--ok); }
 .votes .no { color: var(--bad); }
 .timer { font-size: 12px; color: var(--pend); background: var(--pend-soft); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+
+/* Fold long lists to their first 5 rows (CSS-only toggle; see home.html). */
+.fold-toggle:not(:checked) ~ .fold-list > li:nth-child(n+6) { display: none; }
+.fold-more {
+  display: flex; justify-content: center; padding: 10px 18px;
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius);
+  font-size: 12.5px; font-weight: 500; color: var(--acc); cursor: pointer; user-select: none;
+}
+.fold-more:hover { background: var(--bg); }
+.fold-toggle:checked ~ .fold-more .fold-open, .fold-toggle:not(:checked) ~ .fold-more .fold-close { display: none; }
+.fold-toggle:focus-visible ~ .fold-more { outline: 2px solid var(--acc); outline-offset: -2px; }
+
+/* Pagination bar */
+.pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 18px; border-top: 1px solid var(--line);
+}
+.pager-pages { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pager-page, .pager-gap {
+  min-width: 30px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm);
+  display: inline-grid; place-items: center; font-size: 13px; color: var(--fg-2);
+}
+a.pager-page:hover { background: var(--sub); color: var(--fg); text-decoration: none; }
+.pager-page[aria-current="page"] { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
+.pager-gap { color: var(--mute); min-width: 16px; padding: 0; }
+.btn[aria-disabled="true"] { pointer-events: none; }
 
 /* Activity feed (avatar + sentence + quote) */
 .feed { list-style: none; margin: 0; padding: 6px 0; }

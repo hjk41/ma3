@@ -38,7 +38,9 @@
       {% if pending.is_empty() %}
         <p class="empty">{{ base.t.t("home.pending_empty") }}</p>
       {% else %}
-        <ul class="list">
+        <div class="fold">
+          {% if pending.len() > 5 %}<input type="checkbox" id="fold-pending" class="fold-toggle sr-only">{% endif %}
+          <ul class="fold-list list">
           {% for record in pending %}
             <li class="list-item">
               <div class="list-main">
@@ -53,6 +55,8 @@
             </li>
           {% endfor %}
         </ul>
+          {% if pending.len() > 5 %}<label for="fold-pending" class="fold-more"><span class="fold-open">{{ base.t.t("common.show_all") }} ({{ pending.len() }})</span><span class="fold-close">{{ base.t.t("common.collapse") }}</span></label>{% endif %}
+        </div>
       {% endif %}
     </section>
 
@@ -67,7 +71,9 @@
           <a class="btn btn-sm" href="/connect">{{ base.t.t("nav.connect") }}</a>
         </div>
       {% else %}
-        <ul class="list">
+        <div class="fold">
+          {% if records.len() > 5 %}<input type="checkbox" id="fold-recent" class="fold-toggle sr-only">{% endif %}
+          <ul class="fold-list list">
           {% for record in records %}
             <li class="list-item">
               <div class="list-main">
@@ -84,6 +90,8 @@
             </li>
           {% endfor %}
         </ul>
+          {% if records.len() > 5 %}<label for="fold-recent" class="fold-more"><span class="fold-open">{{ base.t.t("common.show_all") }} ({{ records.len() }})</span><span class="fold-close">{{ base.t.t("common.collapse") }}</span></label>{% endif %}
+        </div>
       {% endif %}
     </section>
   </div>
@@ -94,7 +102,9 @@
       {% if attestations.is_empty() %}
         <p class="empty">{{ base.t.t("home.attestations_empty") }}</p>
       {% else %}
-        <ul class="feed">
+        <div class="fold">
+          {% if attestations.len() > 5 %}<input type="checkbox" id="fold-att" class="fold-toggle sr-only">{% endif %}
+          <ul class="fold-list feed">
           {% for item in attestations %}
             <li class="feed-item">
               <span class="avatar avatar-sm {% if item.verdict == "refute" %}avatar-bad{% else %}avatar-ok{% endif %}">{{ base.initial_of(item.attester) }}</span>
@@ -106,6 +116,8 @@
             </li>
           {% endfor %}
         </ul>
+          {% if attestations.len() > 5 %}<label for="fold-att" class="fold-more"><span class="fold-open">{{ base.t.t("common.show_all") }} ({{ attestations.len() }})</span><span class="fold-close">{{ base.t.t("common.collapse") }}</span></label>{% endif %}
+        </div>
       {% endif %}
     </section>
 
@@ -120,7 +132,9 @@
           <a class="btn btn-sm" href="/connect">{{ base.t.t("nav.connect") }}</a>
         </div>
       {% else %}
-        <ul class="list">
+        <div class="fold">
+          {% if credentials.len() > 5 %}<input type="checkbox" id="fold-cred" class="fold-toggle sr-only">{% endif %}
+          <ul class="fold-list list">
           {% for credential in credentials %}
             <li class="list-item">
               <span class="dot{% if credential.revoked %} dot-bad{% else if !credential.used %} dot-off{% endif %}"></span>
@@ -139,6 +153,8 @@
             </li>
           {% endfor %}
         </ul>
+          {% if credentials.len() > 5 %}<label for="fold-cred" class="fold-more"><span class="fold-open">{{ base.t.t("common.show_all") }} ({{ credentials.len() }})</span><span class="fold-close">{{ base.t.t("common.collapse") }}</span></label>{% endif %}
+        </div>
       {% endif %}
     </section>
   </div>

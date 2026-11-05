@@ -154,7 +154,7 @@ pub async fn summary(ctx: &AppCtx, who: &RequestActor) -> AppResult<HomeSummary>
             revoked: grant.revoked_at.is_some(),
         });
     }
-    credentials.sort_by_key(|left| std::cmp::Reverse(left.last_used_at));
+    credentials.sort_by_key(|item| (item.revoked, std::cmp::Reverse(item.last_used_at)));
 
     Ok(HomeSummary {
         records,
@@ -173,7 +173,6 @@ pub struct MyRecordsFilter {
     pub status: Option<String>,
     pub outcome: Option<String>,
     pub title_contains: Option<String>,
-    pub before: Option<(DateTime<Utc>, String)>,
 }
 
 /// One row on `/me/records`.
@@ -191,13 +190,32 @@ pub struct MyRecordItem {
     pub created_at: DateTime<Utc>,
 }
 
-/// Load one keyset page of the caller's records across readable spaces.
+/// One page of the caller's records plus paging facts.
+#[derive(Debug, Clone)]
+pub struct MyRecordsPage {
+    pub items: Vec<MyRecordItem>,
+    /// Records matching the filter across all pages.
+    pub total: i64,
+    /// 1-based page actually returned (clamped to the last page).
+    pub page: i64,
+    pub page_size: i64,
+}
+
+impl MyRecordsPage {
+    /// Number of pages (at least 1).
+    pub fn page_count(&self) -> i64 {
+        ((self.total + self.page_size - 1) / self.page_size).max(1)
+    }
+}
+
+/// Load one page of the caller's records across readable spaces.
 pub async fn my_records(
     ctx: &AppCtx,
     who: &RequestActor,
     filter: &MyRecordsFilter,
-    limit: i64,
-) -> AppResult<Vec<MyRecordItem>> {
+    page: i64,
+    page_size: i64,
+) -> AppResult<MyRecordsPage> {
     let readable = spaces::readable_spaces(ctx, who).await?;
     let space_id = filter.space.as_deref().map(|reference| {
         readable
@@ -208,23 +226,29 @@ pub async fn my_records(
             .map(|space| space.ctx.id.to_string())
             .unwrap_or_else(|| reference.to_owned())
     });
-    let store_filter = records::MyRecordsFilter {
+    let mut store_filter = records::MyRecordsFilter {
         space_id,
         status: filter.status.clone(),
         outcome: filter.outcome.clone(),
         title_contains: filter.title_contains.clone(),
-        before: filter.before.clone(),
+        offset: 0,
     };
     let readable_ids: Vec<String> = readable
         .iter()
         .map(|space| space.ctx.id.to_string())
         .collect();
-    Ok(records::my_records(
+    let page_size = page_size.max(1);
+    let total =
+        records::count_my_records(&ctx.pool, who.user_id(), &readable_ids, &store_filter).await?;
+    let last_page = ((total + page_size - 1) / page_size).max(1);
+    let page = page.clamp(1, last_page);
+    store_filter.offset = (page - 1) * page_size;
+    let items = records::my_records(
         &ctx.pool,
         who.user_id(),
         &readable_ids,
         &store_filter,
-        limit,
+        page_size,
     )
     .await?
     .into_iter()
@@ -240,5 +264,11 @@ pub async fn my_records(
         published_at: row.published_at,
         created_at: row.created_at,
     })
-    .collect())
+    .collect();
+    Ok(MyRecordsPage {
+        items,
+        total,
+        page,
+        page_size,
+    })
 }

@@ -57,7 +57,10 @@
   {% endif %}
 
   <section class="card">
-    <header class="card-head"><h2>{{ base.t.t("me.records") }}</h2></header>
+    <header class="card-head">
+      <h2>{{ base.t.t("me.records") }}</h2>
+      {% if !rows.is_empty() %}<span class="card-sub">{{ page_summary }}</span>{% endif %}
+    </header>
     {% if rows.is_empty() %}
       <div class="empty">
         <span class="empty-title">{{ base.t.t("me.empty") }}</span>
@@ -70,6 +73,7 @@
         <input type="hidden" name="status" value="{{ status }}">
         <input type="hidden" name="outcome" value="{{ outcome }}">
         <input type="hidden" name="q" value="{{ query }}">
+        <input type="hidden" name="page" value="{{ page }}">
         <ul class="list">
           {% for row in rows %}
             <li class="list-item list-item-selectable">
@@ -94,10 +98,16 @@
                   data-confirm="{{ base.t.t("record.delete_confirm") }}">{{ base.t.t("common.delete") }}</button>
         </div>
       </form>
-      {% if next_url != "" %}
-        <div class="card-foot">
-          <a class="btn btn-sm" href="{{ next_url }}">{{ base.t.t("me.next") }}</a>
-        </div>
+      {% if !pages.is_empty() %}
+        <nav class="pager" aria-label="{{ page_summary }}">
+          {% if prev_url != "" %}<a class="btn btn-sm" href="{{ prev_url }}" rel="prev">← {{ base.t.t("me.prev") }}</a>{% else %}<span class="btn btn-sm" aria-disabled="true">← {{ base.t.t("me.prev") }}</span>{% endif %}
+          <span class="pager-pages">
+            {% for link in pages %}
+              {% if link.gap %}<span class="pager-gap">…</span>{% else if link.current %}<span class="pager-page" aria-current="page">{{ link.number }}</span>{% else %}<a class="pager-page" href="{{ link.url }}">{{ link.number }}</a>{% endif %}
+            {% endfor %}
+          </span>
+          {% if next_url != "" %}<a class="btn btn-sm" href="{{ next_url }}" rel="next">{{ base.t.t("me.next") }} →</a>{% else %}<span class="btn btn-sm" aria-disabled="true">{{ base.t.t("me.next") }} →</span>{% endif %}
+        </nav>
       {% endif %}
     {% endif %}
   </section>

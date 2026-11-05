@@ -421,6 +421,51 @@ async fn me_records_filters_and_bulk_actions_report_row_errors(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn me_records_paginates_and_home_folds_long_lists(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let (user, session) = user_and_session(&ctx, "me-paging").await;
+    let who = actor(&ctx, &user);
+    for n in 1..=23 {
+        write_record(
+            &ctx,
+            &who,
+            "private",
+            &format!("Paged record number {n:02}"),
+        )
+        .await;
+    }
+    let app = ma3_web::router(ctx.clone());
+    let cookie = cookie(&session);
+    let page = |path: &'static str| {
+        let app = app.clone();
+        let cookie = cookie.clone();
+        async move { text(send(&app, "GET", path, Some(&cookie), None, None).await).await }
+    };
+    let rows = |body: &str| body.matches("name=\"record_ids\"").count();
+
+    let first = page("/me/records?lang=en-US").await;
+    assert_eq!(rows(&first), 20, "{first}");
+    assert!(first.contains("23 records · page 1 of 2"), "{first}");
+    assert!(first.contains("href=\"/me/records?page=2\""), "{first}");
+
+    let second = page("/me/records?lang=en-US&page=2").await;
+    assert_eq!(rows(&second), 3, "{second}");
+    assert!(second.contains("page 2 of 2"), "{second}");
+    assert!(second.contains("name=\"page\" value=\"2\""), "{second}");
+
+    let clamped = page("/me/records?lang=en-US&page=99").await;
+    assert_eq!(rows(&clamped), 3, "{clamped}");
+    let filtered = page("/me/records?lang=en-US&q=number+1").await;
+    assert_eq!(rows(&filtered), 10, "{filtered}");
+    assert!(!filtered.contains("class=\"pager\""), "{filtered}");
+
+    let home = page("/home?lang=en-US").await;
+    assert!(home.contains("id=\"fold-recent\""), "{home}");
+    assert!(home.contains("Show all (10)"), "{home}");
+}
+
+#[sqlx::test(migrations = false)]
 async fn profile_updates_handle_rate_limit_and_locale(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);

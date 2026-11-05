@@ -21,7 +21,9 @@
     const form = event.target;
     // htmx handles hx-confirm itself; avoid a second prompt.
     if (form.hasAttribute && form.hasAttribute("hx-confirm")) return;
-    const message = form.getAttribute && form.getAttribute("data-confirm");
+    const submitter = event.submitter;
+    const message = (submitter && submitter.getAttribute("data-confirm"))
+      || (form.getAttribute && form.getAttribute("data-confirm"));
     if (message && !window.confirm(message)) {
       event.preventDefault();
     }
