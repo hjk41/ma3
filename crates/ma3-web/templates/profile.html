@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("profile.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("profile.title") }}</h1>
+  <p class="muted">{{ base.t.t("profile.subtitle") }}</p>
+</header>
+
+{% if saved %}
+  <p class="alert alert-success" role="status">{{ base.t.t("profile.saved") }}</p>
+{% endif %}
+{% if error != "" %}
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+{% endif %}
+
+<section class="card">
+  <h2>{{ base.t.t("profile.default_space") }}</h2>
+  <form method="post" action="/settings/profile" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="profile-default-space">{{ base.t.t("profile.default_space") }}</label>
+    <select id="profile-default-space" name="default_space" required>
+      {% for space in spaces %}
+        <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">{{ base.t.t("profile.default_space_help") }}</p>
+    <button type="submit" class="button">{{ base.t.t("common.save") }}</button>
+  </form>
+</section>
+{% endblock %}

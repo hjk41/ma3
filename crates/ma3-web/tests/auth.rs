@@ -113,9 +113,17 @@ async fn cookie_and_x_api_key_are_not_accepted_on_mcp(pool: PgPool) {
         .unwrap();
     assert_eq!(cookie_response.status(), StatusCode::UNAUTHORIZED);
 
-    let created = account::create_key(&ctx, &session_actor(&ctx, &user), "k", false, None, None)
-        .await
-        .unwrap();
+    let created = account::create_key(
+        &ctx,
+        &session_actor(&ctx, &user),
+        "k",
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let key_response = app
         .clone()
         .oneshot(
@@ -239,9 +247,17 @@ async fn rate_limit_returns_429_on_the_61st_request(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
     let (user, _session) = user_and_session(&ctx, "rate").await;
-    let key = account::create_key(&ctx, &session_actor(&ctx, &user), "rate", false, None, None)
-        .await
-        .unwrap();
+    let key = account::create_key(
+        &ctx,
+        &session_actor(&ctx, &user),
+        "rate",
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let app = ma3_web::router(ctx);
 
     for index in 0..60 {
@@ -292,9 +308,17 @@ async fn banned_users_still_authenticate_but_are_marked_banned(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
     let (user, _session) = user_and_session(&ctx, "banned").await;
-    let key = account::create_key(&ctx, &session_actor(&ctx, &user), "b", false, None, None)
-        .await
-        .unwrap();
+    let key = account::create_key(
+        &ctx,
+        &session_actor(&ctx, &user),
+        "b",
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     ma3_store::repo::users::set_banned(&ctx.pool, &user.id, Some(Utc::now()))
         .await
         .unwrap();

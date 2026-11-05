@@ -153,7 +153,7 @@ async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool
         None,
     );
 
-    let created = account::create_key(&ctx, &actor, "laptop", false, None, None)
+    let created = account::create_key(&ctx, &actor, "laptop", false, None, None, None)
         .await
         .unwrap();
     assert_eq!(created.plaintext.len(), 37);
@@ -185,6 +185,7 @@ async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool
         true,
         Some(vec![personal]),
         None,
+        None,
     )
     .await
     .unwrap();
@@ -202,6 +203,7 @@ async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool
         &actor,
         "old",
         false,
+        None,
         None,
         Some(Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()),
     )
@@ -227,7 +229,7 @@ async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool
     );
 
     // API keys cannot mint keys.
-    let fresh = account::create_key(&ctx, &actor, "fresh", false, None, None)
+    let fresh = account::create_key(&ctx, &actor, "fresh", false, None, None, None)
         .await
         .unwrap();
     let key_actor = account::authenticate_key(&ctx, &fresh.plaintext)
@@ -235,7 +237,7 @@ async fn api_keys_create_authenticate_reveal_restrict_expire_delete(pool: PgPool
         .unwrap()
         .unwrap();
     assert!(key_actor.actor.restriction.is_none());
-    let minted = account::create_key(&ctx, &key_actor, "nested", false, None, None).await;
+    let minted = account::create_key(&ctx, &key_actor, "nested", false, None, None, None).await;
     assert!(matches!(minted, Err(AppError::Forbidden)));
 }
 
@@ -407,4 +409,186 @@ async fn oidc_flow_against_in_process_fake_issuer() {
     assert_eq!(identity.subject, "subject-1");
     assert_eq!(identity.name.as_deref(), Some("OIDC User"));
     assert_eq!(identity.email.as_deref(), Some("user@example.com"));
+}
+
+async fn add_org(ctx: &AppCtx, user_id: &str, slug: &str, name: &str) -> String {
+    let org_id = format!("org_{slug}");
+    let space_id = format!("sp_{slug}");
+    sqlx::query(
+        "INSERT INTO orgs (id, slug, name, created_by, trial_ends_at) \
+         VALUES ($1, $2::citext, $3, $4, $5)",
+    )
+    .bind(&org_id)
+    .bind(slug)
+    .bind(name)
+    .bind(user_id)
+    .bind(ctx.clock.now() + chrono::Duration::days(14))
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')")
+        .bind(&org_id)
+        .bind(user_id)
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO spaces (id, kind, owner_org_id) VALUES ($1, 'org', $2)")
+        .bind(&space_id)
+        .bind(&org_id)
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+    space_id
+}
+
+#[sqlx::test(migrations = false)]
+async fn key_defaults_follow_org_and_user_settings(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(&ctx, identity("defaults", "Defaults"))
+        .await
+        .unwrap();
+    let actor = account::build_actor(
+        &ctx,
+        &outcome.user,
+        Credential::Session {
+            session_id: "audit".into(),
+        },
+        None,
+    );
+    let personal = spaces::personal_space_id(&ctx.pool, &outcome.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let no_org = account::create_key(&ctx, &actor, "personal", false, None, None, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        no_org.key.default_space_id.as_deref(),
+        Some(personal.as_str())
+    );
+
+    let org_space = add_org(&ctx, &outcome.user.id, "houdu", "Houdu").await;
+    let with_org = account::create_key(&ctx, &actor, "org", false, None, None, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        with_org.key.default_space_id.as_deref(),
+        Some(org_space.as_str())
+    );
+
+    let explicit = account::create_key(
+        &ctx,
+        &actor,
+        "explicit",
+        false,
+        None,
+        Some("personal".to_owned()),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        explicit.key.default_space_id.as_deref(),
+        Some(personal.as_str())
+    );
+
+    // Joining an org changes the user default and queues a one-time notice.
+    account::on_joined_org(&ctx, &outcome.user.id, &org_space)
+        .await
+        .unwrap();
+    assert_eq!(
+        account::default_space_id(&ctx, &outcome.user.id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(org_space.as_str())
+    );
+    assert_eq!(
+        account::pending_default_space_notice(&ctx, &outcome.user.id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("Houdu")
+    );
+    assert!(
+        account::pending_default_space_notice(&ctx, &outcome.user.id)
+            .await
+            .unwrap()
+            .is_none(),
+        "the notice is consumed once"
+    );
+
+    account::set_default_space(&ctx, &outcome.user.id, "personal")
+        .await
+        .unwrap();
+    assert_eq!(
+        account::default_space_id(&ctx, &outcome.user.id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(personal.as_str())
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn oauth_consent_default_is_stored_on_the_grant(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(&ctx, identity("consent", "Consent"))
+        .await
+        .unwrap();
+    let personal = spaces::personal_space_id(&ctx.pool, &outcome.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let org_space = add_org(&ctx, &outcome.user.id, "houdu", "Houdu").await;
+
+    let grant = account::oauth::find_or_create_grant(
+        &ctx,
+        &outcome.user.id,
+        "client-consent",
+        Some("Consent client"),
+        "ma3",
+    )
+    .await
+    .unwrap();
+    assert_eq!(grant.default_space_id.as_deref(), Some(org_space.as_str()));
+
+    account::oauth::set_grant_default_space(&ctx, &outcome.user.id, &grant.id, Some("personal"))
+        .await
+        .unwrap();
+    let grant = ma3_store::repo::oauth::find_grant(&ctx.pool, &grant.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(grant.default_space_id.as_deref(), Some(personal.as_str()));
+
+    let challenge = account::oauth::s256_challenge("verifier-verifier-verifier-verifier-verifier");
+    let resource = account::oauth::mcp_resource(&ctx);
+    let code = account::oauth::issue_code(
+        &ctx,
+        &grant.id,
+        "http://127.0.0.1/callback",
+        &challenge,
+        &resource,
+    )
+    .await
+    .unwrap();
+    let tokens = account::oauth::exchange_authorization_code(
+        &ctx,
+        &code,
+        "http://127.0.0.1/callback",
+        "client-consent",
+        "verifier-verifier-verifier-verifier-verifier",
+        &resource,
+    )
+    .await
+    .unwrap();
+    let actor = account::authenticate_oauth(&ctx, &tokens.access_token)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(actor.default_space_id.as_deref(), Some(personal.as_str()));
 }

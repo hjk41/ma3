@@ -288,7 +288,7 @@ pub async fn start_checkout(
             if let Some(existing) =
                 billing::recent_open_order(&ctx.pool, org_id, kind, since).await?
                 && existing.interval.as_deref() == Some(interval.as_str())
-                && existing.currency == currency.as_str()
+                && existing.currency == currency.code()
                 && existing.seats == i32::try_from(seats).unwrap_or(i32::MAX)
                 && let Some(txn) = existing.provider_txn_id
             {
@@ -325,7 +325,7 @@ pub async fn start_checkout(
                     seats: i32::try_from(seats).unwrap_or(i32::MAX),
                     interval: Some(interval.as_str().to_owned()),
                     amount_minor: i64::try_from(amount).unwrap_or(i64::MAX),
-                    currency: currency.as_str().to_owned(),
+                    currency: currency.code().to_owned(),
                     status: "created".to_owned(),
                     period_start: None,
                     period_end: None,
@@ -353,7 +353,7 @@ pub async fn start_checkout(
             if let Some(existing) =
                 billing::recent_open_order(&ctx.pool, org_id, kind, since).await?
                 && existing.interval.as_deref() == Some(interval.as_str())
-                && existing.currency == currency.as_str()
+                && existing.currency == currency.code()
                 && existing.seats == i32::try_from(seats).unwrap_or(i32::MAX)
                 && let Some(txn) = existing.provider_txn_id
             {
@@ -399,7 +399,7 @@ pub async fn start_checkout(
                     seats: i32::try_from(seats).unwrap_or(i32::MAX),
                     interval: Some(interval.as_str().to_owned()),
                     amount_minor: i64::try_from(amount).unwrap_or(i64::MAX),
-                    currency: currency.as_str().to_owned(),
+                    currency: currency.code().to_owned(),
                     status: "created".to_owned(),
                     period_start: None,
                     period_end: None,
@@ -498,7 +498,7 @@ pub async fn topup_prepaid(
             seats: i32::try_from(added_seats).unwrap_or(i32::MAX),
             interval: Some(interval.as_str().to_owned()),
             amount_minor: i64::try_from(amount).unwrap_or(i64::MAX),
-            currency: Currency::Cny.as_str().to_owned(),
+            currency: Currency::Cny.code().to_owned(),
             status: "created".to_owned(),
             period_start: None,
             period_end: None,
@@ -584,46 +584,90 @@ pub async fn handle_webhook(
 }
 
 /// Reconcile one subscription from the provider (overwrites the projection).
+///
+/// The org is resolved only from a local mapping: an existing
+/// `subscriptions.provider_subscription_id`, or a server-created payment order
+/// whose transaction produced this subscription. `custom_data.org_id` is only
+/// a consistency check; Paddle's client token is public, so it is never trusted
+/// on its own.
 pub async fn reconcile_subscription(
     ctx: &AppCtx,
     _provider: &dyn PaymentProvider,
     remote: &ports::RemoteSubscription,
 ) -> AppResult<()> {
-    let org_id = match &remote.org_id {
-        Some(org_id) => org_id.clone(),
-        None => billing::subscription_by_provider_id(&ctx.pool, &remote.id)
-            .await?
-            .map(|row| row.org_id)
-            .ok_or_else(|| AppError::InvalidState("subscription webhook has no org_id".into()))?,
+    let existing = billing::subscription_by_provider_id(&ctx.pool, &remote.id).await?;
+    let order = if existing.is_none() {
+        billing::order_by_subscription_id(&ctx.pool, &remote.id).await?
+    } else {
+        None
     };
-    let interval = remote.interval;
-    let currency = remote.currency;
+    let org_id = existing
+        .as_ref()
+        .map(|row| row.org_id.clone())
+        .or_else(|| order.as_ref().map(|order| order.org_id.clone()))
+        .ok_or_else(|| {
+            AppError::InvalidState(format!(
+                "no local mapping for Paddle subscription {}; retrying",
+                remote.id
+            ))
+        })?;
+
+    if let Some(claimed) = &remote.org_id
+        && claimed != &org_id
+    {
+        tracing::error!(
+            subscription = %remote.id,
+            claimed_org = %claimed,
+            resolved_org = %org_id,
+            "Paddle subscription org mismatch; refusing to write"
+        );
+        return Err(AppError::InvalidState(
+            "Paddle subscription org mismatch".into(),
+        ));
+    }
+
+    let current = billing::subscription(&ctx.pool, &org_id).await?;
+    if let Some(current) = &current
+        && let Some(current_id) = &current.provider_subscription_id
+        && current_id != &remote.id
+        && matches!(current.status.as_str(), "active" | "past_due")
+    {
+        tracing::error!(
+            org = %org_id,
+            current_subscription = %current_id,
+            incoming_subscription = %remote.id,
+            "refusing to replace a live subscription with a different id"
+        );
+        return Ok(());
+    }
+
+    let previous_status = current.as_ref().map(|row| row.status.clone());
+    let new_status = map_paddle_status(&remote.status).to_owned();
     let row = SubscriptionRow {
-        org_id,
+        org_id: org_id.clone(),
         plan: Plan::Team.as_str().to_owned(),
         billing_mode: BillingMode::Auto.as_str().to_owned(),
         provider: Some(PROVIDER.to_owned()),
         provider_customer_id: remote.customer_id.clone(),
         provider_subscription_id: Some(remote.id.clone()),
-        interval: interval.map(|value| value.as_str().to_owned()),
-        currency: currency.map(|value| value.as_str().to_owned()),
+        interval: remote.interval.map(|value| value.as_str().to_owned()),
+        currency: remote.currency.map(|value| value.code().to_owned()),
         seats: i32::try_from(remote.seats).unwrap_or(i32::MAX),
-        status: map_paddle_status(&remote.status).to_owned(),
+        status: new_status.clone(),
         current_period_end: remote.current_period_end,
         cancel_at_period_end: remote.cancel_at_period_end,
         synced_at: ctx.clock.now(),
     };
     billing::replace_subscription(&ctx.pool, &row).await?;
-    if row.status == "past_due" {
-        enqueue_notification(
-            &ctx.pool,
-            &row.org_id,
-            "payment_failed",
-            ctx.clock.now(),
-            json!({}),
-        )
-        .await
-        .map_err(AppError::Internal)?;
+
+    if new_status == "past_due" && previous_status.as_deref() != Some("past_due") {
+        let suffix = remote
+            .current_period_end
+            .map(|end| end.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|| ctx.clock.now().format("%Y-%m-%d").to_string());
+        enqueue_notification(&ctx.pool, &org_id, "payment_failed", &suffix, json!({}))
+            .await
+            .map_err(AppError::Internal)?;
     }
     Ok(())
 }
@@ -637,13 +681,41 @@ pub async fn reconcile_transaction(
     let order = match billing::order_by_txn(&ctx.pool, &remote.id).await? {
         Some(order) => Some(order),
         None => match &remote.order_id {
-            Some(id) => billing::order_by_id(&ctx.pool, id).await?,
+            Some(id) => billing::order_by_id(&ctx.pool, id).await?.filter(|order| {
+                order.provider_txn_id.is_none()
+                    || order.provider_txn_id.as_deref() == Some(remote.id.as_str())
+            }),
             None => None,
         },
     };
     let Some(order) = order else {
         return Ok(());
     };
+
+    if let Some(claimed) = &remote.org_id
+        && claimed != &order.org_id
+    {
+        tracing::error!(
+            transaction = %remote.id,
+            claimed_org = %claimed,
+            order_org = %order.org_id,
+            "Paddle transaction org mismatch; refusing to write"
+        );
+        return Err(AppError::InvalidState(
+            "Paddle transaction org mismatch".into(),
+        ));
+    }
+
+    if let Some(subscription_id) = &remote.subscription_id {
+        billing::set_order_subscription(
+            &ctx.pool,
+            &order.id,
+            subscription_id,
+            remote.customer_id.as_deref(),
+        )
+        .await?;
+    }
+
     let now = ctx.clock.now();
     if remote.status == "refunded" {
         billing::set_order_status(&ctx.pool, &order.id, "refunded").await?;
@@ -667,10 +739,7 @@ pub async fn reconcile_transaction(
         return Ok(());
     }
 
-    let org_id = remote
-        .org_id
-        .clone()
-        .unwrap_or_else(|| order.org_id.clone());
+    let org_id = order.org_id.clone();
     match order.kind.as_str() {
         "prepaid_term" => {
             let interval = parse_interval(order.interval.as_deref()).unwrap_or(Interval::Month);
@@ -741,6 +810,14 @@ pub async fn reconcile_payment(ctx: &AppCtx, payload: &Value) -> anyhow::Result<
                 billing::mark_event_processed(&ctx.pool, PROVIDER, event_id, ctx.clock.now())
                     .await?;
             }
+            if let Some(id) = payload
+                .get("subscription_id")
+                .or_else(|| payload.get("transaction_id"))
+                .and_then(Value::as_str)
+            {
+                billing::mark_events_processed_for_object(&ctx.pool, PROVIDER, id, ctx.clock.now())
+                    .await?;
+            }
         }
         Err(error) => {
             if let Some(event_id) = event_id {
@@ -806,7 +883,7 @@ pub async fn seat_sync(ctx: &AppCtx, org_id: &str) -> AppResult<()> {
             &ctx.pool,
             org_id,
             "seats_changed",
-            ctx.clock.now(),
+            &ctx.clock.now().format("%Y-%m-%d").to_string(),
             json!({"seats": target}),
         )
         .await
@@ -815,15 +892,15 @@ pub async fn seat_sync(ctx: &AppCtx, org_id: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn notification_key(template: &str, org_id: &str, now: DateTime<Utc>) -> String {
-    format!("notify:{template}:{org_id}:{}", now.format("%Y-%m-%d"))
+fn notification_key(template: &str, org_id: &str, suffix: &str) -> String {
+    format!("notify:{org_id}:{template}:{suffix}")
 }
 
 async fn enqueue_notification(
     pool: &PgPool,
     org_id: &str,
     template: &str,
-    now: DateTime<Utc>,
+    suffix: &str,
     extra: Value,
 ) -> anyhow::Result<()> {
     let mut payload = json!({"org_id": org_id, "template": template});
@@ -834,7 +911,7 @@ async fn enqueue_notification(
             object.insert(key.clone(), value.clone());
         }
     }
-    let key = notification_key(template, org_id, now);
+    let key = notification_key(template, org_id, suffix);
     jobs::enqueue(pool, "notify", payload, None, Some(&key)).await?;
     Ok(())
 }
@@ -847,13 +924,14 @@ pub async fn prepaid_expiry_check(ctx: &AppCtx) -> AppResult<()> {
         let Some(end) = sub.current_period_end else {
             continue;
         };
+        let suffix = end.format("%Y-%m-%d").to_string();
         let days = (end - now).num_days();
         if days > 0 && days <= 1 {
             enqueue_notification(
                 &ctx.pool,
                 &sub.org_id,
                 "prepaid_expiring_1d",
-                now,
+                &suffix,
                 json!({}),
             )
             .await?;
@@ -862,20 +940,21 @@ pub async fn prepaid_expiry_check(ctx: &AppCtx) -> AppResult<()> {
                 &ctx.pool,
                 &sub.org_id,
                 "prepaid_expiring_7d",
-                now,
+                &suffix,
                 json!({}),
             )
             .await?;
         } else if now > end + chrono::Duration::days(quota::PREPAID_GRACE_DAYS) {
-            enqueue_notification(&ctx.pool, &sub.org_id, "read_only", now, json!({})).await?;
+            enqueue_notification(&ctx.pool, &sub.org_id, "read_only", &suffix, json!({})).await?;
         }
     }
     for org in billing::trialing_orgs(&ctx.pool).await? {
+        let suffix = org.trial_ends_at.format("%Y-%m-%d").to_string();
         let days = (org.trial_ends_at - now).num_days();
         if days > 0 && days <= 3 {
-            enqueue_notification(&ctx.pool, &org.id, "trial_ending_3d", now, json!({})).await?;
+            enqueue_notification(&ctx.pool, &org.id, "trial_ending_3d", &suffix, json!({})).await?;
         } else if days <= 0 {
-            enqueue_notification(&ctx.pool, &org.id, "trial_ended", now, json!({})).await?;
+            enqueue_notification(&ctx.pool, &org.id, "trial_ended", &suffix, json!({})).await?;
         }
     }
     Ok(())

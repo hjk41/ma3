@@ -15,6 +15,7 @@ use crate::context::AppCtx;
 use crate::crypto::sha256_hex;
 use crate::error::{AppError, AppResult};
 use crate::ids::new_id;
+use crate::spaces;
 
 /// Access token lifetime.
 pub const ACCESS_TOKEN_TTL_SECS: i64 = 3_600;
@@ -73,6 +74,7 @@ pub async fn find_or_create_grant(
     {
         return Ok(grant);
     }
+    let default_space_id = spaces::default_credential_space_id(ctx, user_id).await?;
     Ok(oauth::insert_grant(
         &ctx.pool,
         &new_id("grant_"),
@@ -80,9 +82,59 @@ pub async fn find_or_create_grant(
         client_id,
         client_name,
         scope,
+        default_space_id.as_deref(),
         ctx.clock.now(),
     )
     .await?)
+}
+
+/// The default space already stored on a user's grant for this client, if any.
+pub async fn grant_default_space(
+    ctx: &AppCtx,
+    user_id: &str,
+    client_id: &str,
+) -> AppResult<Option<String>> {
+    Ok(
+        oauth::find_grant_for_user_client(&ctx.pool, user_id, client_id)
+            .await?
+            .and_then(|grant| grant.default_space_id),
+    )
+}
+
+/// Persist the default write space chosen on the consent page. When no choice
+/// is supplied, keep the grant's current default or pick the org/personal
+/// default for a new credential.
+pub async fn set_grant_default_space(
+    ctx: &AppCtx,
+    user_id: &str,
+    grant_id: &str,
+    reference: Option<&str>,
+) -> AppResult<()> {
+    let space_id = match reference.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(reference) => spaces::resolve_writable_private_for_user(ctx, user_id, reference)
+            .await?
+            .ctx
+            .id
+            .to_string(),
+        None => {
+            let grant = oauth::find_grant(&ctx.pool, grant_id)
+                .await?
+                .ok_or(AppError::NotFound)?;
+            match grant.default_space_id {
+                Some(id) => id,
+                None => spaces::default_credential_space_id(ctx, user_id)
+                    .await?
+                    .ok_or_else(|| {
+                        AppError::Validation(vec![ma3_core::validate::FieldError::new(
+                            "default_space",
+                            "no writable private space is available",
+                        )])
+                    })?,
+            }
+        }
+    };
+    oauth::set_default_space(&ctx.pool, grant_id, &space_id).await?;
+    Ok(())
 }
 
 /// Create a single-use authorization code, returning its plaintext.
@@ -253,14 +305,16 @@ pub async fn authenticate_oauth(ctx: &AppCtx, token: &str) -> AppResult<Option<R
         return Ok(None);
     };
     oauth::touch_grant(&ctx.pool, &row.grant_id, now).await?;
-    Ok(Some(super::build_actor(
+    let mut actor = super::build_actor(
         ctx,
         &user,
         Credential::OAuth {
             grant_id: row.grant_id,
         },
         None,
-    )))
+    );
+    actor.default_space_id = row.grant_default_space_id;
+    Ok(Some(actor))
 }
 
 /// Delete expired sessions, codes, tokens and rate counters.

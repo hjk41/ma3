@@ -130,6 +130,7 @@ pub struct RemoteTransaction {
     pub amount_minor: i64,
     pub currency: Option<Currency>,
     pub subscription_id: Option<String>,
+    pub customer_id: Option<String>,
     pub org_id: Option<String>,
     pub kind: Option<String>,
     pub order_id: Option<String>,

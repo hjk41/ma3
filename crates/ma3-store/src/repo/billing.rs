@@ -47,6 +47,8 @@ pub struct PaymentOrderRow {
     pub org_id: String,
     pub provider: String,
     pub provider_txn_id: Option<String>,
+    pub provider_subscription_id: Option<String>,
+    pub provider_customer_id: Option<String>,
     pub kind: String,
     pub seats: i32,
     pub interval: Option<String>,
@@ -60,9 +62,9 @@ pub struct PaymentOrderRow {
 }
 
 const ORDER_COLUMNS: &str = r#"
-    id, org_id, provider, provider_txn_id, kind, seats, interval,
-    amount_minor, currency, status, period_start, period_end,
-    created_at, paid_at
+    id, org_id, provider, provider_txn_id, provider_subscription_id,
+    provider_customer_id, kind, seats, interval, amount_minor, currency,
+    status, period_start, period_end, created_at, paid_at
 "#;
 
 /// Values for inserting a payment order.
@@ -244,9 +246,9 @@ pub async fn update_seats(
 pub async fn insert_order(pool: &PgPool, order: &NewPaymentOrder) -> Result<()> {
     sqlx::query(
         "INSERT INTO payment_orders \
-         (id, org_id, provider, provider_txn_id, kind, seats, interval, amount_minor, currency, \
-          status, period_start, period_end) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+         (id, org_id, provider, provider_txn_id, provider_subscription_id, provider_customer_id, \
+          kind, seats, interval, amount_minor, currency, status, period_start, period_end) \
+         VALUES ($1,$2,$3,$4,NULL,NULL,$5,$6,$7,$8,$9,$10,$11,$12)",
     )
     .bind(&order.id)
     .bind(&order.org_id)
@@ -293,6 +295,40 @@ pub async fn order_by_txn(pool: &PgPool, txn_id: &str) -> Result<Option<PaymentO
         .bind(txn_id)
         .fetch_optional(pool)
         .await
+}
+
+/// Find a server-created order that produced this provider subscription.
+pub async fn order_by_subscription_id(
+    pool: &PgPool,
+    provider_subscription_id: &str,
+) -> Result<Option<PaymentOrderRow>> {
+    let sql = format!(
+        "SELECT {ORDER_COLUMNS} FROM payment_orders \
+         WHERE provider_subscription_id = $1 ORDER BY created_at DESC LIMIT 1"
+    );
+    sqlx::query_as::<_, PaymentOrderRow>(&sql)
+        .bind(provider_subscription_id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// Record the subscription/customer a server-created order produced.
+pub async fn set_order_subscription(
+    pool: &PgPool,
+    id: &str,
+    provider_subscription_id: &str,
+    provider_customer_id: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE payment_orders SET provider_subscription_id = $2, provider_customer_id = $3 \
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(provider_subscription_id)
+    .bind(provider_customer_id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Find an order by local id.
@@ -382,6 +418,28 @@ pub async fn mark_event_processed(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Mark every pending event for a provider object (subscription / transaction)
+/// as processed. Coalesced webhooks share one reconcile job, so all of them
+/// become "done" together.
+pub async fn mark_events_processed_for_object(
+    pool: &PgPool,
+    provider: &str,
+    object_id: &str,
+    now: DateTime<Utc>,
+) -> Result<u64> {
+    let result = sqlx::query(
+        "UPDATE payment_events SET processed_at = $3, error = NULL \
+         WHERE provider = $1 AND processed_at IS NULL \
+           AND payload->'data'->>'id' = $2",
+    )
+    .bind(provider)
+    .bind(object_id)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
 }
 
 /// Record a reconciliation error on an event.

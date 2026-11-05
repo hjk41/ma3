@@ -5,12 +5,14 @@ use ma3_core::validate::{normalize_handle, validate_handle};
 use ma3_store::repo::users::{self, UserRow};
 use rand::Rng;
 
+use crate::actor::Credential;
 use crate::context::AppCtx;
 use crate::error::{AppError, AppResult};
 use crate::ids::new_id;
 use crate::ports::ExternalIdentity;
+use crate::spaces;
 
-use super::{conflict_on_unique, ensure_personal_space};
+use super::{build_actor, conflict_on_unique, ensure_personal_space};
 
 /// Result of a successful login or signup.
 #[derive(Debug, Clone)]
@@ -174,4 +176,72 @@ pub async fn set_handle(ctx: &AppCtx, user_id: &str, handle: &str) -> AppResult<
         .await
         .map_err(|error| conflict_on_unique(error, "handle is already taken"))?;
     Ok(())
+}
+
+/// The user's default write space id (L1-18).
+pub async fn default_space_id(ctx: &AppCtx, user_id: &str) -> AppResult<Option<String>> {
+    Ok(users::default_space_id(&ctx.pool, user_id).await?)
+}
+
+/// Set the user's default write space. The target must be a private space the
+/// user can write to; setting it clears any pending one-time notice.
+pub async fn set_default_space(
+    ctx: &AppCtx,
+    user_id: &str,
+    reference: &str,
+) -> AppResult<spaces::ResolvedSpace> {
+    let space = spaces::resolve_writable_private_for_user(ctx, user_id, reference).await?;
+    users::set_default_space(&ctx.pool, user_id, Some(space.ctx.id.as_str()), false).await?;
+    Ok(space)
+}
+
+/// Called when a user joins an organization (M3): point default writes at the
+/// org space and queue the one-time notice.
+pub async fn on_joined_org(ctx: &AppCtx, user_id: &str, org_space_id: &str) -> AppResult<()> {
+    let user = users::find_by_id(&ctx.pool, user_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let who = build_actor(
+        ctx,
+        &user,
+        Credential::Session {
+            session_id: "org-join".to_owned(),
+        },
+        None,
+    );
+    let space = spaces::space(ctx, &who, org_space_id).await?;
+    if space.ctx.kind != ma3_core::model::SpaceKind::Org || space.ctx.actor_role.is_none() {
+        return Err(AppError::Validation(vec![
+            ma3_core::validate::FieldError::new(
+                "org_space_id",
+                "must be an organization space the user belongs to",
+            ),
+        ]));
+    }
+    users::set_default_space(&ctx.pool, user_id, Some(org_space_id), true).await?;
+    Ok(())
+}
+
+/// Consume the one-time "default writes changed" notice, returning the display
+/// name of the new default space when it is pending.
+pub async fn pending_default_space_notice(
+    ctx: &AppCtx,
+    user_id: &str,
+) -> AppResult<Option<String>> {
+    let Some(user) = users::find_by_id(&ctx.pool, user_id).await? else {
+        return Ok(None);
+    };
+    if !user.default_space_notice_pending {
+        return Ok(None);
+    }
+    let name = match user.default_space_id.as_deref() {
+        Some(space_id) => ma3_store::repo::spaces::space_for_user(&ctx.pool, space_id, user_id)
+            .await?
+            .map(|row| spaces::to_resolved(row, ctx.clock.now()).map(|space| space.display_name))
+            .transpose()?
+            .unwrap_or_else(|| "your default space".to_owned()),
+        None => "your default space".to_owned(),
+    };
+    users::clear_default_space_notice(&ctx.pool, user_id).await?;
+    Ok(Some(name))
 }

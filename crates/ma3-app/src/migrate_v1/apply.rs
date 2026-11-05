@@ -311,9 +311,11 @@ async fn import_api_keys(
             .context("cannot re-encrypt API key with MA3_SECRET_KEY")?;
         sqlx::query(
             "INSERT INTO api_keys (id, user_id, name, prefix, secret_hash, \
-                                   secret_ciphertext, read_only, space_ids, \
-                                   expires_at, last_used_at, created_at) \
-             VALUES ($1,$2,$3,$4,$5,$6,false,NULL,$7,$8,$9)",
+                                   secret_ciphertext, read_only, default_space_id, \
+                                   space_ids, expires_at, last_used_at, created_at) \
+             VALUES ($1,$2,$3,$4,$5,$6,false, \
+                     (SELECT id FROM spaces WHERE kind = 'personal' AND owner_user_id = $2), \
+                     NULL,$7,$8,$9)",
         )
         .bind(&key.key_id)
         .bind(&key.principal_id)

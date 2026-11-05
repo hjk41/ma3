@@ -51,6 +51,13 @@
         </label>
       {% endfor %}
     </fieldset>
+    <label for="key-default-space">{{ base.t.t("keys.default_space") }}</label>
+    <select id="key-default-space" name="default_space" {% if default_required %}required{% endif %}>
+      {% for space in default_spaces %}
+        <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">{{ base.t.t("keys.default_space_help") }}</p>
     <label for="key-expiry">{{ base.t.t("keys.expiry") }}</label>
     <input id="key-expiry" type="date" name="expiry">
     <p class="help">{{ base.t.t("keys.expiry_help") }}</p>
@@ -90,6 +97,7 @@
           <dt>{{ base.t.t("common.last_used_at") }}</dt><dd>{{ key.last_used }}</dd>
           <dt>{{ base.t.t("keys.last_revealed") }}</dt><dd>{{ key.last_revealed }}</dd>
           <dt>{{ base.t.t("keys.spaces") }}</dt><dd>{{ key.spaces_label }}</dd>
+          <dt>{{ base.t.t("keys.default_space") }}</dt><dd>{{ key.default_space_label }}</dd>
           <dt>{{ base.t.t("keys.expires") }}</dt><dd>{{ key.expires_label }}</dd>
         </dl>
         <div id="reveal-{{ key.id }}" class="reveal-slot"></div>
@@ -113,6 +121,12 @@
                 </label>
               {% endfor %}
             </fieldset>
+            <label for="default-space-{{ key.id }}">{{ base.t.t("keys.default_space") }}</label>
+            <select id="default-space-{{ key.id }}" name="default_space">
+              {% for space in key.edit_default_spaces %}
+                <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
+              {% endfor %}
+            </select>
             <label for="expiry-{{ key.id }}">{{ base.t.t("keys.expiry") }}</label>
             <input id="expiry-{{ key.id }}" type="date" name="expiry" value="{{ key.expiry_date }}">
             <button type="submit" class="button">{{ base.t.t("keys.save") }}</button>

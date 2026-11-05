@@ -412,6 +412,7 @@ fn verify_actor(user_id: &str) -> RequestActor {
             session_id: format!("migrate-v1-verify:{user_id}"),
         },
         client: None,
+        default_space_id: None,
     }
 }
 

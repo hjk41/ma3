@@ -81,12 +81,34 @@ async fn put_sub(
             provider_customer_id: customer.map(ToOwned::to_owned),
             provider_subscription_id: provider_sub.map(ToOwned::to_owned),
             interval: interval.map(|value| value.as_str().to_owned()),
-            currency: currency.map(|value| value.as_str().to_owned()),
+            currency: currency.map(|value| value.code().to_owned()),
             seats,
             status: status.to_owned(),
             current_period_end: period_end,
             cancel_at_period_end: false,
             synced_at: env.clock.now(),
+        },
+    )
+    .await
+    .unwrap();
+}
+
+async fn insert_subscription_order(env: &Env, org_id: &str, order_id: &str, txn_id: &str) {
+    repo::insert_order(
+        env.pool(),
+        &NewPaymentOrder {
+            id: order_id.to_owned(),
+            org_id: org_id.to_owned(),
+            provider: "paddle".to_owned(),
+            provider_txn_id: Some(txn_id.to_owned()),
+            kind: "subscription".to_owned(),
+            seats: 2,
+            interval: Some("month".to_owned()),
+            amount_minor: 9_800,
+            currency: "CNY".to_owned(),
+            status: "created".to_owned(),
+            period_start: None,
+            period_end: None,
         },
     )
     .await
@@ -359,6 +381,7 @@ async fn prepaid_transaction_extends_period_once(pool: PgPool) {
         amount_minor: 14_700,
         currency: Some(Currency::Cny),
         subscription_id: None,
+        customer_id: None,
         org_id: Some(org_id.clone()),
         kind: Some("prepaid_term".to_owned()),
         order_id: Some("ord_prepaid".to_owned()),
@@ -525,6 +548,22 @@ async fn lifecycle_trial_past_due_cancel_resubscribe(pool: PgPool) {
     assert_eq!(state, OrgState::Trialing);
     billing::check_can_add_member(&ctx, &org_id).await.unwrap();
 
+    insert_subscription_order(&env, &org_id, "ord_lifecycle", "txn_lifecycle").await;
+    fake.set_transaction(RemoteTransaction {
+        id: "txn_lifecycle".to_owned(),
+        status: "completed".to_owned(),
+        amount_minor: 9_800,
+        currency: Some(Currency::Cny),
+        subscription_id: Some("sub_1".to_owned()),
+        customer_id: Some("ctm_1".to_owned()),
+        org_id: Some(org_id.clone()),
+        kind: Some("subscription".to_owned()),
+        order_id: Some("ord_lifecycle".to_owned()),
+    });
+    billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_lifecycle"}))
+        .await
+        .unwrap();
+
     fake.set_subscription(remote(&org_id, "active", 2, Interval::Month, Currency::Cny));
     billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_1"}))
         .await
@@ -663,4 +702,252 @@ async fn reconcile_all_enqueues_each_subscription_once(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(payload["subscription_id"], "sub_all");
+}
+
+#[sqlx::test(migrations = false)]
+async fn attacker_custom_data_cannot_bind_a_victim_org(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "victim").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Cny),
+        None,
+        Some("sub_victim"),
+        Some("ctm_victim"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    let ctx = ctx_with_fake(&env, fake.clone());
+
+    // A subscription that only claims the victim org in custom_data, with no
+    // server-created order, must not resolve.
+    fake.set_subscription(RemoteSubscription {
+        id: "sub_attacker".to_owned(),
+        status: "canceled".to_owned(),
+        seats: 2,
+        current_period_end: None,
+        cancel_at_period_end: false,
+        customer_id: Some("ctm_attacker".to_owned()),
+        currency: Some(Currency::Cny),
+        interval: Some(Interval::Month),
+        price_id: None,
+        org_id: Some(org_id.clone()),
+    });
+    assert!(
+        billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_attacker"}))
+            .await
+            .is_err()
+    );
+
+    // Same for a transaction we never created.
+    fake.set_transaction(RemoteTransaction {
+        id: "txn_attacker".to_owned(),
+        status: "completed".to_owned(),
+        amount_minor: 1,
+        currency: Some(Currency::Cny),
+        subscription_id: Some("sub_attacker".to_owned()),
+        customer_id: Some("ctm_attacker".to_owned()),
+        org_id: Some(org_id.clone()),
+        kind: Some("subscription".to_owned()),
+        order_id: None,
+    });
+    billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_attacker"}))
+        .await
+        .unwrap();
+
+    let row = repo::subscription(env.pool(), &org_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, "active");
+    assert_eq!(row.provider_subscription_id.as_deref(), Some("sub_victim"));
+    let orders: i64 = sqlx::query_scalar("SELECT count(*) FROM payment_orders")
+        .fetch_one(env.pool())
+        .await
+        .unwrap();
+    assert_eq!(orders, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn second_subscription_cannot_replace_a_live_one(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "secondsub").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Cny),
+        None,
+        Some("sub_first"),
+        Some("ctm_1"),
+    )
+    .await;
+    insert_subscription_order(&env, &org_id, "ord_second", "txn_second").await;
+    repo::set_order_subscription(env.pool(), "ord_second", "sub_second", Some("ctm_1"))
+        .await
+        .unwrap();
+    let fake = Arc::new(FakePaymentProvider::new());
+    let ctx = ctx_with_fake(&env, fake.clone());
+    fake.set_subscription(RemoteSubscription {
+        id: "sub_second".to_owned(),
+        status: "active".to_owned(),
+        seats: 2,
+        current_period_end: None,
+        cancel_at_period_end: false,
+        customer_id: Some("ctm_1".to_owned()),
+        currency: Some(Currency::Cny),
+        interval: Some(Interval::Month),
+        price_id: None,
+        org_id: Some(org_id.clone()),
+    });
+
+    billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_second"}))
+        .await
+        .unwrap();
+
+    let row = repo::subscription(env.pool(), &org_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.provider_subscription_id.as_deref(), Some("sub_first"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn custom_data_org_mismatch_is_rejected_without_writing(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "mismatch").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Cny),
+        None,
+        Some("sub_1"),
+        Some("ctm_1"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    let ctx = ctx_with_fake(&env, fake.clone());
+    fake.set_subscription(remote(
+        "org_someone_else",
+        "canceled",
+        2,
+        Interval::Month,
+        Currency::Cny,
+    ));
+
+    assert!(
+        billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_1"}))
+            .await
+            .is_err()
+    );
+    let row = repo::subscription(env.pool(), &org_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, "active");
+}
+
+#[sqlx::test(migrations = false)]
+async fn past_due_notification_fires_only_on_transition(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "notifyonce").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Cny),
+        Some(env.clock.now() + Duration::days(20)),
+        Some("sub_1"),
+        Some("ctm_1"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    fake.set_subscription(remote(
+        &org_id,
+        "past_due",
+        2,
+        Interval::Month,
+        Currency::Cny,
+    ));
+    let ctx = ctx_with_fake(&env, fake);
+
+    billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_1"}))
+        .await
+        .unwrap();
+    billing::reconcile_payment(&ctx, &json!({"subscription_id": "sub_1"}))
+        .await
+        .unwrap();
+
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM jobs \
+         WHERE kind = 'notify' AND payload->>'template' = 'payment_failed'",
+    )
+    .fetch_one(env.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_reconcile_marks_all_coalesced_events_processed(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "coalesce").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Cny),
+        None,
+        Some("sub_1"),
+        Some("ctm_1"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    fake.set_subscription(remote(&org_id, "active", 2, Interval::Month, Currency::Cny));
+    let ctx = ctx_with_fake(&env, fake);
+
+    for event_id in ["evt_coalesce_1", "evt_coalesce_2"] {
+        let body = format!(
+            r#"{{"event_id":"{event_id}","event_type":"subscription.updated","data":{{"id":"sub_1"}}}}"#
+        );
+        billing::handle_webhook(&ctx, &http::HeaderMap::new(), body.as_bytes())
+            .await
+            .unwrap();
+    }
+    let payload: serde_json::Value =
+        sqlx::query_scalar("SELECT payload FROM jobs WHERE kind = 'reconcile_payment'")
+            .fetch_one(env.pool())
+            .await
+            .unwrap();
+    billing::reconcile_payment(&ctx, &payload).await.unwrap();
+
+    let pending: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM payment_events WHERE processed_at IS NULL")
+            .fetch_one(env.pool())
+            .await
+            .unwrap();
+    assert_eq!(pending, 0);
 }

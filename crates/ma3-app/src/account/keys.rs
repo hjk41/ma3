@@ -92,6 +92,7 @@ pub async fn create_key(
     name: &str,
     read_only: bool,
     space_ids: Option<Vec<String>>,
+    default_space: Option<String>,
     expires_at: Option<DateTime<Utc>>,
 ) -> AppResult<CreatedKey> {
     require_session(who)?;
@@ -103,6 +104,23 @@ pub async fn create_key(
     if let Some(ids) = &space_ids {
         validate_space_ids(ctx, who, ids).await?;
     }
+    let default_space_id = match default_space
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(reference) => Some(
+            spaces::resolve_writable_private_for_user(ctx, who.user_id(), reference)
+                .await?
+                .ctx
+                .id
+                .to_string(),
+        ),
+        None => {
+            let writable = spaces::writable_private_spaces(ctx, who).await?;
+            spaces::new_credential_default(&writable).map(|space| space.ctx.id.to_string())
+        }
+    };
 
     let plaintext = generate_plaintext();
     let secret_hash = sha256_hex(&plaintext);
@@ -118,6 +136,7 @@ pub async fn create_key(
         &secret_hash,
         &ciphertext,
         read_only,
+        default_space_id.as_deref(),
         space_ids.as_deref(),
         expires_at,
         now,
@@ -157,6 +176,7 @@ pub async fn reveal_key(ctx: &AppCtx, who: &RequestActor, key_id: &str) -> AppRe
 }
 
 /// Update a key's name, restriction and expiry. Session-only.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_key(
     ctx: &AppCtx,
     who: &RequestActor,
@@ -164,18 +184,34 @@ pub async fn update_key(
     name: &str,
     read_only: bool,
     space_ids: Option<Vec<String>>,
+    default_space: Option<String>,
     expires_at: Option<DateTime<Utc>>,
 ) -> AppResult<ApiKeyRow> {
     require_session(who)?;
     if let Some(ids) = &space_ids {
         validate_space_ids(ctx, who, ids).await?;
     }
+    let default_space_id = match default_space
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(reference) => Some(
+            spaces::resolve_writable_private_for_user(ctx, who.user_id(), reference)
+                .await?
+                .ctx
+                .id
+                .to_string(),
+        ),
+        None => None,
+    };
     credentials::update(
         &ctx.pool,
         key_id,
         who.user_id(),
         name.trim(),
         read_only,
+        default_space_id.as_deref(),
         space_ids.as_deref(),
         expires_at,
     )
@@ -218,7 +254,7 @@ pub async fn authenticate_key(ctx: &AppCtx, plaintext: &str) -> AppResult<Option
         None
     };
 
-    let actor = super::build_actor(
+    let mut actor = super::build_actor(
         ctx,
         &user,
         Credential::ApiKey {
@@ -226,6 +262,7 @@ pub async fn authenticate_key(ctx: &AppCtx, plaintext: &str) -> AppResult<Option
         },
         restriction,
     );
+    actor.default_space_id = key.default_space_id.clone();
     credentials::touch_used(&ctx.pool, &key.id, now).await?;
     Ok(Some(actor))
 }

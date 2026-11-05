@@ -86,6 +86,7 @@ pub fn actor(user_id: &str) -> RequestActor {
             session_id: format!("session-{user_id}"),
         },
         client: Some("test@1.0".to_owned()),
+        default_space_id: None,
     }
 }
 

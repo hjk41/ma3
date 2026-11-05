@@ -306,3 +306,66 @@ async fn fail_sets_future_run_at_and_marks_dead_at_max_attempts(pool: PgPool) {
     assert!(done_at.is_some(), "job must be dead after max attempts");
     assert_eq!(last_error.as_deref(), Some("dead"));
 }
+
+#[sqlx::test(migrations = false)]
+async fn default_space_migration_backfills_existing_api_keys(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+
+    // Simulate a database that stopped before 0003.
+    sqlx::query("ALTER TABLE api_keys DROP COLUMN default_space_id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE oauth_grants DROP COLUMN default_space_id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE users DROP COLUMN default_space_notice_pending")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE users DROP COLUMN default_space_id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 3")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO users (id, handle, display_name) VALUES ('user:old', 'old', 'Old')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO spaces (id, kind, owner_user_id) VALUES ('sp_old', 'personal', 'user:old')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO api_keys (id, user_id, name, prefix, secret_hash, secret_ciphertext) \
+         VALUES ('key_old', 'user:old', 'old', 'ma3k_old…', 'hash', $1)",
+    )
+    .bind(b"ciphertext".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    ma3_store::migrate(&pool).await.unwrap();
+
+    let default: Option<String> =
+        sqlx::query_scalar("SELECT default_space_id FROM api_keys WHERE id = 'key_old'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(default.as_deref(), Some("sp_old"));
+    let (user_default, pending): (Option<String>, bool) = sqlx::query_as(
+        "SELECT default_space_id, default_space_notice_pending FROM users WHERE id = 'user:old'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(user_default, None);
+    assert!(!pending);
+}

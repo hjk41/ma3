@@ -20,6 +20,7 @@
       <nav class="topnav" aria-label="{{ base.t.t("nav.main") }}">
         <a href="/connect">{{ base.t.t("nav.connect") }}</a>
         {% if base.logged_in %}<a href="/settings/keys">{{ base.t.t("nav.keys") }}</a>{% endif %}
+        {% if base.logged_in %}<a href="/settings/profile">{{ base.t.t("nav.profile") }}</a>{% endif %}
       </nav>
       <div class="topbar-actions">
         <span class="locale-switch">
@@ -40,10 +41,22 @@
     </div>
   </header>
   <main class="page">
+    {% if base.notice != "" %}
+      <div class="alert alert-success" role="status">{{ base.notice }}</div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">
-    <div class="footer-inner">{{ base.t.t("footer.text") }}</div>
+    <div class="footer-inner">
+      <nav class="footer-links" aria-label="{{ base.t.t("footer.links") }}">
+        <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
+        <a href="/terms">{{ base.t.t("footer.terms") }}</a>
+        <a href="/privacy">{{ base.t.t("footer.privacy") }}</a>
+        <a href="/refund">{{ base.t.t("footer.refund") }}</a>
+        <a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>
+      </nav>
+      <div class="footer-text">{{ base.t.t("footer.text") }}</div>
+    </div>
   </footer>
 </body>
 </html>

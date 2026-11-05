@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Refund Policy — {{ info.operator }}{% endblock %}
+{% block content %}
+<article class="legal-doc">
+  {% if info.draft %}<div class="alert alert-warning draft-banner" role="status">Draft — pending legal review</div>{% endif %}
+  <header class="legal-header">
+    <h1>Refund Policy</h1>
+    <p class="legal-meta">Effective date: {{ info.effective }}</p>
+    <p class="legal-meta">Operator: {{ info.operator }} · Contact: <a href="mailto:{{ info.contact }}">{{ info.contact }}</a></p>
+  </header>
+
+  <h2>New subscriptions</h2>
+  <p>You get a full refund if you request it within 14 days of the first payment for a subscription.</p>
+
+  <h2>Renewals</h2>
+  <p>A renewal is refundable within 14 days of the renewal charge if the organization has not written any records since the renewal. If records have been written, you can still cancel at any time and keep access until the end of the paid period; the renewal itself is not refunded.</p>
+
+  <h2>WeChat Pay prepayments</h2>
+  <p>WeChat Pay is a one-time prepayment for a month or a year. It is refundable within 14 days of payment if it has not been used. After that we do not offer partial refunds.</p>
+
+  <h2>Seat additions</h2>
+  <p>Seat additions are prorated by Paddle and follow the same rules as the subscription they extend.</p>
+
+  <h2>How to request a refund</h2>
+  <p>Email <a href="mailto:{{ info.contact }}">{{ info.contact }}</a> or contact Paddle through the receipt you received. Refunds are processed by Paddle, the Merchant of Record, to the original payment method.</p>
+</article>
+{% endblock %}

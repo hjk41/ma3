@@ -21,6 +21,9 @@ pub struct PageBase {
     pub csrf: String,
     pub handle: String,
     pub logged_in: bool,
+    pub contact_email: String,
+    /// One-time notice rendered as a banner, if any.
+    pub notice: String,
 }
 
 impl PageBase {
@@ -32,6 +35,8 @@ impl PageBase {
             csrf: String::new(),
             handle: String::new(),
             logged_in: false,
+            contact_email: String::new(),
+            notice: String::new(),
         }
     }
 }
@@ -83,6 +88,7 @@ pub async fn page_base(
 ) -> PageBase {
     let locale = resolve_locale(ctx, headers, lang, actor).await;
     let mut base = PageBase::anonymous(locale);
+    base.contact_email = ctx.config.contact_email.clone();
     let Some(actor) = actor.filter(|actor| is_session(actor)) else {
         return base;
     };
@@ -91,6 +97,12 @@ pub async fn page_base(
         .await
         .unwrap_or_default();
     base.csrf = session_csrf(ctx, headers).await;
+    if let Ok(Some(space_name)) = account::pending_default_space_notice(ctx, actor.user_id()).await
+    {
+        base.notice = base
+            .t
+            .format("settings.default_notice", &[("space", &space_name)]);
+    }
     base
 }
 

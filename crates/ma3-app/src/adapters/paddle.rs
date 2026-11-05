@@ -186,7 +186,7 @@ impl PaymentProvider for PaddleProvider {
                 "kind": "subscription",
                 "plan": "team",
                 "interval": interval.as_str(),
-                "currency": currency.as_str(),
+                "currency": currency.code(),
             },
             "collection_mode": "automatic",
         }))
@@ -232,7 +232,7 @@ impl PaymentProvider for PaddleProvider {
                             "description": description,
                             "unit_price": {
                                 "amount": order.amount_minor.to_string(),
-                                "currency_code": order.currency.as_str(),
+                                "currency_code": order.currency.code(),
                             },
                             "product_id": product_id,
                         }
@@ -449,6 +449,10 @@ fn parse_transaction(response: &Value) -> PortResult<RemoteTransaction> {
         currency,
         subscription_id: data
             .get("subscription_id")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
+        customer_id: data
+            .get("customer_id")
             .and_then(Value::as_str)
             .map(ToOwned::to_owned),
         org_id: data

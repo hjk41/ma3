@@ -18,7 +18,10 @@ pub use sessions::{
     CreatedSession, SESSION_COOKIE_NAME, SessionCookie, authenticate_session, create_session,
     revoke_session,
 };
-pub use users::{LoginOutcome, login_or_signup, profile, set_handle};
+pub use users::{
+    LoginOutcome, default_space_id, login_or_signup, on_joined_org, pending_default_space_notice,
+    profile, set_default_space, set_handle,
+};
 
 use ma3_core::model::UserId;
 use ma3_core::policy::{Actor, Restriction};
@@ -44,6 +47,7 @@ pub fn build_actor(
         },
         credential,
         client: None,
+        default_space_id: None,
     }
 }
 
