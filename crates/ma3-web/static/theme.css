@@ -570,3 +570,62 @@ th.sortable a:hover { color: var(--accent, #0969da); }
   .hero h1 { font-size: 27px; }
   .meta-grid { grid-template-columns: 1fr; }
 }
+
+/* ── pricing and legal pages (M3-B) ──────────────────────── */
+.pricing-header { align-items: center; }
+.currency-toggle {
+  display: inline-flex; border: 1px solid var(--border); border-radius: 999px;
+  overflow: hidden; background: var(--surface);
+}
+.currency-option {
+  padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted);
+  text-decoration: none;
+}
+.currency-option:hover { background: var(--surface-muted); text-decoration: none; }
+.currency-option.active { background: var(--accent); color: #fff; }
+.pricing-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+  align-items: stretch; margin: 18px 0;
+}
+.price-card { margin: 0; display: flex; flex-direction: column; }
+.price-card-featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.price-card h2 { margin: 0 0 8px; font-size: 20px; }
+.price-amount {
+  font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1;
+  margin: 4px 0 8px;
+}
+.price-period, .price-other { font-size: 14px; font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+.price-note, .price-other-line { color: var(--text-muted); font-size: 13px; margin: 6px 0; }
+.price-other-line { padding-top: 6px; border-top: 1px dashed var(--border-muted); }
+.price-features { margin: 12px 0 16px; padding-left: 20px; color: var(--text-subtle); }
+.price-features li { margin: 7px 0; }
+.price-cta { margin-top: auto; text-align: center; justify-content: center; }
+.pricing-section { margin: 18px 0; }
+.pricing-section h2 { margin-top: 0; }
+.payment-methods li { margin: 10px 0; }
+.merchant-notice {
+  margin: 18px 0; background: var(--surface-muted); color: var(--text-subtle);
+  font-size: 13px;
+}
+.merchant-notice p { margin: 0; }
+.faq h3 { margin: 18px 0 4px; font-size: 14px; }
+.faq p { margin: 0; color: var(--text-subtle); }
+.legal-doc {
+  max-width: 820px; margin: 0 auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 28px 34px 36px; box-shadow: var(--shadow-sm);
+}
+.legal-header { border-bottom: 1px solid var(--border-muted); padding-bottom: 16px; margin-bottom: 20px; }
+.legal-header h1 { margin: 0 0 8px; font-size: 28px; }
+.legal-meta { margin: 4px 0; color: var(--text-muted); font-size: 13px; }
+.legal-doc h2 { font-size: 17px; margin: 28px 0 8px; }
+.legal-doc p, .legal-doc li { color: var(--text-subtle); line-height: 1.65; }
+.legal-doc ul { padding-left: 22px; }
+.legal-doc li { margin: 6px 0; }
+.draft-banner { margin-bottom: 20px; font-weight: 600; }
+.footer-links { margin-bottom: 8px; }
+.footer-text { color: var(--text-muted); }
+@media (max-width: 900px) {
+  .pricing-grid { grid-template-columns: 1fr; }
+  .legal-doc { padding: 22px 20px 28px; }
+}

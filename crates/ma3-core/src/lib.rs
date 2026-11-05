@@ -3,6 +3,7 @@
 pub mod error;
 pub mod lifecycle;
 pub mod model;
+pub mod plans;
 pub mod policy;
 pub mod quota;
 pub mod ranking;

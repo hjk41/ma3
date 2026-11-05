@@ -21,6 +21,7 @@ pub struct PageBase {
     pub csrf: String,
     pub handle: String,
     pub logged_in: bool,
+    pub contact_email: String,
 }
 
 impl PageBase {
@@ -32,6 +33,7 @@ impl PageBase {
             csrf: String::new(),
             handle: String::new(),
             logged_in: false,
+            contact_email: String::new(),
         }
     }
 }
@@ -83,6 +85,7 @@ pub async fn page_base(
 ) -> PageBase {
     let locale = resolve_locale(ctx, headers, lang, actor).await;
     let mut base = PageBase::anonymous(locale);
+    base.contact_email = ctx.config.contact_email.clone();
     let Some(actor) = actor.filter(|actor| is_session(actor)) else {
         return base;
     };

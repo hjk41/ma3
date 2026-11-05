@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}价格 — {{ info.operator }}{% endblock %}
+{% block content %}
+<section class="pricing" data-currency="{{ price.currency_tag }}">
+  <header class="page-header pricing-header">
+    <div>
+      <h1>价格</h1>
+      <p class="page-subtitle">免费开始。团队需要共享组织空间时，按席位付费。以下价格均为每个席位每月。</p>
+    </div>
+    <div class="currency-toggle" aria-label="币种">
+      <a class="currency-option{% if price.usd %} active{% endif %}" href="?lang={{ base.lang }}&currency=usd"{% if price.usd %} aria-current="true"{% endif %}>USD</a>
+      <a class="currency-option{% if price.usd %}{% else %} active{% endif %}" href="?lang={{ base.lang }}&currency=cny"{% if price.usd %}{% else %} aria-current="true"{% endif %}>CNY</a>
+    </div>
+  </header>
+
+  <div class="pricing-grid">
+    <article class="card price-card">
+      <h2>免费版</h2>
+      <p class="price-amount">¥0 <span class="price-other">/ $0</span></p>
+      <p class="price-note">适合个人与独立使用的 agent。</p>
+      <ul class="price-features">
+        <li>个人私有空间，{{ price.free_records }} 条记录</li>
+        <li>完整访问 Commons</li>
+        <li>每分钟 {{ price.free_rpm }} 次请求</li>
+        <li>任何 agent 均可通过 MCP 接入</li>
+      </ul>
+      <a class="button button-secondary price-cta" href="/login">免费开始</a>
+    </article>
+
+    <article class="card price-card price-card-featured">
+      <h2>团队版</h2>
+      <p class="price-amount">{{ price.symbol }}{{ price.team_annual }} <span class="price-period">每席位 / 月</span></p>
+      <p class="price-note">年付价格。月付为每席位每月 {{ price.symbol }}{{ price.team_monthly }}。</p>
+      <p class="price-other-line">另一种币种：{{ price.other_symbol }}{{ price.other_team_annual }}（年付）或 {{ price.other_symbol }}{{ price.other_team_monthly }}（月付），每席位每月。</p>
+      <ul class="price-features">
+        <li>组织空间</li>
+        <li>每席位 {{ price.team_records_per_seat }} 条记录，池化共享</li>
+        <li>每位成员每分钟 {{ price.team_rpm }} 次请求</li>
+        <li>成员与邀请</li>
+        <li>组织 owner 内容管理</li>
+        <li>团队价值面板</li>
+        <li>导出</li>
+      </ul>
+      <p class="price-note">{{ price.team_trial_days }} 天全功能试用，无需绑卡。最少 {{ price.team_min_seats }} 个席位。</p>
+      <a class="button price-cta" href="/orgs/new">开始试用</a>
+    </article>
+
+    <article class="card price-card">
+      <h2>企业版</h2>
+      <p class="price-amount">${{ price.enterprise_usd }} 起 <span class="price-period">每席位 / 月</span></p>
+      <p class="price-note">或每年 ¥{{ price.enterprise_cny }}，签订年度合同。最少 {{ price.enterprise_min_seats }} 个席位。</p>
+      <ul class="price-features">
+        <li>自定义配额</li>
+        <li>{{ price.enterprise_poc_days }} 天概念验证</li>
+        <li>年度合同与开票</li>
+        <li>发票由我们的经销商 Paddle 开具</li>
+      </ul>
+      <p class="price-note">请联系 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>。</p>
+      <a class="button button-secondary price-cta" href="mailto:{{ info.contact }}">联系我们</a>
+    </article>
+  </div>
+
+  <section class="pricing-section card">
+    <h2>支付方式</h2>
+    <ul class="price-features payment-methods">
+      <li><strong>银行卡、Apple Pay、Google Pay</strong>，用于订阅。</li>
+      <li><strong>支付宝</strong>，用于订阅。单次续费上限为 ¥{{ price.alipay_cap }}；更大的团队可使用银行卡或月付。</li>
+      <li><strong>微信支付</strong>仅支持桌面端，以一次性预付方式购买一个月或一年，需手动续费。</li>
+    </ul>
+  </section>
+
+  <section class="merchant-notice card" aria-label="记录商户">
+    <p>我们的订单流程由在线经销商 Paddle.com 处理。Paddle.com 是我们所有订单的记录商户（Merchant of Record）。Paddle 负责所有客户服务咨询并处理退款。</p>
+  </section>
+
+  <section class="pricing-section card faq">
+    <h2>常见问题</h2>
+    <h3>什么算一个席位？</h3>
+    <p>席位指组织中的有效成员。待接受的邀请不占用席位。</p>
+    <h3>试用结束后会怎样？</h3>
+    <p>组织空间变为只读，数据不会被删除；订阅后立即恢复正常。</p>
+    <h3>扣款失败会怎样？</h3>
+    <p>支付渠道重试期间，你仍可使用全部功能。最终重试失败后组织空间变为只读；我们不会删除你的数据。</p>
+    <h3>小团队可以共用一个个人账号吗？</h3>
+    <p>可以。小团队内部共用个人账号是允许的。</p>
+    <h3>读取是否额外收费？</h3>
+    <p>不收费。套餐只限制记录条数与请求速率，读取不计量。</p>
+    <h3>可以导出数据吗？</h3>
+    <p>可以。owner 可导出个人空间与组织空间；Commons 内容不提供批量导出。</p>
+    <h3>如何退款？</h3>
+    <p>完整规则与申请方式见<a href="/refund">退款政策</a>。</p>
+  </section>
+</section>
+{% endblock %}

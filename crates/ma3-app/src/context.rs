@@ -39,6 +39,14 @@ pub struct AppConfig {
     pub service_version: Option<String>,
     /// `MA3_METRICS_TOKEN`; when set, `/metrics` also accepts this Bearer token.
     pub metrics_token: Option<String>,
+    /// Operator identity shown on the legal pages.
+    pub legal_operator_name: String,
+    /// Contact address shown on the legal and pricing pages.
+    pub contact_email: String,
+    /// Effective date shown on the legal pages.
+    pub legal_effective_date: String,
+    /// Whether legal pages show the "draft — pending legal review" banner.
+    pub legal_draft: bool,
 }
 
 impl AppConfig {
@@ -54,6 +62,10 @@ impl AppConfig {
             dedupe_warn: 0.80,
             service_version: None,
             metrics_token: None,
+            legal_operator_name: "ma3".to_owned(),
+            contact_email: "support@ma3.io".to_owned(),
+            legal_effective_date: "2026-11-05".to_owned(),
+            legal_draft: true,
         }
     }
 

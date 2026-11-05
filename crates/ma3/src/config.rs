@@ -136,6 +136,10 @@ pub struct Config {
     pub metrics_token: Option<String>,
     pub commons_enabled: bool,
     pub log_format_json: bool,
+    pub legal_operator_name: String,
+    pub contact_email: String,
+    pub legal_effective_date: String,
+    pub legal_draft: bool,
     pub authing: Option<AuthingConfig>,
     pub oidc: Option<OidcConfig>,
     pub embedding: Option<EmbeddingConfig>,
@@ -226,6 +230,17 @@ impl Config {
             .map(|raw| raw.eq_ignore_ascii_case("json"))
             .unwrap_or(false);
 
+        let legal_operator_name =
+            get("MA3_LEGAL_OPERATOR_NAME")?.unwrap_or_else(|| "ma3".to_owned());
+        let contact_email =
+            get("MA3_CONTACT_EMAIL")?.unwrap_or_else(|| "support@ma3.io".to_owned());
+        let legal_effective_date =
+            get("MA3_LEGAL_EFFECTIVE_DATE")?.unwrap_or_else(|| "2026-11-05".to_owned());
+        let legal_draft = match get("MA3_LEGAL_DRAFT")? {
+            Some(raw) => parse_bool("MA3_LEGAL_DRAFT", &raw)?,
+            None => true,
+        };
+
         let authing = load_authing(get)?;
         let oidc = load_oidc(get)?;
         let embedding = load_embedding(get)?;
@@ -245,6 +260,10 @@ impl Config {
             metrics_token,
             commons_enabled,
             log_format_json,
+            legal_operator_name,
+            contact_email,
+            legal_effective_date,
+            legal_draft,
             authing,
             oidc,
             embedding,
@@ -283,6 +302,10 @@ impl Config {
             dedupe_warn: 0.80,
             service_version: self.service_version.clone(),
             metrics_token: self.metrics_token.clone(),
+            legal_operator_name: self.legal_operator_name.clone(),
+            contact_email: self.contact_email.clone(),
+            legal_effective_date: self.legal_effective_date.clone(),
+            legal_draft: self.legal_draft,
         })
     }
 
@@ -301,6 +324,10 @@ impl Config {
             "metrics_token": if self.metrics_token.is_some() { "<set>" } else { "<unset>" },
             "commons_enabled": self.commons_enabled,
             "log_format": if self.log_format_json { "json" } else { "pretty" },
+            "legal_operator_name": self.legal_operator_name,
+            "contact_email": self.contact_email,
+            "legal_effective_date": self.legal_effective_date,
+            "legal_draft": self.legal_draft,
             "authing": self.authing.as_ref().map(|c| json!({
                 "issuer": c.issuer,
                 "client_id": c.client_id,
@@ -625,6 +652,41 @@ mod tests {
         .expect("config");
         assert_eq!(config.reported_version(), "2.0.0+abc");
         assert_eq!(config.metrics_token.as_deref(), Some("scrape-me"));
+    }
+
+    #[test]
+    fn legal_config_has_operator_defaults() {
+        let config = load(&base(&[])).expect("config");
+        assert_eq!(config.legal_operator_name, "ma3");
+        assert_eq!(config.contact_email, "support@ma3.io");
+        assert_eq!(config.legal_effective_date, "2026-11-05");
+        assert!(config.legal_draft);
+    }
+
+    #[test]
+    fn legal_config_reads_overrides() {
+        let config = load(&base(&[
+            ("MA3_LEGAL_OPERATOR_NAME", "Acme Ops"),
+            ("MA3_CONTACT_EMAIL", "legal@acme.test"),
+            ("MA3_LEGAL_EFFECTIVE_DATE", "2027-01-02"),
+            ("MA3_LEGAL_DRAFT", "false"),
+        ]))
+        .expect("config");
+        assert_eq!(config.legal_operator_name, "Acme Ops");
+        assert_eq!(config.contact_email, "legal@acme.test");
+        assert_eq!(config.legal_effective_date, "2027-01-02");
+        assert!(!config.legal_draft);
+
+        let app = config.app_config().expect("app config");
+        assert_eq!(app.legal_operator_name, "Acme Ops");
+        assert_eq!(app.contact_email, "legal@acme.test");
+        assert_eq!(app.legal_effective_date, "2027-01-02");
+        assert!(!app.legal_draft);
+    }
+
+    #[test]
+    fn legal_draft_rejects_non_booleans() {
+        assert!(load(&base(&[("MA3_LEGAL_DRAFT", "maybe")])).is_err());
     }
 
     #[test]
