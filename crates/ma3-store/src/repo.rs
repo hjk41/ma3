@@ -6,6 +6,7 @@ pub mod flags;
 pub mod jobs;
 pub mod links;
 pub mod oauth;
+pub mod orgs;
 pub mod rate;
 pub mod records;
 pub mod reputation;

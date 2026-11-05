@@ -20,6 +20,12 @@
         <a href="/connect">{{ base.t.t("nav.connect") }}</a>
         {% if base.logged_in %}<a href="/settings/keys">{{ base.t.t("nav.keys") }}</a>{% endif %}
         {% if base.logged_in %}<a href="/settings/profile">{{ base.t.t("nav.profile") }}</a>{% endif %}
+        {% if base.logged_in %}
+          <span class="nav-group">
+            <a href="/orgs/new">{{ base.t.t("nav.new_org") }}</a>
+            {% for org in base.orgs %}<a href="/orgs/{{ org.slug }}">{{ org.name }}</a>{% endfor %}
+          </span>
+        {% endif %}
       </nav>
       <div class="topbar-actions">
         <span class="locale-switch">

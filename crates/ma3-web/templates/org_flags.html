@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — {{ base.t.t("orgs.flags") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ name }}</h1>
+  <nav class="subnav">
+    <a href="/orgs/{{ slug }}">{{ base.t.t("common.back") }}</a>
+    <a href="/orgs/{{ slug }}/members">{{ base.t.t("orgs.members") }}</a>
+  </nav>
+  <p class="muted">{{ base.t.t("orgs.flags_subtitle") }}</p>
+</header>
+
+{% if flags.is_empty() %}
+  <p class="muted">{{ base.t.t("orgs.no_flags") }}</p>
+{% else %}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>{{ base.t.t("orgs.record") }}</th>
+        <th>{{ base.t.t("orgs.reporter") }}</th>
+        <th>{{ base.t.t("orgs.reason") }}</th>
+        <th>{{ base.t.t("common.note") }}</th>
+        <th>{{ base.t.t("common.created_at") }}</th>
+        <th>{{ base.t.t("common.actions") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for flag in flags %}
+        <tr>
+          <td><a href="/r/{{ flag.record_id }}">{{ flag.record_title }}</a> <span class="badge">{{ flag.record_status }}</span></td>
+          <td>@{{ flag.reporter }}</td>
+          <td>{{ flag.reason }}</td>
+          <td>{{ flag.note }}</td>
+          <td>{{ flag.created }}</td>
+          <td class="flag-actions">
+            <form method="post" action="/orgs/{{ slug }}/flags/{{ flag.id }}/hide" hx-confirm="{{ base.t.t("orgs.hide_confirm") }}" data-confirm="{{ base.t.t("orgs.hide_confirm") }}">
+              <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+              <button type="submit" class="button button-small button-danger">{{ base.t.t("orgs.hide") }}</button>
+            </form>
+            <form method="post" action="/orgs/{{ slug }}/flags/{{ flag.id }}/dismiss">
+              <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+              <button type="submit" class="button button-small button-secondary">{{ base.t.t("orgs.dismiss") }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+{% endblock %}

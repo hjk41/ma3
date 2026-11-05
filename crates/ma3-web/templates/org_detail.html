@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ org.name }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ org.name }}</h1>
+  <p class="record-meta">
+    <span class="badge badge-{{ org.state_code }}">{{ org.state_label }}</span>
+    {% if org.state_detail != "" %}<span class="muted">{{ org.state_detail }}</span>{% endif %}
+  </p>
+  {% if org.is_owner %}<p><a href="/orgs/{{ org.slug }}/billing">{{ base.t.t("orgs.billing_link") }}</a></p>{% endif %}
+  <nav class="subnav">
+    <a href="/orgs/{{ org.slug }}/members">{{ base.t.t("orgs.members") }}</a>
+    {% if org.is_owner %}
+      <a href="/orgs/{{ org.slug }}/flags">{{ base.t.t("orgs.flags") }}</a>
+      <a href="/orgs/{{ org.slug }}/settings">{{ base.t.t("orgs.settings") }}</a>
+    {% endif %}
+  </nav>
+</header>
+
+<section class="card">
+  <h2>{{ base.t.t("orgs.records") }}</h2>
+  <form method="get" action="/orgs/{{ org.slug }}" class="inline-form">
+    <input name="q" value="{{ org.query }}" placeholder="{{ base.t.t("orgs.search_placeholder") }}">
+    <button type="submit" class="button button-small">{{ base.t.t("orgs.search") }}</button>
+  </form>
+  {% if org.records.is_empty() %}
+    <p class="muted">{{ base.t.t("orgs.no_records") }}</p>
+  {% else %}
+    <ul class="record-list">
+      {% for record in org.records %}
+        <li class="record-list-item">
+          <a href="/r/{{ record.id }}">{{ record.title }}</a>
+          <span class="badge badge-{{ record.status_code }}">{{ record.status_label }}</span>
+          <p class="muted">{{ record.summary }}</p>
+          <p class="muted">{{ record.author }} · {{ record.created }}</p>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("orgs.value_title") }}</h2>
+  <p class="muted">{{ base.t.t("orgs.value_placeholder") }}</p>
+</section>
+{% endblock %}

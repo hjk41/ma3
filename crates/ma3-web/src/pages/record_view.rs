@@ -3,8 +3,8 @@
 use askama::Template;
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
-use ma3_app::knowledge::RecordView;
-use ma3_core::model::{LinkKind, RecordStatus, SpaceKind};
+use ma3_app::knowledge::{RecordPermissions, RecordView};
+use ma3_core::model::{LinkKind, RecordStatus};
 
 use super::base::{PageBase, format_time};
 
@@ -88,6 +88,7 @@ struct RecordPage {
     can_attest: bool,
     can_flag: bool,
     can_delete: bool,
+    can_hide: bool,
     can_share: bool,
     can_publish: bool,
     can_edit: bool,
@@ -245,20 +246,18 @@ fn record_item(base: &PageBase, view: RecordView) -> RecordItem {
 pub(super) fn render_record(
     base: PageBase,
     view: RecordView,
+    perms: RecordPermissions,
     error: String,
     status: StatusCode,
 ) -> Response {
-    let is_author = !base.handle.is_empty() && view.author == base.handle;
-    let status_kind = view.status;
-    let space_kind = view.space.kind;
-    let can_attest = status_kind == RecordStatus::Published;
-    let can_flag = status_kind == RecordStatus::Published && space_kind != SpaceKind::Personal;
-    let can_delete = is_author;
-    let can_publish = is_author && status_kind == RecordStatus::Pending;
-    let can_edit = is_author && status_kind == RecordStatus::Pending;
-    let can_share = is_author
-        && status_kind != RecordStatus::Hidden
-        && matches!(space_kind, SpaceKind::Personal | SpaceKind::Org);
+    let is_author = perms.is_author;
+    let can_attest = perms.can_attest && view.status == RecordStatus::Published;
+    let can_flag = perms.can_flag;
+    let can_delete = perms.can_delete;
+    let can_hide = perms.can_hide;
+    let can_publish = perms.can_publish;
+    let can_edit = perms.can_edit;
+    let can_share = perms.can_share;
     let record = record_item(&base, view);
     let template = RecordPage {
         base,
@@ -267,6 +266,7 @@ pub(super) fn render_record(
         can_attest,
         can_flag,
         can_delete,
+        can_hide,
         can_share,
         can_publish,
         can_edit,

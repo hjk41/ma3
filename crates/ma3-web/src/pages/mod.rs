@@ -8,6 +8,7 @@ pub mod connect;
 pub mod i18n;
 pub mod keys;
 pub mod legal;
+pub mod orgs;
 pub mod profile;
 pub mod record;
 mod record_view;
@@ -150,7 +151,39 @@ pub fn router() -> Router<AppCtx> {
         .route("/r/{id}/publish", post(record::publish))
         .route("/r/{id}/edit", post(record::edit))
         .route("/r/{id}/delete", post(record::delete))
+        .route("/r/{id}/hide", post(record::hide))
         .route("/r/{id}/share", post(record::share))
+        .route("/orgs/new", get(orgs::new_page).post(orgs::create))
+        .route("/orgs/{slug}", get(orgs::overview))
+        .route("/orgs/{slug}/members", get(orgs::members))
+        .route("/orgs/{slug}/invite", post(orgs::create_invite))
+        .route(
+            "/orgs/{slug}/invites/{invite_id}/revoke",
+            post(orgs::revoke_invite),
+        )
+        .route(
+            "/orgs/{slug}/members/{user_id}/role",
+            post(orgs::change_role),
+        )
+        .route(
+            "/orgs/{slug}/members/{user_id}/remove",
+            post(orgs::remove_member),
+        )
+        .route("/orgs/{slug}/leave", post(orgs::leave))
+        .route("/orgs/{slug}/flags", get(orgs::flags_page))
+        .route("/orgs/{slug}/flags/{flag_id}/hide", post(orgs::hide_flag))
+        .route(
+            "/orgs/{slug}/flags/{flag_id}/dismiss",
+            post(orgs::dismiss_flag),
+        )
+        .route(
+            "/orgs/{slug}/settings",
+            get(orgs::settings_page).post(orgs::save_settings),
+        )
+        .route(
+            "/invite/{token}",
+            get(orgs::invite_page).post(orgs::accept_invite),
+        )
         .route("/static/{*path}", get(static_asset))
         .layer(axum::middleware::from_fn(security_headers))
 }

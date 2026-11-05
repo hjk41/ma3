@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use chrono::Duration as ChronoDuration;
-use ma3_core::model::{RecordContent, RecordStatus, SpaceKind};
+use ma3_core::model::{OrgState, RecordContent, RecordStatus, SpaceKind};
 use ma3_core::policy::{Action, authorize};
 use ma3_core::quota;
 use ma3_core::secrets;
@@ -29,6 +29,12 @@ pub async fn manage(
     who: &RequestActor,
     params: ManageParams,
 ) -> AppResult<ManageResult> {
+    let loaded = common::load_record(ctx, who, &params.record_id).await?;
+    if loaded.space.ctx.kind == SpaceKind::Org
+        && loaded.space.ctx.org_state == Some(OrgState::ReadOnly)
+    {
+        return Err(AppError::OrgReadOnly);
+    }
     match params.action {
         ManageAction::Publish => publish(ctx, who, &params.record_id).await,
         ManageAction::Edit => edit(ctx, who, &params.record_id, params.fields).await,

@@ -317,10 +317,11 @@ async fn check_quotas(
     match target.ctx.kind {
         SpaceKind::Personal => {
             let used = records::count_in_space(&ctx.pool, target.ctx.id.as_str()).await?;
-            if used >= quota::personal_record_limit() as i64 {
-                return Err(AppError::QuotaExceeded(
-                    "personal space record limit reached".into(),
-                ));
+            let limit = quota::personal_record_limit() as i64;
+            if used >= limit {
+                return Err(AppError::QuotaExceeded(format!(
+                    "personal space record limit reached ({used}/{limit})"
+                )));
             }
         }
         SpaceKind::Org => {
@@ -329,10 +330,11 @@ async fn check_quotas(
                 .seats
                 .and_then(|seats| u32::try_from(seats).ok())
                 .unwrap_or(quota::TEAM_MIN_SEATS);
-            if used >= quota::org_record_limit(seats) as i64 {
-                return Err(AppError::QuotaExceeded(
-                    "organization record limit reached".into(),
-                ));
+            let limit = quota::org_record_limit(seats) as i64;
+            if used >= limit {
+                return Err(AppError::QuotaExceeded(format!(
+                    "organization record limit reached ({used}/{limit} for {seats} seats)"
+                )));
             }
         }
         SpaceKind::Commons => {

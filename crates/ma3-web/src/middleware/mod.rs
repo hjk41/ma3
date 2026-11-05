@@ -16,6 +16,8 @@ use ma3_app::account;
 use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppResult;
+use ma3_core::model::{OrgState, Plan, SpaceKind};
+use ma3_core::quota;
 use serde_json::json;
 
 /// Resolve an actor from the credential order defined in architecture §8:
@@ -121,9 +123,19 @@ fn unauthenticated_response(ctx: &AppCtx, parts: &Parts) -> Response {
     Redirect::temporary(&format!("/auth/login?next={encoded}")).into_response()
 }
 
-/// Extensible per-user request limit (Team/Enterprise raise this in M3).
-pub fn user_rpm_limit(_ctx: &AppCtx, _actor: &RequestActor) -> u32 {
-    60
+/// Per-account request limit: Team rpm while the account belongs to a live
+/// (trialing / active / past-due) organization, Free rpm otherwise.
+pub async fn user_rpm_limit(ctx: &AppCtx, actor: &RequestActor) -> u32 {
+    let team = ma3_app::spaces::readable_spaces(ctx, actor)
+        .await
+        .map(|spaces| {
+            spaces.iter().any(|space| {
+                space.ctx.kind == SpaceKind::Org
+                    && !matches!(space.ctx.org_state, None | Some(OrgState::ReadOnly))
+            })
+        })
+        .unwrap_or(false);
+    quota::rpm_limit(if team { Plan::Team } else { Plan::Free })
 }
 
 /// Anonymous pages per-IP limit.
@@ -154,7 +166,7 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
     let (subject, limit) = match &actor {
         Some(actor) => (
             format!("user:{}", actor.user_id()),
-            user_rpm_limit(&ctx, actor),
+            user_rpm_limit(&ctx, actor).await,
         ),
         None => (format!("ip:{}", client_ip(&req)), anonymous_rpm_limit()),
     };

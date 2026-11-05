@@ -533,3 +533,25 @@ pub async fn purge_idempotency(pool: &PgPool, older_than: chrono::Duration) -> R
     .await?;
     Ok(result.rows_affected())
 }
+
+/// Hide a published record (organization owner moderation).
+pub async fn hide(
+    pool: &PgPool,
+    id: &str,
+    reason: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<bool> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE records
+        SET status = 'hidden', hidden_at = $2, hidden_reason = $3, updated_at = $2
+        WHERE id = $1 AND status = 'published'
+        "#,
+        id,
+        now,
+        reason,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}

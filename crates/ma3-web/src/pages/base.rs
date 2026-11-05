@@ -8,6 +8,7 @@ use ma3_app::account;
 use ma3_app::actor::{Credential, RequestActor};
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
+use ma3_app::org::OrgNav;
 
 use crate::middleware::cookies;
 
@@ -21,6 +22,7 @@ pub struct PageBase {
     pub csrf: String,
     pub handle: String,
     pub logged_in: bool,
+    pub orgs: Vec<OrgNav>,
     pub contact_email: String,
     /// One-time notice rendered as a banner, if any.
     pub notice: String,
@@ -35,6 +37,7 @@ impl PageBase {
             csrf: String::new(),
             handle: String::new(),
             logged_in: false,
+            orgs: Vec::new(),
             contact_email: String::new(),
             notice: String::new(),
         }
@@ -97,6 +100,7 @@ pub async fn page_base(
         .await
         .unwrap_or_default();
     base.csrf = session_csrf(ctx, headers).await;
+    base.orgs = account_orgs(ctx, actor.user_id()).await;
     if let Ok(Some(space_name)) = account::pending_default_space_notice(ctx, actor.user_id()).await
     {
         base.notice = base
@@ -104,6 +108,12 @@ pub async fn page_base(
             .format("settings.default_notice", &[("space", &space_name)]);
     }
     base
+}
+
+async fn account_orgs(ctx: &AppCtx, user_id: &str) -> Vec<OrgNav> {
+    ma3_app::org::nav_orgs(ctx, user_id)
+        .await
+        .unwrap_or_default()
 }
 
 /// Redirect to the login page, preserving the current path.
