@@ -357,6 +357,7 @@ CREATE TABLE api_keys (
   secret_hash       text NOT NULL UNIQUE,            -- sha256(hex)，认证用
   secret_ciphertext bytea NOT NULL,                  -- AES-256-GCM，仅用于登录会话中再次查看（L3-6）
   read_only         boolean NOT NULL DEFAULT false,
+  default_space_id  text REFERENCES spaces(id) ON DELETE SET NULL,  -- L1-18 写入默认空间
   space_ids         text[],                          -- NULL = 用户全部空间
   expires_at        timestamptz,
   last_used_at      timestamptz,
@@ -637,7 +638,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
   "summary":           "string, required, 20..4000",
   "outcome":           "resolved | workaround | dead_end | info, required",
   "scope":             "private | commons (default private)",
-  "space":             "personal | <org slug>  (scope=private 且属于多个空间时必填)",
+  "space":             "personal | <org slug>  (可选；缺省按 显式 > 凭证默认 > 用户默认 > 兜底 解析，L1-18)",
   "applicable_if":     ["string"],
   "not_applicable_if": ["string"],
   "steps":             [{"action": "string", "detail": "string?"}],
