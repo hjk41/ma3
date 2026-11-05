@@ -82,6 +82,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release list --limit 200 --json tagName,createdAt \
-            -q '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[20:] | .[].tagName' |
+          # gh from Debian is old: use the API (no `release list --json`).
+          gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
+            -q '.[] | select(.tag_name | startswith("build-")) | [.created_at, .tag_name] | @tsv' |
+          sort -r | tail -n +21 | cut -f2 |
           while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
