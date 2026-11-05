@@ -3,6 +3,7 @@
 pub mod attestations;
 pub mod billing;
 pub mod credentials;
+pub mod export;
 pub mod flags;
 pub mod jobs;
 pub mod links;
@@ -15,4 +16,5 @@ pub mod search;
 pub mod search_logs;
 pub mod sessions;
 pub mod spaces;
+pub mod usage;
 pub mod users;

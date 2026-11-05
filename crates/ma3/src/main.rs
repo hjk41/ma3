@@ -58,6 +58,13 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum AdminCommand {
+    /// Backfill organization usage rollups for an inclusive date range.
+    Rollup {
+        #[arg(long)]
+        from: chrono::NaiveDate,
+        #[arg(long)]
+        to: chrono::NaiveDate,
+    },
     /// Create a local account (self-host) and print its user id.
     Create {
         #[arg(long)]
@@ -96,6 +103,7 @@ async fn run_migrate_v1(
         embedder: ma3::server::build_embedder(&config),
         idp: None,
         payment: ma3::server::build_payment(&config),
+        mailer: ma3::server::build_mailer(&config)?,
     };
     let opts = ma3_app::migrate_v1::MigrateOptions {
         dry_run,
@@ -155,6 +163,10 @@ async fn run() -> anyhow::Result<()> {
             server::serve(config).await
         }
         Command::Admin { command } => match command {
+            AdminCommand::Rollup { from, to } => {
+                let config = Config::from_env()?;
+                admin_rollup(config, from, to).await
+            }
             AdminCommand::Create {
                 username,
                 password_stdin,
@@ -221,6 +233,21 @@ async fn reembed(config: Config, all: bool, batch: usize) -> anyhow::Result<()> 
         "reembed: queued {queued} embed_record job(s) ({} scope); {already_queued} already queued",
         if all { "all" } else { "stale" }
     );
+    Ok(())
+}
+
+async fn admin_rollup(
+    config: Config,
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(from <= to, "--from must not be after --to");
+    let pool = ma3_store::db::connect(&config.database_url, 2).await?;
+    let ctx = ma3_app::context::AppCtx::new(pool).with_config(config.app_config()?);
+    let written = ma3_app::usage::rollup_range(&ctx, from, to)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    println!("rollup: wrote {written} organization-day row(s) for {from}..={to}");
     Ok(())
 }
 

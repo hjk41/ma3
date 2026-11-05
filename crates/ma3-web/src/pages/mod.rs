@@ -3,9 +3,11 @@
 //! Templates are compile-time checked by askama; handlers are thin adapters
 //! over the services in `ma3-app`.
 
+pub mod admin;
 pub mod base;
 pub mod billing;
 pub mod connect;
+pub mod export;
 pub mod i18n;
 pub mod keys;
 pub mod legal;
@@ -146,6 +148,12 @@ pub fn router() -> Router<AppCtx> {
         .route("/settings/keys/{id}/edit", post(keys::edit))
         .route("/settings/keys/{id}/delete", post(keys::delete))
         .route("/settings/grants/{id}/revoke", post(keys::revoke))
+        .route("/admin/orgs", get(admin::list_page))
+        .route("/admin/orgs/{slug}", get(admin::detail_page))
+        .route("/admin/orgs/{slug}/billing", post(admin::save_manual))
+        .route("/admin/orgs/{slug}/trial", post(admin::save_trial))
+        .route("/me/export", get(export::personal_export))
+        .route("/orgs/{slug}/export", get(export::org_export))
         .route("/orgs/{slug}/billing", get(billing::page))
         .route("/orgs/{slug}/billing/checkout", post(billing::checkout))
         .route("/orgs/{slug}/billing/portal", post(billing::portal))

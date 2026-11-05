@@ -136,6 +136,24 @@ fn checkout_warning(currency: Currency, interval: Interval, seats: u32) -> Optio
     })
 }
 
+/// Load a live organization for notification/billing jobs.
+pub async fn org_row(pool: &PgPool, org_id: &str) -> AppResult<Option<OrgRow>> {
+    Ok(billing::org(pool, org_id).await?)
+}
+
+/// Load an organization's subscription projection.
+pub async fn subscription_row(pool: &PgPool, org_id: &str) -> AppResult<Option<SubscriptionRow>> {
+    Ok(billing::subscription(pool, org_id).await?)
+}
+
+/// Owners of an organization and their notification contact details.
+pub async fn org_owner_contacts(
+    pool: &PgPool,
+    org_id: &str,
+) -> AppResult<Vec<ma3_store::repo::users::OrgOwnerContact>> {
+    Ok(ma3_store::repo::users::org_owner_contacts(pool, org_id).await?)
+}
+
 /// Derive the organization's effective state from its subscription projection.
 pub fn org_state_for(
     org: &OrgRow,
@@ -271,6 +289,14 @@ pub async fn start_checkout(
     let seats = plans::minimum_seats(seats.max(members));
     let now = ctx.clock.now();
     let sub = billing::subscription(&ctx.pool, org_id).await?;
+
+    if let Some(sub) = &sub
+        && sub.billing_mode == BillingMode::Manual.as_str()
+    {
+        return Err(AppError::InvalidState(
+            "this organization is billed manually by an administrator".into(),
+        ));
+    }
 
     if let Some(sub) = &sub
         && matches!(sub.status.as_str(), "active" | "past_due")
@@ -422,6 +448,11 @@ pub async fn portal_url(ctx: &AppCtx, actor: &RequestActor, org_id: &str) -> App
     let sub = billing::subscription(&ctx.pool, org_id)
         .await?
         .ok_or_else(|| AppError::InvalidState("this organization has no subscription".into()))?;
+    if sub.billing_mode == BillingMode::Manual.as_str() {
+        return Err(AppError::InvalidState(
+            "this organization is billed manually by an administrator".into(),
+        ));
+    }
     portal_url_for(ctx, &sub).await
 }
 
@@ -856,7 +887,8 @@ pub async fn seat_sync(ctx: &AppCtx, org_id: &str) -> AppResult<()> {
     let Some(sub) = billing::subscription(&ctx.pool, org_id).await? else {
         return Ok(());
     };
-    if sub.billing_mode == BillingMode::Prepaid.as_str() {
+    // Prepaid and manual organizations never call Paddle for seat changes.
+    if sub.billing_mode != BillingMode::Auto.as_str() {
         return Ok(());
     }
     if sub.provider_subscription_id.is_none() {
@@ -903,7 +935,7 @@ async fn enqueue_notification(
     suffix: &str,
     extra: Value,
 ) -> anyhow::Result<()> {
-    let mut payload = json!({"org_id": org_id, "template": template});
+    let mut payload = json!({"org_id": org_id, "template": template, "date": suffix});
     if let Some(object) = payload.as_object_mut()
         && let Some(extra) = extra.as_object()
     {
@@ -959,6 +991,54 @@ pub async fn prepaid_expiry_check(ctx: &AppCtx) -> AppResult<()> {
     }
     Ok(())
 }
+
+/// Daily task: near/after trial reminders and the 90-day read-only notice.
+///
+/// Trial reminders are deduped by `notify:<org>:<template>:<trial end date>` so
+/// running the task twice on the same day enqueues one job.
+pub async fn trial_reminders(ctx: &AppCtx) -> AppResult<()> {
+    let now = ctx.clock.now();
+    for org in billing::trialing_orgs(&ctx.pool).await? {
+        let suffix = org.trial_ends_at.format("%Y-%m-%d").to_string();
+        let days = (org.trial_ends_at - now).num_days();
+        if days > 0 && days <= 3 {
+            enqueue_notification(&ctx.pool, &org.id, "trial_ending_3d", &suffix, json!({})).await?;
+        } else if days <= 0 {
+            enqueue_notification(&ctx.pool, &org.id, "trial_ended", &suffix, json!({})).await?;
+            if now >= org.trial_ends_at + chrono::Duration::days(READ_ONLY_REMINDER_DAYS) {
+                enqueue_notification(&ctx.pool, &org.id, "read_only_90d", &suffix, json!({}))
+                    .await?;
+            }
+        }
+    }
+
+    for sub in billing::all_subscriptions(&ctx.pool).await? {
+        let read_only_since = match sub.billing_mode.as_str() {
+            "prepaid" => sub
+                .current_period_end
+                .map(|end| end + chrono::Duration::days(quota::PREPAID_GRACE_DAYS)),
+            _ => {
+                if matches!(sub.status.as_str(), "canceled" | "expired") {
+                    sub.current_period_end.or(Some(sub.synced_at))
+                } else {
+                    None
+                }
+            }
+        };
+        let Some(since) = read_only_since else {
+            continue;
+        };
+        if now >= since + chrono::Duration::days(READ_ONLY_REMINDER_DAYS) {
+            let suffix = since.format("%Y-%m-%d").to_string();
+            enqueue_notification(&ctx.pool, &sub.org_id, "read_only_90d", &suffix, json!({}))
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Days after entering read-only when the final reminder is sent (L6-8).
+pub const READ_ONLY_REMINDER_DAYS: i64 = 90;
 
 /// Test/helper accessor for an order row.
 pub async fn payment_order(pool: &PgPool, id: &str) -> AppResult<Option<PaymentOrderRow>> {

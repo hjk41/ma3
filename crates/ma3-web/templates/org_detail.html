@@ -41,6 +41,40 @@
 
 <section class="card">
   <h2>{{ base.t.t("orgs.value_title") }}</h2>
-  <p class="muted">{{ base.t.t("orgs.value_placeholder") }}</p>
+  <p class="muted">{{ base.t.t("orgs.value_window") }}</p>
+  {% if !org.value.has_data %}
+    <p class="muted">{{ base.t.t("orgs.value_empty") }}</p>
+  {% else %}
+    <dl class="meta-grid">
+      <dt>{{ base.t.t("orgs.value_searches") }}</dt><dd>{{ org.value.searches }}</dd>
+      <dt>{{ base.t.t("orgs.value_reuse_rate") }}</dt>
+      <dd>{{ org.value.reuse_rate }} ({{ org.value.hits }})<progress class="value-bar" max="100" value="{{ org.value.reuse_pct }}"></progress></dd>
+      <dt>{{ base.t.t("orgs.value_writes") }}</dt><dd>{{ org.value.writes }}</dd>
+      <dt>{{ base.t.t("orgs.value_confirmations") }}</dt><dd>{{ org.value.confirmations }}</dd>
+    </dl>
+    <h3>{{ base.t.t("orgs.value_top_records") }}</h3>
+    {% if org.value.top_records.is_empty() %}
+      <p class="muted">{{ base.t.t("orgs.value_no_reuse") }}</p>
+    {% else %}
+      <ul class="record-list">
+        {% for record in org.value.top_records %}
+          <li class="record-list-item">
+            <a href="/r/{{ record.id }}">{{ record.title }}</a>
+            <span class="muted">× {{ record.reuses }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <h3>{{ base.t.t("orgs.value_contributors") }}</h3>
+    {% if org.value.contributors.is_empty() %}
+      <p class="muted">{{ base.t.t("orgs.value_no_contributors") }}</p>
+    {% else %}
+      <ul class="record-list">
+        {% for person in org.value.contributors %}
+          <li class="record-list-item">{{ person.handle }} <span class="muted">× {{ person.count }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
 </section>
 {% endblock %}
