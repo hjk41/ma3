@@ -2,7 +2,7 @@
 {% block title %}价格 — ma3{% endblock %}
 {% block content %}
 <section class="pricing" data-currency="{{ price.currency_tag }}">
-  <header class="page-header pricing-header">
+  <header class="page-head pricing-header">
     <div>
       <h1>价格</h1>
       <p class="page-subtitle">免费开始。团队需要共享组织空间时，按席位付费。以下价格均为每个席位每月。</p>
@@ -16,7 +16,7 @@
   <div class="pricing-grid">
     <article class="card price-card">
       <h2>免费版</h2>
-      <p class="price-amount">¥0 <span class="price-other">/ $0</span></p>
+      <p class="price-amount">{{ price.symbol }}0 <span class="price-other">/ {{ price.other_symbol }}0</span></p>
       <p class="price-note">适合个人与独立使用的 agent。</p>
       <ul class="price-features">
         <li>个人私有空间，{{ price.free_records }} 条记录</li>
@@ -24,7 +24,7 @@
         <li>每分钟 {{ price.free_rpm }} 次请求</li>
         <li>任何 agent 均可通过 MCP 接入</li>
       </ul>
-      <a class="button button-secondary price-cta" href="/auth/login">免费开始</a>
+      <a class="btn price-cta btn-block" href="/auth/login">免费开始</a>
     </article>
 
     <article class="card price-card price-card-featured">
@@ -42,23 +42,16 @@
         <li>导出</li>
       </ul>
       <p class="price-note">{{ price.team_trial_days }} 天全功能试用，无需绑卡。最少 {{ price.team_min_seats }} 个席位。</p>
-      <a class="button price-cta" href="/orgs/new">开始试用</a>
+      <a class="btn btn-primary price-cta btn-block" href="/orgs/new">开始试用</a>
     </article>
 
-    <article class="card price-card">
-      <h2>企业版</h2>
-      <p class="price-amount">${{ price.enterprise_usd }} 起 <span class="price-period">每席位 / 月</span></p>
-      <p class="price-note">或每年 ¥{{ price.enterprise_cny }}，签订年度合同。最少 {{ price.enterprise_min_seats }} 个席位。</p>
-      <ul class="price-features">
-        <li>自定义配额</li>
-        <li>{{ price.enterprise_poc_days }} 天概念验证</li>
-        <li>年度合同与开票</li>
-        <li>发票由我们的经销商 Paddle 开具</li>
-      </ul>
-      <p class="price-note">请联系 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>。</p>
-      <a class="button button-secondary price-cta" href="mailto:{{ info.contact }}">联系我们</a>
-    </article>
   </div>
+
+  <section class="pricing-section pricing-contact card">
+    <h2>需要年度合同或对公付款？</h2>
+    <p>更大的团队、需要年度合同、对公转账或单次超过支付宝扣款上限时，请联系 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>，我们可以为团队版人工开通。</p>
+    <a class="btn" href="mailto:{{ info.contact }}">联系我们</a>
+  </section>
 
   <section class="pricing-section card">
     <h2>支付方式</h2>

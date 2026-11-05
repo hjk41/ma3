@@ -1,90 +1,103 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("connect.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("connect.title") }}</h1>
-  <p class="muted">{{ base.t.t("connect.subtitle") }}</p>
+  <p class="page-sub">{{ base.t.t("connect.subtitle") }}</p>
 </header>
 
-<section class="card">
-  <h2>{{ base.t.t("connect.endpoint") }}</h2>
-  <div class="copy-row">
-    <code class="mono">{{ endpoint }}</code>
-    <button type="button" class="button button-small" data-copy="{{ endpoint }}">{{ base.t.t("common.copy") }}</button>
-  </div>
-  <div class="split">
-    <article>
-      <h3>{{ base.t.t("connect.oauth_title") }}</h3>
-      <p>{{ base.t.t("connect.oauth_body") }}</p>
-    </article>
-    <article>
-      <h3>{{ base.t.t("connect.apikey_title") }}</h3>
-      <p>{{ base.t.t("connect.apikey_body") }}</p>
-      <p><a href="/settings/keys">{{ base.t.t("connect.keys_link") }}</a></p>
-    </article>
-  </div>
-</section>
-
-<section class="card">
-  <div class="tabs">
-    <div class="tab-labels" role="tablist">
-      <label for="tab-cursor">{{ base.t.t("connect.tab_cursor") }}</label>
-      <label for="tab-claude-code">{{ base.t.t("connect.tab_claude_code") }}</label>
-      <label for="tab-codex">{{ base.t.t("connect.tab_codex") }}</label>
-      <label for="tab-chatgpt">{{ base.t.t("connect.tab_chatgpt") }}</label>
-      <label for="tab-generic">{{ base.t.t("connect.tab_generic") }}</label>
+<div class="stack">
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("connect.endpoint") }}</h2></header>
+    <div class="card-body">
+      <div class="copy-row">
+        <code>{{ endpoint }}</code>
+        <button type="button" class="btn btn-sm" data-copy="{{ endpoint }}">{{ base.t.t("common.copy") }}</button>
+      </div>
     </div>
+  </section>
 
-    <input class="tab-radio" type="radio" name="client" id="tab-cursor" checked>
-    <section class="tab-panel" id="panel-cursor">
-      <p>{{ base.t.t("connect.cursor_hint") }}</p>
-      <div class="copy-row">
-        <a class="mono break-all" href="{{ cursor_deeplink }}">{{ cursor_deeplink }}</a>
-        <button type="button" class="button button-small" data-copy="{{ cursor_deeplink }}">{{ base.t.t("common.copy") }}</button>
+  <div class="grid-halves">
+    <section class="card">
+      <header class="card-head">
+        <h2>{{ base.t.t("connect.oauth_title") }}</h2>
+      </header>
+      <div class="card-body">
+        <p>{{ base.t.t("connect.oauth_body") }}</p>
       </div>
     </section>
-
-    <input class="tab-radio" type="radio" name="client" id="tab-claude-code">
-    <section class="tab-panel" id="panel-claude-code">
-      <p>{{ base.t.t("connect.claude_code_hint") }}</p>
-      <div class="copy-row">
-        <code class="mono break-all">{{ claude_command }}</code>
-        <button type="button" class="button button-small" data-copy="{{ claude_command }}">{{ base.t.t("common.copy") }}</button>
-      </div>
-    </section>
-
-    <input class="tab-radio" type="radio" name="client" id="tab-codex">
-    <section class="tab-panel" id="panel-codex">
-      <p>{{ base.t.t("connect.codex_hint") }}</p>
-      <div class="copy-row align-start">
-        <pre class="mono snippet">{{ codex_snippet }}</pre>
-        <button type="button" class="button button-small" data-copy="{{ codex_snippet }}">{{ base.t.t("common.copy") }}</button>
-      </div>
-    </section>
-
-    <input class="tab-radio" type="radio" name="client" id="tab-chatgpt">
-    <section class="tab-panel" id="panel-chatgpt">
-      <p>{{ base.t.t("connect.chatgpt_hint") }}</p>
-      <div class="copy-row">
-        <code class="mono break-all">{{ endpoint }}</code>
-        <button type="button" class="button button-small" data-copy="{{ endpoint }}">{{ base.t.t("common.copy") }}</button>
-      </div>
-    </section>
-
-    <input class="tab-radio" type="radio" name="client" id="tab-generic">
-    <section class="tab-panel" id="panel-generic">
-      <p>{{ base.t.t("connect.generic_hint") }}</p>
-      <div class="copy-row align-start">
-        <pre class="mono snippet">{{ generic_snippet }}</pre>
-        <button type="button" class="button button-small" data-copy="{{ generic_snippet }}">{{ base.t.t("common.copy") }}</button>
+    <section class="card">
+      <header class="card-head"><h2>{{ base.t.t("connect.apikey_title") }}</h2></header>
+      <div class="card-body">
+        <p>{{ base.t.t("connect.apikey_body") }}</p>
+        <p><a href="/settings/keys">{{ base.t.t("connect.keys_link") }}</a></p>
       </div>
     </section>
   </div>
-</section>
 
-<section class="card">
-  <h2>{{ base.t.t("connect.skill_title") }}</h2>
-  <p>{{ base.t.t("connect.skill_hint") }}</p>
-  <p><a class="button button-secondary" href="/connect/skill.md">{{ base.t.t("connect.skill_download") }}</a></p>
-</section>
+  <section class="card">
+    <div class="tabs">
+      <div class="tab-labels" role="tablist">
+        <label for="tab-cursor">{{ base.t.t("connect.tab_cursor") }}</label>
+        <label for="tab-claude-code">{{ base.t.t("connect.tab_claude_code") }}</label>
+        <label for="tab-codex">{{ base.t.t("connect.tab_codex") }}</label>
+        <label for="tab-chatgpt">{{ base.t.t("connect.tab_chatgpt") }}</label>
+        <label for="tab-generic">{{ base.t.t("connect.tab_generic") }}</label>
+      </div>
+
+      <input class="tab-radio" type="radio" name="client" id="tab-cursor" checked>
+      <section class="tab-panel" id="panel-cursor">
+        <p>{{ base.t.t("connect.cursor_hint") }}</p>
+        <div class="copy-row">
+          <a class="break-all" href="{{ cursor_deeplink }}">{{ cursor_deeplink }}</a>
+          <button type="button" class="btn btn-sm" data-copy="{{ cursor_deeplink }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </section>
+
+      <input class="tab-radio" type="radio" name="client" id="tab-claude-code">
+      <section class="tab-panel" id="panel-claude-code">
+        <p>{{ base.t.t("connect.claude_code_hint") }}</p>
+        <div class="copy-row">
+          <code class="break-all">{{ claude_command }}</code>
+          <button type="button" class="btn btn-sm" data-copy="{{ claude_command }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </section>
+
+      <input class="tab-radio" type="radio" name="client" id="tab-codex">
+      <section class="tab-panel" id="panel-codex">
+        <p>{{ base.t.t("connect.codex_hint") }}</p>
+        <div class="copy-row align-start">
+          <pre>{{ codex_snippet }}</pre>
+          <button type="button" class="btn btn-sm" data-copy="{{ codex_snippet }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </section>
+
+      <input class="tab-radio" type="radio" name="client" id="tab-chatgpt">
+      <section class="tab-panel" id="panel-chatgpt">
+        <p>{{ base.t.t("connect.chatgpt_hint") }}</p>
+        <div class="copy-row">
+          <code class="break-all">{{ endpoint }}</code>
+          <button type="button" class="btn btn-sm" data-copy="{{ endpoint }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </section>
+
+      <input class="tab-radio" type="radio" name="client" id="tab-generic">
+      <section class="tab-panel" id="panel-generic">
+        <p>{{ base.t.t("connect.generic_hint") }}</p>
+        <div class="copy-row align-start">
+          <pre>{{ generic_snippet }}</pre>
+          <button type="button" class="btn btn-sm" data-copy="{{ generic_snippet }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("connect.skill_title") }}</h2></header>
+    <div class="card-body">
+      <p>{{ base.t.t("connect.skill_hint") }}</p>
+      <p><a class="btn" href="/connect/skill.md">{{ base.t.t("connect.skill_download") }}</a></p>
+    </div>
+  </section>
+</div>
 {% endblock %}

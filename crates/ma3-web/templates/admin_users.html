@@ -1,76 +1,104 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("admin.users_title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("admin.users_title") }}</h1>
-  <nav class="subnav">
+  <p class="page-sub">{{ base.t.t("admin.users_subtitle") }}</p>
+  <nav class="tabs-nav">
     <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
     <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
+    <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
     <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
     <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
   </nav>
-  <p class="muted">{{ base.t.t("admin.users_subtitle") }}</p>
 </header>
 
 <section class="card">
-  <form method="get" action="/admin/users" class="inline-form">
-    <input name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.users_search_placeholder") }}">
-    <button type="submit" class="button button-small">{{ base.t.t("admin.search") }}</button>
-  </form>
-  {% if error != "" %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+  <div class="card-body">
+    <form method="get" action="/admin/users" class="filter-bar">
+      <div class="field field-wide">
+        <label class="sr-only" for="admin-users-q">{{ base.t.t("admin.search") }}</label>
+        <input id="admin-users-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.users_search_placeholder") }}">
+      </div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.search") }}</button>
+    </form>
+  </div>
+</section>
+
+{% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card mt-16">
   {% if users.is_empty() %}
-    <p class="muted">{{ base.t.t("admin.no_users") }}</p>
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_users") }}</span>
+    </div>
   {% else %}
-    <table class="table">
-      <thead>
-        <tr>
-          <th>{{ base.t.t("admin.handle") }}</th>
-          <th>{{ base.t.t("admin.email") }}</th>
-          <th>{{ base.t.t("admin.created") }}</th>
-          <th>{{ base.t.t("admin.last_active") }}</th>
-          <th>{{ base.t.t("admin.records_count") }}</th>
-          <th>{{ base.t.t("admin.reputation") }}</th>
-          <th>{{ base.t.t("admin.banned") }}</th>
-          <th>{{ base.t.t("admin.signals") }}</th>
-          <th>{{ base.t.t("common.actions") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for user in users %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
           <tr>
-            <td>@{{ user.handle }}</td>
-            <td>{{ user.email }}</td>
-            <td>{{ user.created }}</td>
-            <td>{{ user.last_active }}</td>
-            <td>{{ user.records }}</td>
-            <td>{{ user.reputation }}</td>
-            <td>{% if user.banned %}<span class="badge badge-danger">{{ base.t.t("admin.banned") }}</span> <span class="muted">{{ user.banned_at }}</span>{% else %}<span class="badge">{{ base.t.t("common.no") }}</span>{% endif %}</td>
-            <td>
-              {% if user.signal_count > 0 %}
-                <span class="badge badge-danger">{{ user.signal_count }}</span>
-                <span class="muted">{{ user.signal_kinds }}</span>
-              {% else %}
-                <span class="muted">—</span>
-              {% endif %}
-            </td>
-            <td class="flag-actions">
-              {% if user.banned %}
-                <form method="post" action="/admin/users/{{ user.id }}/unban">
-                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                  <button type="submit" class="button button-small">{{ base.t.t("admin.unban") }}</button>
-                </form>
-              {% else %}
-                <form method="post" action="/admin/users/{{ user.id }}/ban">
-                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                  <input name="reason" placeholder="{{ base.t.t("admin.ban_reason") }}" required>
-                  <button type="submit" class="button button-small button-danger">{{ base.t.t("admin.ban") }}</button>
-                </form>
-              {% endif %}
-            </td>
+            <th>{{ base.t.t("admin.handle") }}</th>
+            <th>{{ base.t.t("admin.email") }}</th>
+            <th>{{ base.t.t("admin.created") }}</th>
+            <th>{{ base.t.t("admin.last_active") }}</th>
+            <th class="num">{{ base.t.t("admin.records_count") }}</th>
+            <th class="num">{{ base.t.t("admin.reputation") }}</th>
+            <th>{{ base.t.t("admin.banned") }}</th>
+            <th>{{ base.t.t("admin.signals") }}</th>
+            <th>{{ base.t.t("common.actions") }}</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for user in users %}
+            <tr>
+              <td>
+                <div class="flex">
+                  <span class="avatar avatar-sm">{{ base.initial_of(user.handle) }}</span>
+                  <span class="strong">@{{ user.handle }}</span>
+                </div>
+              </td>
+              <td>{{ user.email }}</td>
+              <td class="nowrap">{{ user.created }}</td>
+              <td class="nowrap">{{ user.last_active }}</td>
+              <td class="num">{{ user.records }}</td>
+              <td class="num">{{ user.reputation }}</td>
+              <td>
+                {% if user.banned %}
+                  <span class="pill pill-bad">{{ base.t.t("admin.banned") }}</span>
+                  <span class="muted small">{{ user.banned_at }}</span>
+                {% else %}
+                  <span class="pill pill-plain">{{ base.t.t("common.no") }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if user.signal_count > 0 %}
+                  <span class="pill pill-bad">{{ user.signal_count }}</span>
+                  <span class="muted small">{{ user.signal_kinds }}</span>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="cell-actions">
+                  {% if user.banned %}
+                    <form method="post" action="/admin/users/{{ user.id }}/unban">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.unban") }}</button>
+                    </form>
+                  {% else %}
+                    <form method="post" action="/admin/users/{{ user.id }}/ban">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <input name="reason" size="12" placeholder="{{ base.t.t("admin.ban_reason") }}" required>
+                      <button type="submit" class="btn btn-sm btn-danger">{{ base.t.t("admin.ban") }}</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 </section>
 {% endblock %}

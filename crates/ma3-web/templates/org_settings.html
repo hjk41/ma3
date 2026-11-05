@@ -1,33 +1,49 @@
 {% extends "base.html" %}
 {% block title %}{{ name }} — {{ base.t.t("orgs.settings") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
-  <h1>{{ name }}</h1>
-  <nav class="subnav">
-    <a href="/orgs/{{ slug }}">{{ base.t.t("common.back") }}</a>
+<header class="page-head">
+  <span class="crumbs"><span class="space space-org"><span class="space-icon">{{ base.initial_of(name) }}</span></span> <b>{{ name }}</b></span>
+  <span class="pill pill-{{ state_code }}">{{ state_label }}</span>
+  <nav class="tabs-nav">
+    <a href="/orgs/{{ slug }}">{{ base.t.t("orgs.overview") }}</a>
     <a href="/orgs/{{ slug }}/members">{{ base.t.t("orgs.members") }}</a>
+    {% if is_owner %}
+      <a href="/orgs/{{ slug }}/flags">{{ base.t.t("orgs.flags") }}</a>
+      <a href="/orgs/{{ slug }}/billing">{{ base.t.t("orgs.billing") }}</a>
+      <a href="/orgs/{{ slug }}/settings">{{ base.t.t("orgs.settings") }}</a>
+    {% endif %}
   </nav>
 </header>
 
-{% if error != "" %}
-  <p class="alert alert-error" role="alert">{{ error }}</p>
-{% endif %}
+<div class="page-narrow stack">
+  {% if error != "" %}
+    <p class="alert alert-error" role="alert">{{ error }}</p>
+  {% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("orgs.rename") }}</h2>
-  <form method="post" action="/orgs/{{ slug }}/settings" class="stack">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="org-rename">{{ base.t.t("orgs.name") }}</label>
-    <input id="org-rename" name="name" value="{{ name }}" required maxlength="200">
-    <p class="help">{{ base.t.t("orgs.rename_help") }}</p>
-    <button type="submit" class="button">{{ base.t.t("common.save") }}</button>
-  </form>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("orgs.rename") }}</h2></header>
+    <div class="card-body">
+      <form method="post" action="/orgs/{{ slug }}/settings" class="form">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <div class="field">
+          <label for="org-rename">{{ base.t.t("orgs.name") }}</label>
+          <input id="org-rename" name="name" value="{{ name }}" required maxlength="200">
+          <p class="help">{{ base.t.t("orgs.rename_help") }}</p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{ base.t.t("common.save") }}</button>
+        </div>
+      </form>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("orgs.export") }}</h2>
-  <p class="muted">{{ base.t.t("orgs.export_placeholder") }}</p>
-  <a class="button button-secondary" href="/orgs/{{ slug }}/export">{{ base.t.t("orgs.export") }}</a>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("orgs.export") }}</h2></header>
+    <div class="card-body">
+      <p class="muted">{{ base.t.t("orgs.export_placeholder") }}</p>
+      <a class="btn" href="/orgs/{{ slug }}/export">{{ base.t.t("orgs.export") }}</a>
+    </div>
+  </section>
+</div>
 {% endblock %}

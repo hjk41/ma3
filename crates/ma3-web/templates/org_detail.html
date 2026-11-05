@@ -1,87 +1,146 @@
 {% extends "base.html" %}
 {% block title %}{{ org.name }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
-  <h1>{{ org.name }}</h1>
-  <p class="record-meta">
-    <span class="badge badge-{{ org.state_code }}">{{ org.state_label }}</span>
-    {% if org.state_detail != "" %}<span class="muted">{{ org.state_detail }}</span>{% endif %}
-  </p>
-  {% if org.is_owner %}<p><a href="/orgs/{{ org.slug }}/billing">{{ base.t.t("orgs.billing_link") }}</a></p>{% endif %}
-  <nav class="subnav">
+<header class="page-head">
+  <span class="crumbs"><span class="space space-org"><span class="space-icon">{{ base.initial_of(org.name) }}</span></span> <b>{{ org.name }}</b></span>
+  <span class="pill pill-{{ org.state_code }}">{{ org.state_label }}</span>
+  {% if org.state_detail != "" %}<span class="small muted">{{ org.state_detail }}</span>{% endif %}
+  {% if org.is_owner %}
+    <div class="page-actions">
+      <a class="btn btn-sm" href="/orgs/{{ org.slug }}/billing">{{ base.t.t("orgs.billing_link") }}</a>
+    </div>
+  {% endif %}
+  <nav class="tabs-nav">
+    <a href="/orgs/{{ org.slug }}">{{ base.t.t("orgs.overview") }}</a>
     <a href="/orgs/{{ org.slug }}/members">{{ base.t.t("orgs.members") }}</a>
     {% if org.is_owner %}
       <a href="/orgs/{{ org.slug }}/flags">{{ base.t.t("orgs.flags") }}</a>
+      <a href="/orgs/{{ org.slug }}/billing">{{ base.t.t("orgs.billing") }}</a>
       <a href="/orgs/{{ org.slug }}/settings">{{ base.t.t("orgs.settings") }}</a>
     {% endif %}
   </nav>
 </header>
 
 {% if org.missing_notification_email %}
-  <p class="alert alert-warning" role="status">
-    {{ base.t.t("orgs.email_warning") }}
-    <a href="/settings/profile">{{ base.t.t("orgs.email_warning_link") }}</a>
-  </p>
+  <div class="alert alert-warning" role="status">
+    <div class="alert-body">
+      {{ base.t.t("orgs.email_warning") }}
+      <a href="/settings/profile">{{ base.t.t("orgs.email_warning_link") }}</a>
+    </div>
+  </div>
 {% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("orgs.records") }}</h2>
-  <form method="get" action="/orgs/{{ org.slug }}" class="inline-form">
-    <input name="q" value="{{ org.query }}" placeholder="{{ base.t.t("orgs.search_placeholder") }}">
-    <button type="submit" class="button button-small">{{ base.t.t("orgs.search") }}</button>
-  </form>
-  {% if org.records.is_empty() %}
-    <p class="muted">{{ base.t.t("orgs.no_records") }}</p>
-  {% else %}
-    <ul class="record-list">
-      {% for record in org.records %}
-        <li class="record-list-item">
-          <a href="/r/{{ record.id }}">{{ record.title }}</a>
-          <span class="badge badge-{{ record.status_code }}">{{ record.status_label }}</span>
-          <p class="muted">{{ record.summary }}</p>
-          <p class="muted">{{ record.author }} · {{ record.created }}</p>
-        </li>
-      {% endfor %}
-    </ul>
-  {% endif %}
-</section>
-
-<section class="card">
-  <h2>{{ base.t.t("orgs.value_title") }}</h2>
-  <p class="muted">{{ base.t.t("orgs.value_window") }}</p>
-  {% if !org.value.has_data %}
-    <p class="muted">{{ base.t.t("orgs.value_empty") }}</p>
-  {% else %}
-    <dl class="meta-grid">
-      <dt>{{ base.t.t("orgs.value_searches") }}</dt><dd>{{ org.value.searches }}</dd>
-      <dt>{{ base.t.t("orgs.value_reuse_rate") }}</dt>
-      <dd>{{ org.value.reuse_rate }} ({{ org.value.hits }})<progress class="value-bar" max="100" value="{{ org.value.reuse_pct }}"></progress></dd>
-      <dt>{{ base.t.t("orgs.value_writes") }}</dt><dd>{{ org.value.writes }}</dd>
-      <dt>{{ base.t.t("orgs.value_confirmations") }}</dt><dd>{{ org.value.confirmations }}</dd>
-    </dl>
-    <h3>{{ base.t.t("orgs.value_top_records") }}</h3>
-    {% if org.value.top_records.is_empty() %}
-      <p class="muted">{{ base.t.t("orgs.value_no_reuse") }}</p>
+<div class="grid-2">
+  <section class="card">
+    <header class="card-head">
+      <h2>{{ base.t.t("orgs.records") }}</h2>
+      <div class="card-actions">
+        <form method="get" action="/orgs/{{ org.slug }}" class="inline-form">
+          <input name="q" value="{{ org.query }}" placeholder="{{ base.t.t("orgs.search_placeholder") }}">
+          <button type="submit" class="btn btn-sm">{{ base.t.t("orgs.search") }}</button>
+        </form>
+      </div>
+    </header>
+    {% if org.records.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t("orgs.no_records") }}</span>
+      </div>
     {% else %}
-      <ul class="record-list">
-        {% for record in org.value.top_records %}
-          <li class="record-list-item">
-            <a href="/r/{{ record.id }}">{{ record.title }}</a>
-            <span class="muted">× {{ record.reuses }}</span>
+      <ul class="list">
+        {% for record in org.records %}
+          <li class="list-item">
+            <div class="list-main">
+              <a class="list-title" href="/r/{{ record.id }}">{{ record.title }}</a>
+              <p class="list-sub clamp">{{ record.summary }}</p>
+              <div class="list-meta">
+                <span>{{ record.author }}</span>
+                <span>{{ record.created }}</span>
+              </div>
+            </div>
+            <div class="list-side">
+              <span class="pill pill-{{ record.status_code }}">{{ record.status_label }}</span>
+            </div>
           </li>
         {% endfor %}
       </ul>
     {% endif %}
-    <h3>{{ base.t.t("orgs.value_contributors") }}</h3>
-    {% if org.value.contributors.is_empty() %}
-      <p class="muted">{{ base.t.t("orgs.value_no_contributors") }}</p>
-    {% else %}
-      <ul class="record-list">
-        {% for person in org.value.contributors %}
-          <li class="record-list-item">{{ person.handle }} <span class="muted">× {{ person.count }}</span></li>
-        {% endfor %}
-      </ul>
+  </section>
+
+  <section class="card">
+    <header class="card-head">
+      <h2>{{ base.t.t("orgs.value_title") }}</h2>
+      <span class="card-sub">{{ base.t.t("orgs.value_window") }}</span>
+    </header>
+    <div class="card-body">
+      {% if !org.value.has_data %}
+        <div class="empty">
+          <span class="empty-title">{{ base.t.t("orgs.value_empty") }}</span>
+        </div>
+      {% else %}
+        <div class="grid-kpi">
+          <div class="card kpi">
+            <span class="kpi-label">{{ base.t.t("orgs.value_searches") }}</span>
+            <strong class="kpi-value">{{ org.value.searches }}</strong>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">{{ base.t.t("orgs.value_reuse_rate") }}</span>
+            <strong class="kpi-value">{{ org.value.reuse_rate }}</strong>
+            <span class="kpi-note">{{ org.value.hits }}</span>
+            <progress class="progress-acc" max="100" value="{{ org.value.reuse_pct }}"></progress>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">{{ base.t.t("orgs.value_writes") }}</span>
+            <strong class="kpi-value">{{ org.value.writes }}</strong>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">{{ base.t.t("orgs.value_confirmations") }}</span>
+            <strong class="kpi-value">{{ org.value.confirmations }}</strong>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if org.value.has_data %}
+      <div class="card-sect">
+        <h3>{{ base.t.t("orgs.value_top_records") }}</h3>
+        {% if org.value.top_records.is_empty() %}
+          <p class="muted small">{{ base.t.t("orgs.value_no_reuse") }}</p>
+        {% else %}
+          <ul class="list">
+            {% for record in org.value.top_records %}
+              <li class="list-item">
+                <div class="list-main">
+                  <a class="list-title" href="/r/{{ record.id }}">{{ record.title }}</a>
+                </div>
+                <div class="list-side">
+                  <span>× {{ record.reuses }}</span>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+
+      <div class="card-sect">
+        <h3>{{ base.t.t("orgs.value_contributors") }}</h3>
+        {% if org.value.contributors.is_empty() %}
+          <p class="muted small">{{ base.t.t("orgs.value_no_contributors") }}</p>
+        {% else %}
+          <ul class="list">
+            {% for person in org.value.contributors %}
+              <li class="list-item">
+                <div class="list-main">
+                  <span class="strong">{{ person.handle }}</span>
+                </div>
+                <div class="list-side">
+                  <span>× {{ person.count }}</span>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
     {% endif %}
-  {% endif %}
-</section>
+  </section>
+</div>
 {% endblock %}

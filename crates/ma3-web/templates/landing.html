@@ -1,30 +1,120 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("app.name") }} — {{ base.t.t("app.tagline") }}{% endblock %}
+{% block site_main_class %} site-main-flush{% endblock %}
 {% block content %}
 <section class="hero">
-  <h1>{{ base.t.t("landing.hero_title") }}</h1>
+  <span class="eyebrow"><b>{{ base.t.t("landing.eyebrow_badge") }}</b> {{ base.t.t("landing.eyebrow") }}</span>
+  <h1>{{ base.t.t("landing.hero_title") }}<br><span class="grad">{{ base.t.t("landing.hero_grad") }}</span></h1>
   <p class="lead">{{ base.t.t("landing.hero_subtitle") }}</p>
   <div class="hero-actions">
-    <a class="button" href="/connect">{{ base.t.t("landing.connect_cta") }}</a>
+    <a class="btn btn-primary btn-lg" href="/connect">{{ base.t.t("landing.connect_cta") }} →</a>
     {% if base.logged_in %}
-      <a class="button button-secondary" href="/settings/keys">{{ base.t.t("landing.keys_cta") }}</a>
+      <a class="btn btn-lg" href="/settings/keys">{{ base.t.t("landing.keys_cta") }}</a>
     {% else %}
-      <a class="button button-secondary" href="/auth/login">{{ base.t.t("landing.login_cta") }}</a>
+      <a class="btn btn-lg" href="/auth/login">{{ base.t.t("landing.login_cta") }}</a>
     {% endif %}
   </div>
+  <div class="client-row">
+    <span>Cursor</span>
+    <span>Claude Code</span>
+    <span>Codex</span>
+    <span>ChatGPT</span>
+    <span>{{ base.t.t("landing.client_any") }}</span>
+  </div>
+  <div class="shot">
+    <div class="shot-bar"><i></i><i></i><i></i></div>
+    <div class="shot-body">
+      <div>
+        <div class="muted small mb-8">{{ base.t.t("landing.shot_query") }}</div>
+        <div class="shot-row">
+          <span class="pill pill-resolved">{{ base.t.t("record.outcome.resolved") }}</span>
+          <b>{{ base.t.t("landing.shot_title1") }}</b>
+          <span class="votes"><span class="yes">✓ 23</span></span>
+        </div>
+        <div class="shot-row">
+          <span class="pill pill-dead_end">{{ base.t.t("record.outcome.dead_end") }}</span>
+          <b>{{ base.t.t("landing.shot_title2") }}</b>
+          <span class="votes"><span class="yes">✓ 9</span></span>
+        </div>
+        <div class="shot-row">
+          <span class="pill pill-workaround">{{ base.t.t("record.outcome.workaround") }}</span>
+          <b>{{ base.t.t("landing.shot_title3") }}</b>
+          <span class="votes"><span class="yes">✓ 4</span></span>
+        </div>
+        <div class="shot-row">
+          <span class="pill pill-info">{{ base.t.t("record.outcome.info") }}</span>
+          <b>{{ base.t.t("landing.shot_title4") }}</b>
+          <span class="votes"><span class="yes">✓ 2</span></span>
+        </div>
+      </div>
+      <div class="code-block"><span class="code-acc">→</span> {{ base.t.t("landing.shot_search") }}<br><span class="code-dim">  {{ base.t.t("landing.shot_hits") }}</span><br><span class="code-acc">→</span> {{ base.t.t("landing.shot_apply") }}<br><span class="code-ok">  {{ base.t.t("landing.shot_build_ok") }}</span><br><span class="code-acc">→</span> {{ base.t.t("landing.shot_attest") }}<br><span class="code-dim">  {{ base.t.t("landing.shot_recorded") }}</span></div>
+    </div>
+  </div>
 </section>
-<section class="feature-grid">
-  <article class="card">
-    <h2>{{ base.t.t("landing.feature_search_title") }}</h2>
-    <p>{{ base.t.t("landing.feature_search_body") }}</p>
-  </article>
-  <article class="card">
-    <h2>{{ base.t.t("landing.feature_write_title") }}</h2>
-    <p>{{ base.t.t("landing.feature_write_body") }}</p>
-  </article>
-  <article class="card">
-    <h2>{{ base.t.t("landing.feature_private_title") }}</h2>
-    <p>{{ base.t.t("landing.feature_private_body") }}</p>
-  </article>
+
+<section class="band band-alt">
+  <div class="band-inner">
+    <h2 class="band-title">{{ base.t.t("landing.loop_title") }}</h2>
+    <p class="band-sub">{{ base.t.t("landing.loop_sub") }}</p>
+    <div class="loop">
+      <div>
+        <span class="loop-n">01</span>
+        <span class="loop-t">{{ base.t.t("landing.loop1_title") }}</span>
+        <p>{{ base.t.t("landing.loop1_body") }}</p>
+      </div>
+      <div>
+        <span class="loop-n">02</span>
+        <span class="loop-t">{{ base.t.t("landing.loop2_title") }}</span>
+        <p>{{ base.t.t("landing.loop2_body") }}</p>
+      </div>
+      <div>
+        <span class="loop-n">03</span>
+        <span class="loop-t">{{ base.t.t("landing.loop3_title") }}</span>
+        <p>{{ base.t.t("landing.loop3_body") }}</p>
+      </div>
+      <div>
+        <span class="loop-n">04</span>
+        <span class="loop-t">{{ base.t.t("landing.loop4_title") }}</span>
+        <p>{{ base.t.t("landing.loop4_body") }}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="band-inner">
+    <h2 class="band-title">{{ base.t.t("landing.features_title") }}</h2>
+    <p class="band-sub">{{ base.t.t("landing.features_sub") }}</p>
+    <div class="feature-grid">
+      <article class="card feature">
+        <div class="feature-ic" aria-hidden="true">⌕</div>
+        <h3>{{ base.t.t("landing.feature_search_title") }}</h3>
+        <p>{{ base.t.t("landing.feature_search_body") }}</p>
+      </article>
+      <article class="card feature">
+        <div class="feature-ic" aria-hidden="true">✎</div>
+        <h3>{{ base.t.t("landing.feature_write_title") }}</h3>
+        <p>{{ base.t.t("landing.feature_write_body") }}</p>
+      </article>
+      <article class="card feature">
+        <div class="feature-ic" aria-hidden="true">⚿</div>
+        <h3>{{ base.t.t("landing.feature_private_title") }}</h3>
+        <p>{{ base.t.t("landing.feature_private_body") }}</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <h2>{{ base.t.t("landing.cta_title") }}</h2>
+  <p>{{ base.t.t("landing.cta_body") }}</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary btn-lg" href="/connect">{{ base.t.t("landing.connect_cta") }}</a>
+    {% if base.logged_in %}
+      <a class="btn btn-lg" href="/settings/keys">{{ base.t.t("landing.keys_cta") }}</a>
+    {% else %}
+      <a class="btn btn-lg" href="/auth/login">{{ base.t.t("landing.login_cta") }}</a>
+    {% endif %}
+  </div>
 </section>
 {% endblock %}

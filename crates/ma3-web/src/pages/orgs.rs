@@ -379,6 +379,8 @@ struct MembersPage {
     base: PageBase,
     name: String,
     slug: String,
+    state_code: String,
+    state_label: String,
     is_owner: bool,
     members: Vec<MemberRowView>,
     invites: Vec<InviteRowView>,
@@ -404,6 +406,8 @@ async fn render_members(
         Err(error) => return render_error(ctx, headers, lang, actor, error).await,
     };
     let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let state_code = org.state.as_str().to_owned();
+    let state_label = state_label(&base, org.state);
     let is_owner = org.role == Some(OrgRole::Owner);
     let members = org::list_members(ctx, actor, slug)
         .await
@@ -442,6 +446,8 @@ async fn render_members(
         base,
         name: org.name,
         slug: org.slug,
+        state_code,
+        state_label,
         is_owner,
         members,
         invites,

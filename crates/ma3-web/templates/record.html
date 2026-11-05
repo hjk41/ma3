@@ -1,252 +1,361 @@
 {% extends "base.html" %}
 {% block title %}{{ record.title }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<article class="record">
-  <header class="record-header">
-    <p class="breadcrumb"><a href="/">{{ base.t.t("nav.home") }}</a></p>
-    <h1>{{ record.title }}</h1>
-    <p class="record-meta">
-      <span>{{ base.t.t("record.by") }} <strong>{{ record.author }}</strong></span>
-      <span>{{ base.t.t("record.space") }}: {{ record.space }}</span>
-      <span class="badge badge-{{ record.status_code }}">{{ record.status_label }}</span>
-      <span class="badge">{{ record.outcome_label }}</span>
-    </p>
-  </header>
+<header class="page-head">
+  <span class="crumbs"><a href="/">{{ base.t.t("nav.home") }}</a> / <b>{{ record.id }}</b></span>
+</header>
 
-  {% if error != "" %}
-    <div id="record-error"><p class="alert alert-error" role="alert">{{ error }}</p></div>
-  {% else %}
-    <div id="record-error"></div>
-  {% endif %}
+<div class="grid-aside">
+  <div class="stack">
+    <article class="record-head">
+      <div class="record-badges">
+        <span class="pill pill-{{ record.outcome_code }}">{{ record.outcome_label }}</span>
+        <span class="pill pill-{{ record.status_code }}">{{ record.status_label }}</span>
+        <span class="space">{{ record.space }}</span>
+      </div>
+      <h1>{{ record.title }}</h1>
+      <div class="record-meta">
+        <span>{{ base.t.t("record.by") }} <b>{{ record.author }}</b></span>
+        <span>{{ base.t.t("record.space") }}: {{ record.space }}</span>
+        <span>{{ base.t.t("common.created_at") }}: {{ record.created }}</span>
+        {% if record.published != "" %}<span>{{ base.t.t("record.status.published") }}: {{ record.published }}</span>{% endif %}
+        {% if record.publish_at != "" %}<span>{{ base.t.t("record.status.pending") }}: {{ record.publish_at }}</span>{% endif %}
+      </div>
+    </article>
 
-  {% if record.notice != "" %}
-    <p class="alert alert-warning">{{ record.notice }}</p>
-  {% endif %}
-  {% if record.hidden_reason != "" %}
-    <p class="alert alert-warning">{{ base.t.t("record.hidden_reason") }}: {{ record.hidden_reason }}</p>
-  {% endif %}
-
-  <section class="card">
-    <h2>{{ base.t.t("record.summary") }}</h2>
-    <p class="summary">{{ record.summary }}</p>
-
-    {% if record.applicable_if.is_empty() == false %}
-      <h3>{{ base.t.t("record.applicable_if") }}</h3>
-      <ul>{% for item in record.applicable_if %}<li>{{ item }}</li>{% endfor %}</ul>
-    {% endif %}
-    {% if record.not_applicable_if.is_empty() == false %}
-      <h3>{{ base.t.t("record.not_applicable_if") }}</h3>
-      <ul>{% for item in record.not_applicable_if %}<li>{{ item }}</li>{% endfor %}</ul>
-    {% endif %}
-
-    {% if record.steps.is_empty() == false %}
-      <h3>{{ base.t.t("record.steps") }}</h3>
-      <ol class="steps">
-        {% for step in record.steps %}
-          <li><span>{{ step.action }}</span>{% if step.detail != "" %}<p class="muted">{{ step.detail }}</p>{% endif %}</li>
-        {% endfor %}
-      </ol>
-    {% endif %}
-
-    {% if record.evidence.is_empty() == false %}
-      <h3>{{ base.t.t("record.evidence") }}</h3>
-      <ul class="evidence">
-        {% for item in record.evidence %}
-          <li><span class="badge">{{ item.kind }}</span> {{ item.summary }}{% if item.reference != "" %} <code class="mono">{{ item.reference }}</code>{% endif %}</li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-
-    {% if record.tags.is_empty() == false %}
-      <h3>{{ base.t.t("record.tags") }}</h3>
-      <p class="tags">{% for tag in record.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</p>
-    {% endif %}
-    {% if record.target != "" %}
-      <h3>{{ base.t.t("record.target") }}</h3>
-      <p>{{ record.target }}</p>
-    {% endif %}
-    {% if record.environment.is_empty() == false %}
-      <h3>{{ base.t.t("record.environment") }}</h3>
-      <dl class="meta-grid">
-        {% for item in record.environment %}
-          <dt>{{ item.key }}</dt><dd>{{ item.value }}</dd>
-        {% endfor %}
-      </dl>
-    {% endif %}
-    <dl class="meta-grid">
-      <dt>{{ base.t.t("common.created_at") }}</dt><dd>{{ record.created }}</dd>
-      <dt>{{ base.t.t("common.last_used_at") }}</dt><dd>{{ record.updated }}</dd>
-      {% if record.published != "" %}<dt>{{ base.t.t("record.status.published") }}</dt><dd>{{ record.published }}</dd>{% endif %}
-      {% if record.publish_at != "" %}<dt>{{ base.t.t("record.status.pending") }}</dt><dd>{{ record.publish_at }}</dd>{% endif %}
-    </dl>
-  </section>
-
-  <section class="card">
-    <h2>{{ base.t.t("record.links_out") }}</h2>
-    {% if record.links_out.is_empty() %}
-      <p class="muted">{{ base.t.t("record.no_links") }}</p>
+    {% if error != "" %}
+      <div id="record-error"><p class="alert alert-error" role="alert">{{ error }}</p></div>
     {% else %}
-      <ul class="links">
-        {% for link in record.links_out %}
-          <li><span class="badge">{{ link.kind }}</span>
-            {% if link.deleted %}<span class="muted">{{ base.t.t("record.deleted_record") }}</span>
-            {% else %}<a href="/r/{{ link.id }}">{{ link.title }}</a>{% endif %}
-          </li>
-        {% endfor %}
-      </ul>
+      <div id="record-error"></div>
     {% endif %}
 
-    <h2>{{ base.t.t("record.links_in") }}</h2>
-    {% if record.links_in.is_empty() %}
-      <p class="muted">{{ base.t.t("record.no_links") }}</p>
-    {% else %}
-      <ul class="links">
-        {% for link in record.links_in %}
-          <li><span class="badge">{{ link.kind }}</span> <a href="/r/{{ link.id }}">{{ link.title }}</a></li>
-        {% endfor %}
-      </ul>
+    {% if record.notice != "" %}
+      <div class="alert alert-warning">{{ record.notice }}</div>
     {% endif %}
-  </section>
+    {% if record.hidden_reason != "" %}
+      <div class="alert alert-warning">{{ base.t.t("record.hidden_reason") }}: {{ record.hidden_reason }}</div>
+    {% endif %}
 
-  <section class="card">
-    <h2>{{ base.t.t("record.attestations") }}</h2>
-    <p><span class="badge badge-success">{{ base.t.t("record.confirm") }}: {{ record.confirm }}</span>
-       <span class="badge badge-danger">{{ base.t.t("record.refute") }}: {{ record.refute }}</span></p>
-    <p class="muted">
-      {% if record.has_mine %}
-        {{ base.t.t("record.mine") }}: <strong>{{ record.mine_verdict }}</strong>
-        {% if record.mine_note != "" %}<span>— {{ record.mine_note }}</span>{% endif %}
-      {% else %}
-        {{ base.t.t("record.no_mine") }}
+    <div class="summary-box summary-box-{{ record.outcome_code }}">
+      <span class="summary-label">{{ base.t.t("record.summary") }}</span>
+      <p class="summary-text">{{ record.summary }}</p>
+    </div>
+
+    <section class="card">
+      {% if !record.applicable_if.is_empty() || !record.not_applicable_if.is_empty() %}
+        <div class="card-sect">
+          <div class="cond-grid">
+            {% if !record.applicable_if.is_empty() %}
+              <div class="cond cond-yes">
+                <b>✓ {{ base.t.t("record.applicable_if") }}</b>
+                <ul>{% for item in record.applicable_if %}<li>{{ item }}</li>{% endfor %}</ul>
+              </div>
+            {% endif %}
+            {% if !record.not_applicable_if.is_empty() %}
+              <div class="cond cond-no">
+                <b>✗ {{ base.t.t("record.not_applicable_if") }}</b>
+                <ul>{% for item in record.not_applicable_if %}<li>{{ item }}</li>{% endfor %}</ul>
+              </div>
+            {% endif %}
+          </div>
+        </div>
       {% endif %}
-    </p>
-    <h3>{{ base.t.t("record.recent") }}</h3>
-    {% if record.recent.is_empty() %}
-      <p class="muted">{{ base.t.t("record.no_attestations") }}</p>
-    {% else %}
-      <ul class="attestations">
-        {% for item in record.recent %}
-          <li><strong>{{ item.user }}</strong> <span class="badge">{{ item.verdict }}</span> <span class="muted">{{ item.at }}</span>
-            {% if item.note != "" %}<p>{{ item.note }}</p>{% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-  </section>
 
-  <section class="card actions">
-    <h2>{{ base.t.t("record.viewer_actions") }}</h2>
-    {% if can_attest %}
-      <div class="action-row">
-        <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
-          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-          <input type="hidden" name="verdict" value="confirm">
-          <input name="note" placeholder="{{ base.t.t("record.confirm_note") }}">
-          <button type="submit" class="button">{{ base.t.t("record.confirm") }}</button>
-        </form>
-        <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
-          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-          <input type="hidden" name="verdict" value="refute">
-          <input name="note" placeholder="{{ base.t.t("record.refute_note") }}">
-          <button type="submit" class="button button-danger">{{ base.t.t("record.refute") }}</button>
-        </form>
-        {% if record.has_mine %}
-          <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
-            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-            <input type="hidden" name="verdict" value="clear">
-            <button type="submit" class="button button-secondary">{{ base.t.t("record.clear") }}</button>
-          </form>
+      {% if !record.steps.is_empty() %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.steps") }}</h3>
+          <ol class="steps">
+            {% for step in record.steps %}
+              <li>
+                <span>{{ step.action }}{% if step.detail != "" %}<span class="step-detail">{{ step.detail }}</span>{% endif %}</span>
+              </li>
+            {% endfor %}
+          </ol>
+        </div>
+      {% endif %}
+
+      {% if !record.evidence.is_empty() %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.evidence") }}</h3>
+          <ul class="evidence">
+            {% for item in record.evidence %}
+              <li>
+                <span class="tag">{{ item.kind }}</span>
+                <span>{{ item.summary }}</span>
+                {% if item.reference != "" %}<code>{{ item.reference }}</code>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if !record.tags.is_empty() %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.tags") }}</h3>
+          <div class="tags">{% for tag in record.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
+        </div>
+      {% endif %}
+
+      {% if record.target != "" %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.target") }}</h3>
+          <p>{{ record.target }}</p>
+        </div>
+      {% endif %}
+
+      {% if !record.environment.is_empty() %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.environment") }}</h3>
+          <dl class="kv">
+            {% for item in record.environment %}
+              <dt>{{ item.key }}</dt><dd>{{ item.value }}</dd>
+            {% endfor %}
+          </dl>
+        </div>
+      {% endif %}
+
+      <div class="card-sect">
+        <dl class="kv">
+          <dt>{{ base.t.t("common.created_at") }}</dt><dd>{{ record.created }}</dd>
+          <dt>{{ base.t.t("common.last_used_at") }}</dt><dd>{{ record.updated }}</dd>
+          {% if record.published != "" %}<dt>{{ base.t.t("record.status.published") }}</dt><dd>{{ record.published }}</dd>{% endif %}
+          {% if record.publish_at != "" %}<dt>{{ base.t.t("record.status.pending") }}</dt><dd>{{ record.publish_at }}</dd>{% endif %}
+        </dl>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-sect">
+        <h3>{{ base.t.t("record.links_out") }}</h3>
+        {% if record.links_out.is_empty() %}
+          <p class="muted">{{ base.t.t("record.no_links") }}</p>
+        {% else %}
+          <ul class="link-list">
+            {% for link in record.links_out %}
+              <li>
+                <span class="tag">{{ link.kind }}</span>
+                {% if link.deleted %}
+                  <span class="muted">{{ base.t.t("record.deleted_record") }}</span>
+                {% else %}
+                  <a href="/r/{{ link.id }}">{{ link.title }}</a>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
         {% endif %}
       </div>
-    {% endif %}
+      <div class="card-sect">
+        <h3>{{ base.t.t("record.links_in") }}</h3>
+        {% if record.links_in.is_empty() %}
+          <p class="muted">{{ base.t.t("record.no_links") }}</p>
+        {% else %}
+          <ul class="link-list">
+            {% for link in record.links_in %}
+              <li>
+                <span class="tag">{{ link.kind }}</span>
+                <a href="/r/{{ link.id }}">{{ link.title }}</a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </section>
+  </div>
 
-    {% if can_flag %}
-      <details class="action-details">
-        <summary>{{ base.t.t("record.flag") }}</summary>
-        <form method="post" action="/r/{{ record.id }}/flag" hx-post="/r/{{ record.id }}/flag" hx-swap="none" class="stack">
-          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-          <label for="flag-reason">{{ base.t.t("record.flag_reason") }}</label>
-          <select id="flag-reason" name="reason">
-            <option value="privacy">{{ base.t.t("record.flag_reasons.privacy") }}</option>
-            <option value="secret">{{ base.t.t("record.flag_reasons.secret") }}</option>
-            <option value="illegal">{{ base.t.t("record.flag_reasons.illegal") }}</option>
-            <option value="spam">{{ base.t.t("record.flag_reasons.spam") }}</option>
-            <option value="other">{{ base.t.t("record.flag_reasons.other") }}</option>
-          </select>
-          <label for="flag-note">{{ base.t.t("record.flag_note") }}</label>
-          <textarea id="flag-note" name="note" required></textarea>
-          <button type="submit" class="button button-danger">{{ base.t.t("record.submit") }}</button>
-        </form>
-      </details>
-    {% endif %}
+  <aside class="stack">
+    <section class="card">
+      <header class="card-head"><h2>{{ base.t.t("record.attestations") }}</h2></header>
+      <div class="attest-panel">
+        <div class="flex flex-wrap">
+          <span class="text-ok strong">{{ base.t.t("record.confirm") }}: {{ record.confirm }}</span>
+          <span class="spacer"></span>
+          <span class="text-bad strong">{{ base.t.t("record.refute") }}: {{ record.refute }}</span>
+        </div>
+        {% if record.total > 0 %}
+          <progress max="{{ record.total }}" value="{{ record.confirm }}"></progress>
+        {% endif %}
+      </div>
 
-    {% if can_hide %}
-      <form method="post" action="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.hide_confirm") }}" data-confirm="{{ base.t.t("record.hide_confirm") }}">
-        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-        <input type="hidden" name="lang" value="{{ base.lang }}">
-        <button type="submit" class="button button-danger">{{ base.t.t("record.hide") }}</button>
-      </form>
-    {% endif %}
+      {% if can_attest || can_flag || can_hide || can_delete %}
+        <div class="card-sect">
+          <h3>{{ base.t.t("record.viewer_actions") }}</h3>
+          <div class="stack-sm">
+            {% if can_attest %}
+              <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <input type="hidden" name="lang" value="{{ base.lang }}">
+                <input type="hidden" name="verdict" value="confirm">
+                <div class="field">
+                  <input name="note" placeholder="{{ base.t.t("record.confirm_note") }}">
+                  <button type="submit" class="btn btn-primary btn-block">{{ base.t.t("record.confirm") }}</button>
+                </div>
+              </form>
+              <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <input type="hidden" name="lang" value="{{ base.lang }}">
+                <input type="hidden" name="verdict" value="refute">
+                <div class="field">
+                  <input name="note" placeholder="{{ base.t.t("record.refute_note") }}">
+                  <button type="submit" class="btn btn-danger btn-block">{{ base.t.t("record.refute") }}</button>
+                </div>
+              </form>
+            {% endif %}
 
-    {% if can_delete %}
-      <form method="post" action="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.delete_confirm") }}" data-confirm="{{ base.t.t("record.delete_confirm") }}">
-        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-        <button type="submit" class="button button-danger">{{ base.t.t("record.delete") }}</button>
-      </form>
-    {% endif %}
-  </section>
+            <p class="small muted">
+              {% if record.has_mine %}
+                {{ base.t.t("record.mine") }}: <strong>{{ record.mine_verdict }}</strong>
+                {% if record.mine_note != "" %}<span>— {{ record.mine_note }}</span>{% endif %}
+              {% else %}
+                {{ base.t.t("record.no_mine") }}
+              {% endif %}
+            </p>
 
-  {% if is_author %}
-    <section class="card actions">
-      <h2>{{ base.t.t("record.author_actions") }}</h2>
-      {% if can_publish %}
-        <form method="post" action="/r/{{ record.id }}/publish?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/publish?lang={{ base.lang }}" hx-swap="none">
-          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-          <button type="submit" class="button">{{ base.t.t("record.publish") }}</button>
-        </form>
-      {% endif %}
-      {% if can_share %}
-        <form method="post" action="/r/{{ record.id }}/share?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/share?lang={{ base.lang }}" hx-swap="none">
-          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-          <button type="submit" class="button button-secondary">{{ base.t.t("record.share") }}</button>
-        </form>
-      {% endif %}
+            {% if can_attest %}
+              {% if record.has_mine %}
+                <form method="post" action="/r/{{ record.id }}/attest" hx-post="/r/{{ record.id }}/attest" hx-swap="none">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="lang" value="{{ base.lang }}">
+                  <input type="hidden" name="verdict" value="clear">
+                  <button type="submit" class="btn btn-sm">{{ base.t.t("record.clear") }}</button>
+                </form>
+              {% endif %}
+            {% endif %}
 
-      {% if can_edit %}
-        <details class="action-details" open>
-          <summary>{{ base.t.t("record.edit") }}</summary>
-          <form method="post" action="/r/{{ record.id }}/edit" hx-post="/r/{{ record.id }}/edit" hx-swap="none" class="stack">
-            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-          <input type="hidden" name="lang" value="{{ base.lang }}">
-            <label for="edit-title">{{ base.t.t("record.title_field") }}</label>
-            <input id="edit-title" name="title" value="{{ record.title }}" required>
-            <label for="edit-summary">{{ base.t.t("record.summary") }}</label>
-            <textarea id="edit-summary" name="summary" required>{{ record.summary }}</textarea>
-            <label for="edit-outcome">{{ base.t.t("record.outcome_field") }}</label>
-            <select id="edit-outcome" name="outcome">
-              <option value="resolved" {% if record.outcome_code == "resolved" %}selected{% endif %}>{{ base.t.t("record.outcome.resolved") }}</option>
-              <option value="workaround" {% if record.outcome_code == "workaround" %}selected{% endif %}>{{ base.t.t("record.outcome.workaround") }}</option>
-              <option value="dead_end" {% if record.outcome_code == "dead_end" %}selected{% endif %}>{{ base.t.t("record.outcome.dead_end") }}</option>
-              <option value="info" {% if record.outcome_code == "info" %}selected{% endif %}>{{ base.t.t("record.outcome.info") }}</option>
-            </select>
-            <label for="edit-applicable">{{ base.t.t("record.applicable_if") }}</label>
-            <textarea id="edit-applicable" name="applicable_if">{{ record.applicable_text }}</textarea>
-            <label for="edit-not-applicable">{{ base.t.t("record.not_applicable_if") }}</label>
-            <textarea id="edit-not-applicable" name="not_applicable_if">{{ record.not_applicable_text }}</textarea>
-            <label for="edit-tags">{{ base.t.t("record.tags") }}</label>
-            <input id="edit-tags" name="tags" value="{{ record.tags_text }}">
-            <button type="submit" class="button">{{ base.t.t("record.save") }}</button>
-          </form>
-        </details>
+            {% if can_flag %}
+              <details class="disclosure">
+                <summary>{{ base.t.t("record.flag") }}</summary>
+                <div class="disclosure-body">
+                  <form method="post" action="/r/{{ record.id }}/flag" hx-post="/r/{{ record.id }}/flag" hx-swap="none" class="form">
+                    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                    <input type="hidden" name="lang" value="{{ base.lang }}">
+                    <div class="field">
+                      <label for="flag-reason">{{ base.t.t("record.flag_reason") }}</label>
+                      <select id="flag-reason" name="reason">
+                        <option value="privacy">{{ base.t.t("record.flag_reasons.privacy") }}</option>
+                        <option value="secret">{{ base.t.t("record.flag_reasons.secret") }}</option>
+                        <option value="illegal">{{ base.t.t("record.flag_reasons.illegal") }}</option>
+                        <option value="spam">{{ base.t.t("record.flag_reasons.spam") }}</option>
+                        <option value="other">{{ base.t.t("record.flag_reasons.other") }}</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="flag-note">{{ base.t.t("record.flag_note") }}</label>
+                      <textarea id="flag-note" name="note" required></textarea>
+                    </div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-danger">{{ base.t.t("record.submit") }}</button>
+                    </div>
+                  </form>
+                </div>
+              </details>
+            {% endif %}
+
+            {% if can_hide %}
+              <form method="post" action="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.hide_confirm") }}" data-confirm="{{ base.t.t("record.hide_confirm") }}">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <input type="hidden" name="lang" value="{{ base.lang }}">
+                <button type="submit" class="btn btn-danger btn-sm">{{ base.t.t("record.hide") }}</button>
+              </form>
+            {% endif %}
+            {% if can_delete %}
+              <form method="post" action="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.delete_confirm") }}" data-confirm="{{ base.t.t("record.delete_confirm") }}">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <input type="hidden" name="lang" value="{{ base.lang }}">
+                <button type="submit" class="btn btn-danger btn-sm">{{ base.t.t("record.delete") }}</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
       {% endif %}
     </section>
-  {% endif %}
-</article>
+
+    <section class="card">
+      <header class="card-head"><h2>{{ base.t.t("record.recent") }}</h2></header>
+      {% if record.recent.is_empty() %}
+        <p class="empty">{{ base.t.t("record.no_attestations") }}</p>
+      {% else %}
+        <ul class="feed">
+          {% for item in record.recent %}
+            <li class="feed-item">
+              <span class="avatar avatar-sm">{{ base.initial_of(item.user) }}</span>
+              <div class="flex-1">
+                <p><b>{{ item.user }}</b> <span class="pill pill-{{ item.verdict_code }}">{{ item.verdict }}</span></p>
+                <span class="feed-note">{{ item.at }}{% if item.note != "" %} — {{ item.note }}{% endif %}</span>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    {% if is_author %}
+      {% if can_publish || can_share || can_edit %}
+        <section class="card">
+          <header class="card-head"><h2>{{ base.t.t("record.author_actions") }}</h2></header>
+          {% if can_publish || can_share %}
+            <div class="card-body stack-sm">
+              {% if can_publish %}
+                <form method="post" action="/r/{{ record.id }}/publish?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/publish?lang={{ base.lang }}" hx-swap="none">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="lang" value="{{ base.lang }}">
+                  <button type="submit" class="btn btn-primary btn-block">{{ base.t.t("record.publish") }}</button>
+                </form>
+              {% endif %}
+              {% if can_share %}
+                <form method="post" action="/r/{{ record.id }}/share?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/share?lang={{ base.lang }}" hx-swap="none">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="lang" value="{{ base.lang }}">
+                  <button type="submit" class="btn btn-block">{{ base.t.t("record.share") }}</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endif %}
+          {% if can_edit %}
+            <details class="disclosure" open>
+              <summary>{{ base.t.t("record.edit") }}</summary>
+              <div class="disclosure-body">
+                <form method="post" action="/r/{{ record.id }}/edit" hx-post="/r/{{ record.id }}/edit" hx-swap="none" class="form">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="lang" value="{{ base.lang }}">
+                  <div class="field">
+                    <label for="edit-title">{{ base.t.t("record.title_field") }}</label>
+                    <input id="edit-title" name="title" value="{{ record.title }}" required>
+                  </div>
+                  <div class="field">
+                    <label for="edit-summary">{{ base.t.t("record.summary") }}</label>
+                    <textarea id="edit-summary" name="summary" required>{{ record.summary }}</textarea>
+                  </div>
+                  <div class="field">
+                    <label for="edit-outcome">{{ base.t.t("record.outcome_field") }}</label>
+                    <select id="edit-outcome" name="outcome">
+                      <option value="resolved" {% if record.outcome_code == "resolved" %}selected{% endif %}>{{ base.t.t("record.outcome.resolved") }}</option>
+                      <option value="workaround" {% if record.outcome_code == "workaround" %}selected{% endif %}>{{ base.t.t("record.outcome.workaround") }}</option>
+                      <option value="dead_end" {% if record.outcome_code == "dead_end" %}selected{% endif %}>{{ base.t.t("record.outcome.dead_end") }}</option>
+                      <option value="info" {% if record.outcome_code == "info" %}selected{% endif %}>{{ base.t.t("record.outcome.info") }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="edit-applicable">{{ base.t.t("record.applicable_if") }}</label>
+                    <textarea id="edit-applicable" name="applicable_if">{{ record.applicable_text }}</textarea>
+                  </div>
+                  <div class="field">
+                    <label for="edit-not-applicable">{{ base.t.t("record.not_applicable_if") }}</label>
+                    <textarea id="edit-not-applicable" name="not_applicable_if">{{ record.not_applicable_text }}</textarea>
+                  </div>
+                  <div class="field">
+                    <label for="edit-tags">{{ base.t.t("record.tags") }}</label>
+                    <input id="edit-tags" name="tags" value="{{ record.tags_text }}">
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">{{ base.t.t("record.save") }}</button>
+                  </div>
+                </form>
+              </div>
+            </details>
+          {% endif %}
+        </section>
+      {% endif %}
+    {% endif %}
+  </aside>
+</div>
 {% endblock %}

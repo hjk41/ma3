@@ -28,6 +28,8 @@ pub struct PageBase {
     pub contact_email: String,
     /// One-time notice rendered as a banner, if any.
     pub notice: String,
+    /// Whether the public Commons space exists on this deployment.
+    pub commons_enabled: bool,
 }
 
 impl PageBase {
@@ -44,7 +46,22 @@ impl PageBase {
             orgs: Vec::new(),
             contact_email: String::new(),
             notice: String::new(),
+            commons_enabled: true,
         }
+    }
+
+    /// Avatar letter for the signed-in user.
+    pub fn initial(&self) -> String {
+        self.initial_of(&self.handle)
+    }
+
+    /// First visible character of `name`, upper-cased, for avatar and space icons.
+    pub fn initial_of(&self, name: &str) -> String {
+        name.trim()
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().collect())
+            .unwrap_or_else(|| "?".to_owned())
     }
 }
 
@@ -96,6 +113,7 @@ pub async fn page_base(
     let locale = resolve_locale(ctx, headers, lang, actor).await;
     let mut base = PageBase::anonymous(locale);
     base.contact_email = ctx.config.contact_email.clone();
+    base.commons_enabled = ctx.config.commons_enabled;
     let Some(actor) = actor.filter(|actor| is_session(actor)) else {
         return base;
     };

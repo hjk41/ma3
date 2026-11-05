@@ -1,61 +1,89 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("search.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("search.title") }}</h1>
-  <p class="muted">{{ base.t.t("search.subtitle") }}</p>
+  <p class="page-sub">{{ base.t.t("search.subtitle") }}</p>
 </header>
 
-<section class="card">
-  <form method="get" action="/search" class="stack">
+<div class="search-panel">
+  <form method="get" action="/search">
     <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="search-q">{{ base.t.t("search.query") }}</label>
-    <input id="search-q" name="q" value="{{ query }}">
-    <label for="search-scope">{{ base.t.t("search.scope") }}</label>
-    <select id="search-scope" name="scope">
-      <option value="all" {% if scope == "all" %}selected{% endif %}>{{ base.t.t("search.scope.all") }}</option>
-      <option value="commons" {% if scope == "commons" %}selected{% endif %}>{{ base.t.t("search.scope.commons") }}</option>
-      <option value="private" {% if scope == "private" %}selected{% endif %}>{{ base.t.t("search.scope.private") }}</option>
+    <div class="search-box">
+      <span class="search-ic" aria-hidden="true">⌕</span>
+      <label for="search-q" class="sr-only">{{ base.t.t("search.query") }}</label>
+      <input id="search-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("nav.search_placeholder") }}">
+      <button type="submit" class="btn btn-primary">{{ base.t.t("search.submit") }}</button>
+    </div>
+    <div class="search-scopes">
+      <span class="sr-only">{{ base.t.t("search.scope") }}</span>
+      <label class="chip">
+        <input class="sr-only" type="radio" name="scope" value="all" {% if scope == "all" %}checked{% endif %}>
+        <span>{{ base.t.t("search.scope.all") }}</span>
+      </label>
+      <label class="chip">
+        <input class="sr-only" type="radio" name="scope" value="commons" {% if scope == "commons" %}checked{% endif %}>
+        <span>{{ base.t.t("search.scope.commons") }}</span>
+      </label>
+      <label class="chip">
+        <input class="sr-only" type="radio" name="scope" value="private" {% if scope == "private" %}checked{% endif %}>
+        <span>{{ base.t.t("search.scope.private") }}</span>
+      </label>
       {% for space in spaces %}
-        <option value="{{ space.value }}" {% if scope == space.value %}selected{% endif %}>{{ space.label }}</option>
+        <label class="chip">
+          <input class="sr-only" type="radio" name="scope" value="{{ space.value }}" {% if scope == space.value %}checked{% endif %}>
+          <span>{{ space.label }}</span>
+        </label>
       {% endfor %}
-    </select>
-    <button type="submit" class="button">{{ base.t.t("search.submit") }}</button>
+    </div>
   </form>
-</section>
 
-{% if !searched %}
-<section class="card">
-  <h2>{{ base.t.t("search.empty_title") }}</h2>
-  <ul class="tips">
-    <li>{{ base.t.t("search.tip1") }}</li>
-    <li>{{ base.t.t("search.tip2") }}</li>
-    <li>{{ base.t.t("search.tip3") }}</li>
-  </ul>
-</section>
-{% else %}
-<section class="card">
-  <h2>{{ base.t.t("search.results") }}</h2>
-  {% if notice != "" %}<p class="alert alert-warning">{{ notice }}</p>{% endif %}
-  {% if results.is_empty() %}
-    <p class="muted">{{ base.t.t("search.no_results") }}</p>
+  {% if !searched %}
+    <section class="card">
+      <div class="card-body">
+        <h2 class="mb-16">{{ base.t.t("search.empty_title") }}</h2>
+        <ul class="tips">
+          <li>{{ base.t.t("search.tip1") }}</li>
+          <li>{{ base.t.t("search.tip2") }}</li>
+          <li>{{ base.t.t("search.tip3") }}</li>
+        </ul>
+      </div>
+    </section>
   {% else %}
-    <ul class="record-list">
-      {% for hit in results %}
-        <li class="record-list-item">
-          <a href="/r/{{ hit.id }}">{{ hit.title }}</a>
-          <span class="badge">{{ hit.space_name }}</span>
-          <span class="badge">{{ hit.outcome_label }}</span>
-          <span class="badge badge-success">{{ base.t.t("record.confirm") }}: {{ hit.confirm }}</span>
-          <span class="badge badge-danger">{{ base.t.t("record.refute") }}: {{ hit.refute }}</span>
-          <p>{{ hit.summary }}</p>
-        </li>
-      {% endfor %}
-    </ul>
-    {% if more_url != "" %}
-      <p><a class="button button-secondary" href="{{ more_url }}">{{ base.t.t("search.more") }}</a></p>
+    {% if notice != "" %}<div class="alert alert-warning" role="status">{{ notice }}</div>{% endif %}
+    <div class="search-meta">
+      <span>{{ base.t.t("search.results") }}</span>
+      <span>{{ results.len() }}</span>
+    </div>
+    {% if results.is_empty() %}
+      <section class="card">
+        <div class="empty">
+          <span class="empty-title">{{ base.t.t("search.no_results") }}</span>
+        </div>
+      </section>
+    {% else %}
+      <section class="card">
+        {% for hit in results %}
+          <article class="hit">
+            <a class="hit-title" href="/r/{{ hit.id }}">{{ hit.title }}</a>
+            <p class="hit-summary">{{ hit.summary }}</p>
+            <div class="hit-meta">
+              <span class="space">{{ hit.space_name }}</span>
+            </div>
+            <div class="hit-side">
+              <span class="pill pill-{{ hit.outcome }}">{{ hit.outcome_label }}</span>
+              <span class="votes">
+                <span class="yes">✓ {{ base.t.t("record.confirm") }} {{ hit.confirm }}</span>
+                <span class="no">✗ {{ base.t.t("record.refute") }} {{ hit.refute }}</span>
+              </span>
+            </div>
+          </article>
+        {% endfor %}
+      </section>
+      {% if more_url != "" %}
+        <a class="btn mt-16" href="{{ more_url }}">{{ base.t.t("search.more") }}</a>
+      {% endif %}
     {% endif %}
   {% endif %}
-</section>
-{% endif %}
+</div>
 {% endblock %}

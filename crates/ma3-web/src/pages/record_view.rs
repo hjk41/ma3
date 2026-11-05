@@ -38,6 +38,7 @@ struct LinkItem {
 #[derive(Debug, Clone)]
 struct RecentItem {
     user: String,
+    verdict_code: String,
     verdict: String,
     note: String,
     at: String,
@@ -68,6 +69,7 @@ struct RecordItem {
     links_in: Vec<LinkItem>,
     confirm: i64,
     refute: i64,
+    total: i64,
     has_mine: bool,
     mine_verdict: String,
     mine_note: String,
@@ -149,6 +151,7 @@ fn record_item(base: &PageBase, view: RecordView) -> RecordItem {
         .into_iter()
         .map(|item| RecentItem {
             user: item.user,
+            verdict_code: item.verdict.as_str().to_owned(),
             verdict: base
                 .t
                 .t(&format!("record.{}", item.verdict.as_str()))
@@ -234,6 +237,7 @@ fn record_item(base: &PageBase, view: RecordView) -> RecordItem {
         links_in,
         confirm: view.attestations.confirm,
         refute: view.attestations.refute,
+        total: view.attestations.confirm + view.attestations.refute,
         has_mine,
         mine_verdict,
         mine_note,

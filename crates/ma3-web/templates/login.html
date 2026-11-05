@@ -1,20 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("auth.login_title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<section class="card narrow">
-  <h1>{{ base.t.t("auth.login_title") }}</h1>
-  <p class="muted">{{ base.t.t("auth.login_subtitle") }}</p>
-  {% if error != "" %}
-    <p class="alert alert-error" role="alert">{{ error }}</p>
-  {% endif %}
-  <form method="post" action="/auth/local" class="stack">
-    <input type="hidden" name="next" value="{{ next }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="username">{{ base.t.t("auth.username") }}</label>
-    <input id="username" name="username" autocomplete="username" required>
-    <label for="password">{{ base.t.t("auth.password") }}</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit" class="button">{{ base.t.t("auth.sign_in") }}</button>
-  </form>
-</section>
+<div class="auth-wrap">
+  <section class="card auth-card">
+    <h1>{{ base.t.t("auth.login_title") }}</h1>
+    <p class="auth-sub">{{ base.t.t("auth.login_subtitle") }}</p>
+    {% if error != "" %}
+      <p class="alert alert-error" role="alert">{{ error }}</p>
+    {% endif %}
+    <form method="post" action="/auth/local" class="form">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <div class="field">
+        <label for="username">{{ base.t.t("auth.username") }}</label>
+        <input id="username" name="username" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="password">{{ base.t.t("auth.password") }}</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">{{ base.t.t("auth.sign_in") }}</button>
+    </form>
+  </section>
+</div>
 {% endblock %}

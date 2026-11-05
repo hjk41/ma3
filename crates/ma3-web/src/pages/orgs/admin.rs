@@ -36,6 +36,9 @@ struct FlagsPage {
     base: PageBase,
     name: String,
     slug: String,
+    state_code: String,
+    state_label: String,
+    is_owner: bool,
     flags: Vec<FlagRowView>,
 }
 
@@ -63,7 +66,13 @@ pub async fn flags_page(
             return render_error(&ctx, &headers, query.lang.as_deref(), &actor, error).await;
         }
     };
+    let state_code = org.state.as_str().to_owned();
+    let is_owner = org.role == Some(OrgRole::Owner);
     let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
+    let state_label = base
+        .t
+        .t(&format!("orgs.state.{}", org.state.as_str()))
+        .to_owned();
     let flags = rows
         .into_iter()
         .map(|flag| FlagRowView {
@@ -81,6 +90,9 @@ pub async fn flags_page(
         base,
         name: org.name,
         slug: org.slug,
+        state_code,
+        state_label,
+        is_owner,
         flags,
     })
 }
@@ -126,6 +138,9 @@ struct SettingsPage {
     base: PageBase,
     name: String,
     slug: String,
+    state_code: String,
+    state_label: String,
+    is_owner: bool,
     error: String,
 }
 
@@ -145,10 +160,18 @@ async fn render_settings(
         return render_error(ctx, headers, lang, actor, AppError::Forbidden).await;
     }
     let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let state_code = org.state.as_str().to_owned();
+    let state_label = base
+        .t
+        .t(&format!("orgs.state.{}", org.state.as_str()))
+        .to_owned();
     render_template(&SettingsPage {
         base,
         name: org.name,
         slug: org.slug,
+        state_code,
+        state_label,
+        is_owner: true,
         error,
     })
 }

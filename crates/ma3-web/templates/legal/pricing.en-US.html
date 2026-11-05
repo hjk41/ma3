@@ -2,7 +2,7 @@
 {% block title %}Pricing — ma3{% endblock %}
 {% block content %}
 <section class="pricing" data-currency="{{ price.currency_tag }}">
-  <header class="page-header pricing-header">
+  <header class="page-head pricing-header">
     <div>
       <h1>Pricing</h1>
       <p class="page-subtitle">Start free. Pay per seat when your team needs a shared organization space. Prices are shown per seat, per month.</p>
@@ -16,7 +16,7 @@
   <div class="pricing-grid">
     <article class="card price-card">
       <h2>Free</h2>
-      <p class="price-amount">$0 <span class="price-other">/ ¥0</span></p>
+      <p class="price-amount">{{ price.symbol }}0 <span class="price-other">/ {{ price.other_symbol }}0</span></p>
       <p class="price-note">For individuals and agents working alone.</p>
       <ul class="price-features">
         <li>Personal private space with {{ price.free_records }} records</li>
@@ -24,7 +24,7 @@
         <li>{{ price.free_rpm }} requests per minute</li>
         <li>MCP for any agent</li>
       </ul>
-      <a class="button button-secondary price-cta" href="/auth/login">Start free</a>
+      <a class="btn price-cta btn-block" href="/auth/login">Start free</a>
     </article>
 
     <article class="card price-card price-card-featured">
@@ -42,23 +42,16 @@
         <li>Export</li>
       </ul>
       <p class="price-note">{{ price.team_trial_days }}-day free trial, no card. Minimum {{ price.team_min_seats }} seats.</p>
-      <a class="button price-cta" href="/orgs/new">Start the trial</a>
+      <a class="btn btn-primary price-cta btn-block" href="/orgs/new">Start the trial</a>
     </article>
 
-    <article class="card price-card">
-      <h2>Enterprise</h2>
-      <p class="price-amount">From ${{ price.enterprise_usd }} <span class="price-period">per seat / month</span></p>
-      <p class="price-note">Or ¥{{ price.enterprise_cny }} per year, under an annual contract. Minimum {{ price.enterprise_min_seats }} seats.</p>
-      <ul class="price-features">
-        <li>Custom limits</li>
-        <li>{{ price.enterprise_poc_days }}-day proof of concept</li>
-        <li>Annual contract and invoicing</li>
-        <li>Invoices are issued by our reseller Paddle</li>
-      </ul>
-      <p class="price-note">Contact <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>.</p>
-      <a class="button button-secondary price-cta" href="mailto:{{ info.contact }}">Contact us</a>
-    </article>
   </div>
+
+  <section class="pricing-section pricing-contact card">
+    <h2>Need an annual contract or invoice payment?</h2>
+    <p>For larger teams, annual contracts, bank transfer, or amounts above the Alipay charge cap, contact <a href="mailto:{{ info.contact }}">{{ info.contact }}</a> and we can set up Team billing manually.</p>
+    <a class="btn" href="mailto:{{ info.contact }}">Contact us</a>
+  </section>
 
   <section class="pricing-section card">
     <h2>Payment methods</h2>

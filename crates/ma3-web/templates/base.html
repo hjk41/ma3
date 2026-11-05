@@ -5,73 +5,124 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
   <link rel="icon" href="/static/brand.svg" type="image/svg+xml">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   <link rel="stylesheet" href="/static/theme.css">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body>
-  <header class="topbar">
-    <div class="topbar-inner topbar-row">
-      <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}">
-        <img src="/static/brand.svg" width="30" height="30" alt="">
-        <span class="brand-name">{{ base.t.t("app.name") }}</span>
-      </a>
-      <nav class="topnav" aria-label="{{ base.t.t("nav.main") }}">
-        {% if base.logged_in %}
-          <a href="/home">{{ base.t.t("nav.home") }}</a>
-          <a href="/search">{{ base.t.t("nav.search") }}</a>
-          <a href="/me/records">{{ base.t.t("nav.records") }}</a>
-        {% endif %}
-        <a href="/connect">{{ base.t.t("nav.connect") }}</a>
-        {% if base.logged_in %}<a href="/settings/keys">{{ base.t.t("nav.keys") }}</a>{% endif %}
-        {% if base.logged_in %}<a href="/settings/profile">{{ base.t.t("nav.profile") }}</a>{% endif %}
-        {% if base.is_admin %}<a href="/admin">{{ base.t.t("nav.admin") }}</a>{% endif %}
-        {% if base.logged_in %}
-          <span class="nav-group">
-            <a href="/orgs/new">{{ base.t.t("nav.new_org") }}</a>
-            {% for org in base.orgs %}<a href="/orgs/{{ org.slug }}">{{ org.name }}</a>{% endfor %}
-          </span>
-        {% endif %}
+{% if base.logged_in %}
+<body class="app">
+  <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true" tabindex="-1">
+  <div class="shell">
+    <aside class="sidebar" aria-label="{{ base.t.t("nav.main") }}">
+      <a class="sb-brand" href="/home"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+      <form class="sb-search" method="get" action="/search" role="search">
+        <span aria-hidden="true">⌕</span>
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <input type="search" name="q" id="sb-q" placeholder="{{ base.t.t("nav.search_placeholder") }}" aria-label="{{ base.t.t("nav.search") }}" autocomplete="off">
+        <span class="kbd" aria-hidden="true">⌘K</span>
+      </form>
+      <nav class="sb-nav">
+        <a href="/home"><span class="ic" aria-hidden="true">◧</span>{{ base.t.t("nav.home") }}</a>
+        <a href="/search"><span class="ic" aria-hidden="true">⌕</span>{{ base.t.t("nav.search") }}</a>
+        <a href="/me/records"><span class="ic" aria-hidden="true">≡</span>{{ base.t.t("nav.records") }}</a>
       </nav>
-      <div class="topbar-actions">
-        <span class="locale-switch">
-          <a href="?lang=en-US">{{ base.t.t("locale.en") }}</a>
-          <span aria-hidden="true">/</span>
-          <a href="?lang=zh-CN">{{ base.t.t("locale.zh") }}</a>
-        </span>
-        {% if base.logged_in %}
-          <span class="user-handle">{{ base.handle }}</span>
-          <form class="inline-form" method="post" action="/auth/logout">
-            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-            <button type="submit" class="link-button">{{ base.t.t("common.logout") }}</button>
-          </form>
-        {% else %}
-          <a class="button button-small" href="/auth/login">{{ base.t.t("common.login") }}</a>
+      <div class="sb-group">{{ base.t.t("nav.spaces") }}</div>
+      <nav class="sb-nav">
+        {% if base.commons_enabled %}
+          <a href="/search?scope=commons"><span class="space space-commons"><span class="space-icon">C</span></span>{{ base.t.t("nav.commons") }}</a>
         {% endif %}
+        {% for org in base.orgs %}
+          <a href="/orgs/{{ org.slug }}"><span class="space space-org"><span class="space-icon">{{ base.initial_of(org.name) }}</span></span><span class="truncate">{{ org.name }}</span></a>
+        {% endfor %}
+        <a href="/orgs/new" class="sb-muted"><span class="ic" aria-hidden="true">+</span>{{ base.t.t("nav.new_org") }}</a>
+      </nav>
+      <div class="sb-group">{{ base.t.t("nav.settings") }}</div>
+      <nav class="sb-nav">
+        <a href="/connect"><span class="ic" aria-hidden="true">⌁</span>{{ base.t.t("nav.connect") }}</a>
+        <a href="/settings/keys"><span class="ic" aria-hidden="true">⚿</span>{{ base.t.t("nav.keys") }}</a>
+        <a href="/settings/profile"><span class="ic" aria-hidden="true">◌</span>{{ base.t.t("nav.profile") }}</a>
+        {% if base.is_admin %}<a href="/admin"><span class="ic" aria-hidden="true">⛭</span>{{ base.t.t("nav.admin") }}</a>{% endif %}
+      </nav>
+      <div class="sb-foot">
+        <span class="avatar">{{ base.initial() }}</span>
+        <div class="who">
+          <b>@{{ base.handle }}</b>
+          <span class="locale">
+            <a href="?lang=en-US"{% if base.lang == "en-US" %} aria-current="true"{% endif %}>{{ base.t.t("locale.en") }}</a>
+            <span aria-hidden="true">/</span>
+            <a href="?lang=zh-CN"{% if base.lang == "zh-CN" %} aria-current="true"{% endif %}>{{ base.t.t("locale.zh") }}</a>
+          </span>
+        </div>
+        <form method="post" action="/auth/logout">
+          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ base.t.t("common.logout") }}</button>
+        </form>
       </div>
+    </aside>
+    <label for="nav-toggle" class="scrim" aria-hidden="true"></label>
+    <main class="main">
+      <div class="mobilebar">
+        <label for="nav-toggle" aria-label="{{ base.t.t("nav.menu") }}">☰</label>
+        <a class="brand" href="/home"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+      </div>
+      {% if base.banned %}
+        <div class="alert alert-error mt-16" role="alert">{{ base.t.t("auth.account_suspended") }}</div>
+      {% endif %}
+      {% if base.notice != "" %}
+        <div class="alert alert-success mt-16" role="status">{{ base.notice }}</div>
+      {% endif %}
+{% else %}
+<body class="site">
+  <header class="site-nav">
+    <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+    <nav aria-label="{{ base.t.t("nav.main") }}">
+      <a href="/connect">{{ base.t.t("nav.connect") }}</a>
+      <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
+    </nav>
+    <div class="site-actions">
+      <span class="locale">
+        <a href="?lang=en-US"{% if base.lang == "en-US" %} aria-current="true"{% endif %}>{{ base.t.t("locale.en") }}</a>
+        <span aria-hidden="true">/</span>
+        <a href="?lang=zh-CN"{% if base.lang == "zh-CN" %} aria-current="true"{% endif %}>{{ base.t.t("locale.zh") }}</a>
+      </span>
+      <a class="btn btn-primary btn-sm" href="/auth/login">{{ base.t.t("common.login") }}</a>
     </div>
   </header>
-  <main class="page">
-    {% if base.banned %}
-      <div class="alert alert-error" role="alert">{{ base.t.t("auth.account_suspended") }}</div>
-    {% endif %}
+  <main class="site-main{% block site_main_class %}{% endblock %}">
     {% if base.notice != "" %}
       <div class="alert alert-success" role="status">{{ base.notice }}</div>
     {% endif %}
-    {% block content %}{% endblock %}
-  </main>
-  <footer class="footer">
-    <div class="footer-inner">
-      <nav class="footer-links" aria-label="{{ base.t.t("footer.links") }}">
+{% endif %}
+{% block content %}{% endblock %}
+{% if base.logged_in %}
+      <footer class="app-foot">
         <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
         <a href="/terms">{{ base.t.t("footer.terms") }}</a>
         <a href="/privacy">{{ base.t.t("footer.privacy") }}</a>
         <a href="/refund">{{ base.t.t("footer.refund") }}</a>
-        <a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>
+        {% if base.contact_email != "" %}<a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>{% endif %}
+      </footer>
+    </main>
+  </div>
+</body>
+{% else %}
+  </main>
+  <footer class="site-foot">
+    <div class="site-foot-inner">
+      <span class="strong">{{ base.t.t("app.name") }}</span>
+      <span>{{ base.t.t("footer.text") }}</span>
+      <span class="spacer"></span>
+      <nav class="flex flex-wrap gap-16" aria-label="{{ base.t.t("footer.links") }}">
+        <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
+        <a href="/terms">{{ base.t.t("footer.terms") }}</a>
+        <a href="/privacy">{{ base.t.t("footer.privacy") }}</a>
+        <a href="/refund">{{ base.t.t("footer.refund") }}</a>
+        {% if base.contact_email != "" %}<a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>{% endif %}
       </nav>
-      <div class="footer-text">{{ base.t.t("footer.text") }}</div>
     </div>
   </footer>
 </body>
+{% endif %}
 </html>

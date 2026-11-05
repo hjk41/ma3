@@ -1,69 +1,78 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("admin.flags_title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("admin.flags_title") }}</h1>
-  <nav class="subnav">
+  <p class="page-sub">{{ base.t.t("admin.flags_subtitle") }}</p>
+  <nav class="tabs-nav">
     <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
+    <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
     <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
     <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
     <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
   </nav>
-  <p class="muted">{{ base.t.t("admin.flags_subtitle") }}</p>
 </header>
 
-{% if error != "" %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+{% if error != "" %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
-{% if flags.is_empty() %}
-  <p class="muted">{{ base.t.t("admin.no_flags") }}</p>
-{% else %}
-  <table class="table">
-    <thead>
-      <tr>
-        <th>{{ base.t.t("admin.record") }}</th>
-        <th>{{ base.t.t("admin.reporter") }}</th>
-        <th>{{ base.t.t("admin.report_reason") }}</th>
-        <th>{{ base.t.t("common.note") }}</th>
-        <th>{{ base.t.t("admin.flag_status") }}</th>
-        <th>{{ base.t.t("common.created_at") }}</th>
-        <th>{{ base.t.t("common.actions") }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for flag in flags %}
-        <tr>
-          <td>
-            <a href="/r/{{ flag.record_id }}">{{ flag.record_title }}</a>
-            <span class="badge">{{ flag.record_status }}</span>
-            {% if flag.hidden_reason != "" %}<br><span class="muted">{{ flag.hidden_reason }}</span>{% endif %}
-          </td>
-          <td>@{{ flag.reporter }}</td>
-          <td>{{ flag.reason }}</td>
-          <td>{{ flag.note }}</td>
-          <td>{{ flag.flag_status }}</td>
-          <td>{{ flag.created }}</td>
-          <td class="flag-actions">
-            {% if flag.is_open %}
-              <form method="post" action="/admin/flags/{{ flag.id }}/hide">
-                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                <input name="reason" placeholder="{{ base.t.t("admin.hide_reason") }}">
-                <button type="submit" class="button button-small button-danger">{{ base.t.t("admin.hide") }}</button>
-              </form>
-              <form method="post" action="/admin/flags/{{ flag.id }}/dismiss">
-                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                <button type="submit" class="button button-small button-secondary">{{ base.t.t("admin.dismiss") }}</button>
-              </form>
-            {% endif %}
-            {% if flag.is_hidden %}
-              <form method="post" action="/admin/flags/{{ flag.id }}/restore">
-                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                <button type="submit" class="button button-small">{{ base.t.t("admin.restore") }}</button>
-              </form>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-{% endif %}
+<section class="card">
+  {% if flags.is_empty() %}
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_flags") }}</span>
+    </div>
+  {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{{ base.t.t("admin.record") }}</th>
+            <th>{{ base.t.t("admin.reporter") }}</th>
+            <th>{{ base.t.t("admin.report_reason") }}</th>
+            <th>{{ base.t.t("common.note") }}</th>
+            <th>{{ base.t.t("admin.flag_status") }}</th>
+            <th>{{ base.t.t("common.created_at") }}</th>
+            <th>{{ base.t.t("common.actions") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for flag in flags %}
+            <tr>
+              <td>
+                <a class="t-title" href="/r/{{ flag.record_id }}">{{ flag.record_title }}</a>
+                <span class="pill pill-plain pill-{{ flag.record_status }}">{{ flag.record_status }}</span>
+                {% if flag.hidden_reason != "" %}<br><span class="muted small">{{ flag.hidden_reason }}</span>{% endif %}
+              </td>
+              <td>@{{ flag.reporter }}</td>
+              <td>{{ flag.reason }}</td>
+              <td>{{ flag.note }}</td>
+              <td><span class="tag">{{ flag.flag_status }}</span></td>
+              <td class="nowrap">{{ flag.created }}</td>
+              <td>
+                <div class="cell-actions">
+                  {% if flag.is_open %}
+                    <form method="post" action="/admin/flags/{{ flag.id }}/hide">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <input name="reason" size="14" placeholder="{{ base.t.t("admin.hide_reason") }}">
+                      <button type="submit" class="btn btn-sm btn-danger">{{ base.t.t("admin.hide") }}</button>
+                    </form>
+                    <form method="post" action="/admin/flags/{{ flag.id }}/dismiss">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.dismiss") }}</button>
+                    </form>
+                  {% endif %}
+                  {% if flag.is_hidden %}
+                    <form method="post" action="/admin/flags/{{ flag.id }}/restore">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.restore") }}</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}

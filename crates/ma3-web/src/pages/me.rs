@@ -71,6 +71,7 @@ struct RowView {
     status_code: String,
     status_label: String,
     space_name: String,
+    outcome_code: String,
     outcome_label: String,
     created: String,
 }
@@ -188,6 +189,7 @@ async fn render_page(
             status_label: base.t.t(&format!("record.status.{}", row.status)),
             status_code: row.status,
             space_name: row.space_name,
+            outcome_code: row.outcome.clone(),
             outcome_label: base.t.t(&format!("record.outcome.{}", row.outcome)),
             created: format_time(Some(row.created_at), ""),
         })

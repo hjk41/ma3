@@ -157,23 +157,11 @@ pub const PRICES: Prices = Prices {
     },
 };
 
-/// Enterprise entry price per seat per month (USD).
-pub const ENTERPRISE_USD_PER_SEAT_MONTH: u32 = 25;
-
-/// Enterprise entry price per year (CNY).
-pub const ENTERPRISE_CNY_PER_YEAR: u32 = 20_000;
-
 /// Minimum Team seats.
 pub const TEAM_MIN_SEATS: u32 = 2;
 
-/// Minimum Enterprise seats.
-pub const ENTERPRISE_MIN_SEATS: u32 = 20;
-
 /// Team free trial length in days.
 pub const TEAM_TRIAL_DAYS: u32 = 14;
-
-/// Enterprise proof-of-concept length in days.
-pub const ENTERPRISE_POC_DAYS: u32 = 30;
 
 /// Free personal-space record limit.
 pub const FREE_PERSONAL_RECORDS: u32 = 5_000;

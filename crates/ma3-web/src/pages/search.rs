@@ -39,6 +39,7 @@ struct ResultView {
     id: String,
     title: String,
     space_name: String,
+    outcome: String,
     outcome_label: String,
     confirm: i64,
     refute: i64,
@@ -170,6 +171,7 @@ pub async fn page(
                         id: hit.id,
                         title: hit.title,
                         space_name: hit.space.name,
+                        outcome: hit.outcome.as_str().to_owned(),
                         outcome_label: base
                             .t
                             .t(&format!("record.outcome.{}", hit.outcome.as_str())),

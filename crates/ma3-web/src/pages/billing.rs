@@ -42,6 +42,7 @@ struct BillingPage {
     org_name: String,
     org_slug: String,
     missing_notification_email: bool,
+    state_code: String,
     state_label: String,
     plan_label: String,
     billing_mode: String,
@@ -91,6 +92,7 @@ async fn render_page(
         .await
         .map(|details| details.email.as_deref().is_none_or(str::is_empty))
         .unwrap_or(false);
+    let state_code = snapshot.state.as_str().to_owned();
     let state_label = base
         .t
         .t(&format!("billing.state.{}", snapshot.state.as_str()));
@@ -155,6 +157,7 @@ async fn render_page(
         org_name: snapshot.org.name.clone(),
         org_slug: snapshot.org.slug.clone(),
         missing_notification_email,
+        state_code,
         state_label,
         plan_label,
         billing_mode,

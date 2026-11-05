@@ -1,46 +1,69 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("admin.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("admin.title") }}</h1>
-  <p class="muted">{{ base.t.t("admin.subtitle") }}</p>
+  <p class="page-sub">{{ base.t.t("admin.subtitle") }}</p>
+  <nav class="tabs-nav">
+    <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
+    <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
+    <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
+    <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
+    <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
+  </nav>
 </header>
+
 <section class="card">
-  <form method="get" action="/admin/orgs" class="inline-form">
-    <input name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_placeholder") }}">
-    <button type="submit" class="button button-small">{{ base.t.t("admin.search") }}</button>
-  </form>
+  <div class="card-body">
+    <form method="get" action="/admin/orgs" class="filter-bar">
+      <div class="field field-wide">
+        <label class="sr-only" for="admin-orgs-q">{{ base.t.t("admin.search") }}</label>
+        <input id="admin-orgs-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_placeholder") }}">
+      </div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.search") }}</button>
+    </form>
+  </div>
+</section>
+
+<section class="card mt-16">
   {% if orgs.is_empty() %}
-    <p class="muted">{{ base.t.t("admin.no_orgs") }}</p>
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_orgs") }}</span>
+    </div>
   {% else %}
-    <table class="table">
-      <thead>
-        <tr>
-          <th>{{ base.t.t("admin.org") }}</th>
-          <th>{{ base.t.t("admin.state") }}</th>
-          <th>{{ base.t.t("admin.plan") }}</th>
-          <th>{{ base.t.t("admin.billing_mode") }}</th>
-          <th>{{ base.t.t("admin.seats") }}</th>
-          <th>{{ base.t.t("admin.members") }}</th>
-          <th>{{ base.t.t("admin.period_end") }}</th>
-          <th>{{ base.t.t("admin.provider") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for org in orgs %}
-        <tr>
-          <td><a href="/admin/orgs/{{ org.slug }}">{{ org.name }}</a><br><span class="muted">{{ org.slug }}</span></td>
-          <td>{{ org.state_label }}</td>
-          <td>{{ org.plan_label }}</td>
-          <td>{{ org.billing_mode }}</td>
-          <td>{{ org.seats }}</td>
-          <td>{{ org.members }}</td>
-          <td>{{ org.period_end }}</td>
-          <td>{{ org.provider }}<br><span class="muted">{{ org.provider_subscription }}</span></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{{ base.t.t("admin.org") }}</th>
+            <th>{{ base.t.t("admin.state") }}</th>
+            <th>{{ base.t.t("admin.plan") }}</th>
+            <th>{{ base.t.t("admin.billing_mode") }}</th>
+            <th class="num">{{ base.t.t("admin.seats") }}</th>
+            <th class="num">{{ base.t.t("admin.members") }}</th>
+            <th>{{ base.t.t("admin.period_end") }}</th>
+            <th>{{ base.t.t("admin.provider") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for org in orgs %}
+            <tr>
+              <td>
+                <a class="t-title" href="/admin/orgs/{{ org.slug }}">{{ org.name }}</a><br>
+                <span class="muted small">{{ org.slug }}</span>
+              </td>
+              <td><span class="pill pill-{{ org.state_code }}">{{ org.state_label }}</span></td>
+              <td>{{ org.plan_label }}</td>
+              <td>{{ org.billing_mode }}</td>
+              <td class="num">{{ org.seats }}</td>
+              <td class="num">{{ org.members }}</td>
+              <td class="nowrap">{{ org.period_end }}</td>
+              <td>{{ org.provider }}<br><span class="muted small">{{ org.provider_subscription }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 </section>
 {% endblock %}

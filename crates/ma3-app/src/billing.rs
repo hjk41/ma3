@@ -132,7 +132,7 @@ fn add_interval(start: DateTime<Utc>, interval: Interval) -> DateTime<Utc> {
 
 fn checkout_warning(currency: Currency, interval: Interval, seats: u32) -> Option<String> {
     plans::alipay_cap_warning(currency, interval, seats).then(|| {
-        "Alipay subscriptions are capped at ¥1,600 per charge. Choose card, monthly billing, or contact us for Enterprise.".to_owned()
+        "Alipay subscriptions are capped at ¥1,600 per charge. Choose card, monthly billing, or contact us for manual Team billing.".to_owned()
     })
 }
 

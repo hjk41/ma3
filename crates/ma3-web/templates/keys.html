@@ -1,180 +1,219 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("keys.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("keys.title") }}</h1>
-  <p class="muted">{{ base.t.t("keys.subtitle") }}</p>
+  <p class="page-sub">{{ base.t.t("keys.subtitle") }}</p>
 </header>
 
-{% if error != "" %}
-  <p class="alert alert-error" role="alert">{{ error }}</p>
-{% endif %}
-{% if created_plaintext != "" %}
-  <section class="card alert alert-success">
-    <h2>{{ base.t.t("keys.created_title") }}</h2>
-    <p>{{ base.t.t("keys.created_help") }}</p>
-    <div class="copy-row">
-      <code class="mono secret">{{ created_plaintext }}</code>
-      <button type="button" class="button button-small" data-copy="{{ created_plaintext }}">{{ base.t.t("common.copy") }}</button>
-    </div>
-  </section>
-{% endif %}
-{% if revealed_plaintext != "" %}
-  <section class="card alert alert-success">
-    <h2>{{ base.t.t("keys.revealed_title") }}</h2>
-    <div class="copy-row">
-      <code class="mono secret">{{ revealed_plaintext }}</code>
-      <button type="button" class="button button-small" data-copy="{{ revealed_plaintext }}">{{ base.t.t("common.copy") }}</button>
-    </div>
-  </section>
-{% endif %}
+<div class="page-mid stack">
+  {% if error != "" %}
+    <p class="alert alert-error" role="alert">{{ error }}</p>
+  {% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("keys.create_title") }}</h2>
-  <form method="post" action="/settings/keys" class="stack">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="key-name">{{ base.t.t("keys.name") }}</label>
-    <input id="key-name" name="name" placeholder="{{ base.t.t("keys.name_placeholder") }}" maxlength="200">
-    <label class="checkbox-row">
-      <input type="checkbox" name="read_only" value="1">
-      <span>{{ base.t.t("keys.read_only") }}</span>
-    </label>
-    <p class="help">{{ base.t.t("keys.read_only_help") }}</p>
-    <fieldset class="checkset">
-      <legend>{{ base.t.t("keys.spaces") }}</legend>
-      <p class="help">{{ base.t.t("keys.spaces_help") }}</p>
-      {% for space in spaces %}
-        <label class="checkbox-row">
-          <input type="checkbox" name="space_ids" value="{{ space.id }}">
-          <span>{{ space.label }}</span>
-        </label>
-      {% endfor %}
-    </fieldset>
-    <label for="key-default-space">{{ base.t.t("keys.default_space") }}</label>
-    <select id="key-default-space" name="default_space" {% if default_required %}required{% endif %}>
-      {% for space in default_spaces %}
-        <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
-      {% endfor %}
-    </select>
-    <p class="help">{{ base.t.t("keys.default_space_help") }}</p>
-    <label for="key-expiry">{{ base.t.t("keys.expiry") }}</label>
-    <input id="key-expiry" type="date" name="expiry">
-    <p class="help">{{ base.t.t("keys.expiry_help") }}</p>
-    <button type="submit" class="button">{{ base.t.t("keys.create") }}</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>{{ base.t.t("keys.list_title") }}</h2>
-  {% if keys.is_empty() %}
-    <p class="muted">{{ base.t.t("keys.no_keys") }}</p>
-  {% else %}
-    <div class="key-list">
-    {% for key in keys %}
-      <article class="key-item" id="key-{{ key.id }}">
-        <div class="key-head">
-          <div>
-            <strong>{{ key.name }}</strong>
-            <span class="badge">{{ key.prefix }}</span>
-            {% if key.read_only %}<span class="badge badge-warning">{{ base.t.t("keys.read_only_badge") }}</span>{% endif %}
-          </div>
-          <div class="key-actions">
-            <form method="post" action="/settings/keys/{{ key.id }}/reveal?lang={{ base.lang }}"
-                  hx-post="/settings/keys/{{ key.id }}/reveal?lang={{ base.lang }}"
-                  hx-target="#reveal-{{ key.id }}" hx-swap="innerHTML">
-              <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-              <button type="submit" class="button button-small">{{ base.t.t("keys.reveal") }}</button>
-            </form>
-            <form method="post" action="/settings/keys/{{ key.id }}/delete?lang={{ base.lang }}" hx-post="/settings/keys/{{ key.id }}/delete?lang={{ base.lang }}" hx-confirm="{{ base.t.t("keys.delete_confirm") }}" data-confirm="{{ base.t.t("keys.delete_confirm") }}">
-              <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-              <button type="submit" class="button button-small button-danger">{{ base.t.t("common.delete") }}</button>
-            </form>
-          </div>
+  {% if created_plaintext != "" %}
+    <section class="card card-ok">
+      <header class="card-head"><h2>{{ base.t.t("keys.created_title") }}</h2></header>
+      <div class="card-body">
+        <p>{{ base.t.t("keys.created_help") }}</p>
+        <div class="copy-row">
+          <code class="secret">{{ created_plaintext }}</code>
+          <button type="button" class="btn btn-sm" data-copy="{{ created_plaintext }}">{{ base.t.t("common.copy") }}</button>
         </div>
-        <dl class="meta-grid">
-          <dt>{{ base.t.t("common.created_at") }}</dt><dd>{{ key.created }}</dd>
-          <dt>{{ base.t.t("common.last_used_at") }}</dt><dd>{{ key.last_used }}</dd>
-          <dt>{{ base.t.t("keys.last_revealed") }}</dt><dd>{{ key.last_revealed }}</dd>
-          <dt>{{ base.t.t("keys.spaces") }}</dt><dd>{{ key.spaces_label }}</dd>
-          <dt>{{ base.t.t("keys.default_space") }}</dt><dd>{{ key.default_space_label }}</dd>
-          <dt>{{ base.t.t("keys.expires") }}</dt><dd>{{ key.expires_label }}</dd>
-        </dl>
-        <div id="reveal-{{ key.id }}" class="reveal-slot"></div>
-        <details class="edit-key">
-          <summary>{{ base.t.t("keys.edit_title") }}</summary>
-          <form method="post" action="/settings/keys/{{ key.id }}/edit" class="stack">
-            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-            <input type="hidden" name="lang" value="{{ base.lang }}">
-            <label for="name-{{ key.id }}">{{ base.t.t("keys.name") }}</label>
-            <input id="name-{{ key.id }}" name="name" value="{{ key.name }}" maxlength="200">
-            <label class="checkbox-row">
-              <input type="checkbox" name="read_only" value="1" {% if key.read_only %}checked{% endif %}>
-              <span>{{ base.t.t("keys.read_only") }}</span>
-            </label>
-            <fieldset class="checkset">
-              <legend>{{ base.t.t("keys.spaces") }}</legend>
-              {% for space in key.edit_spaces %}
-                <label class="checkbox-row">
-                  <input type="checkbox" name="space_ids" value="{{ space.id }}" {% if space.checked %}checked{% endif %}>
-                  <span>{{ space.label }}</span>
-                </label>
-              {% endfor %}
-            </fieldset>
-            <label for="default-space-{{ key.id }}">{{ base.t.t("keys.default_space") }}</label>
-            <select id="default-space-{{ key.id }}" name="default_space">
-              {% for space in key.edit_default_spaces %}
-                <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
-              {% endfor %}
-            </select>
-            <label for="expiry-{{ key.id }}">{{ base.t.t("keys.expiry") }}</label>
-            <input id="expiry-{{ key.id }}" type="date" name="expiry" value="{{ key.expiry_date }}">
-            <button type="submit" class="button">{{ base.t.t("keys.save") }}</button>
-          </form>
-        </details>
-      </article>
-    {% endfor %}
-    </div>
+      </div>
+    </section>
   {% endif %}
-</section>
+  {% if revealed_plaintext != "" %}
+    <section class="card card-ok">
+      <header class="card-head"><h2>{{ base.t.t("keys.revealed_title") }}</h2></header>
+      <div class="card-body">
+        <div class="copy-row">
+          <code class="secret">{{ revealed_plaintext }}</code>
+          <button type="button" class="btn btn-sm" data-copy="{{ revealed_plaintext }}">{{ base.t.t("common.copy") }}</button>
+        </div>
+      </div>
+    </section>
+  {% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("keys.apps_title") }}</h2>
-  <p class="muted">{{ base.t.t("keys.apps_subtitle") }}</p>
-  {% if grants.is_empty() %}
-    <p class="muted">{{ base.t.t("keys.no_apps") }}</p>
-  {% else %}
-    <table class="table">
-      <thead>
-        <tr>
-          <th>{{ base.t.t("keys.client") }}</th>
-          <th>{{ base.t.t("keys.scope") }}</th>
-          <th>{{ base.t.t("keys.granted") }}</th>
-          <th>{{ base.t.t("common.last_used_at") }}</th>
-          <th>{{ base.t.t("common.actions") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for grant in grants %}
-        <tr>
-          <td>{{ grant.client }}</td>
-          <td>{{ grant.scope }}</td>
-          <td>{{ grant.created }}</td>
-          <td>{{ grant.last_used }}</td>
-          <td>
-            {% if grant.revoked %}
-              <span class="badge">{{ base.t.t("keys.revoked") }}</span>
-            {% else %}
-              <form method="post" action="/settings/grants/{{ grant.id }}/revoke?lang={{ base.lang }}">
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("keys.create_title") }}</h2></header>
+    <div class="card-body">
+      <form method="post" action="/settings/keys" class="form">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <div class="field">
+          <label for="key-name">{{ base.t.t("keys.name") }}</label>
+          <input id="key-name" name="name" placeholder="{{ base.t.t("keys.name_placeholder") }}" maxlength="200">
+        </div>
+        <label class="check">
+          <input type="checkbox" name="read_only" value="1">
+          <span>{{ base.t.t("keys.read_only") }}</span>
+        </label>
+        <p class="help">{{ base.t.t("keys.read_only_help") }}</p>
+        <fieldset>
+          <legend>{{ base.t.t("keys.spaces") }}</legend>
+          <p class="help">{{ base.t.t("keys.spaces_help") }}</p>
+          <div class="check-list mt-8">
+            {% for space in spaces %}
+              <label class="check">
+                <input type="checkbox" name="space_ids" value="{{ space.id }}">
+                <span>{{ space.label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="key-default-space">{{ base.t.t("keys.default_space") }}</label>
+          <select id="key-default-space" name="default_space" {% if default_required %}required{% endif %}>
+            {% for space in default_spaces %}
+              <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
+            {% endfor %}
+          </select>
+          <p class="help">{{ base.t.t("keys.default_space_help") }}</p>
+        </div>
+        <div class="field">
+          <label for="key-expiry">{{ base.t.t("keys.expiry") }}</label>
+          <input id="key-expiry" type="date" name="expiry">
+          <p class="help">{{ base.t.t("keys.expiry_help") }}</p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{ base.t.t("keys.create") }}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("keys.list_title") }}</h2></header>
+    {% if keys.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t("keys.no_keys") }}</span>
+      </div>
+    {% else %}
+      <ul class="list">
+        {% for key in keys %}
+          <li class="list-item align-start" id="key-{{ key.id }}">
+            <div class="list-main">
+              <div class="flex flex-wrap">
+                <span class="strong">{{ key.name }}</span>
+                <span class="tag tag-mono">{{ key.prefix }}</span>
+                {% if key.read_only %}<span class="pill pill-warn">{{ base.t.t("keys.read_only_badge") }}</span>{% endif %}
+              </div>
+              <dl class="kv kv-tight mt-8">
+                <dt>{{ base.t.t("common.created_at") }}</dt><dd>{{ key.created }}</dd>
+                <dt>{{ base.t.t("common.last_used_at") }}</dt><dd>{{ key.last_used }}</dd>
+                <dt>{{ base.t.t("keys.last_revealed") }}</dt><dd>{{ key.last_revealed }}</dd>
+                <dt>{{ base.t.t("keys.spaces") }}</dt><dd>{{ key.spaces_label }}</dd>
+                <dt>{{ base.t.t("keys.default_space") }}</dt><dd>{{ key.default_space_label }}</dd>
+                <dt>{{ base.t.t("keys.expires") }}</dt><dd>{{ key.expires_label }}</dd>
+              </dl>
+              <div id="reveal-{{ key.id }}"></div>
+              <details class="disclosure mt-8">
+                <summary>{{ base.t.t("keys.edit_title") }}</summary>
+                <div class="disclosure-body">
+                  <form method="post" action="/settings/keys/{{ key.id }}/edit" class="form">
+                    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                    <input type="hidden" name="lang" value="{{ base.lang }}">
+                    <div class="field">
+                      <label for="name-{{ key.id }}">{{ base.t.t("keys.name") }}</label>
+                      <input id="name-{{ key.id }}" name="name" value="{{ key.name }}" maxlength="200">
+                    </div>
+                    <label class="check">
+                      <input type="checkbox" name="read_only" value="1" {% if key.read_only %}checked{% endif %}>
+                      <span>{{ base.t.t("keys.read_only") }}</span>
+                    </label>
+                    <fieldset>
+                      <legend>{{ base.t.t("keys.spaces") }}</legend>
+                      <div class="check-list">
+                        {% for space in key.edit_spaces %}
+                          <label class="check">
+                            <input type="checkbox" name="space_ids" value="{{ space.id }}" {% if space.checked %}checked{% endif %}>
+                            <span>{{ space.label }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </fieldset>
+                    <div class="field">
+                      <label for="default-space-{{ key.id }}">{{ base.t.t("keys.default_space") }}</label>
+                      <select id="default-space-{{ key.id }}" name="default_space">
+                        {% for space in key.edit_default_spaces %}
+                          <option value="{{ space.id }}" {% if space.checked %}selected{% endif %}>{{ space.label }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="expiry-{{ key.id }}">{{ base.t.t("keys.expiry") }}</label>
+                      <input id="expiry-{{ key.id }}" type="date" name="expiry" value="{{ key.expiry_date }}">
+                    </div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary">{{ base.t.t("keys.save") }}</button>
+                    </div>
+                  </form>
+                </div>
+              </details>
+            </div>
+            <div class="list-actions">
+              <form method="post" action="/settings/keys/{{ key.id }}/reveal?lang={{ base.lang }}"
+                    hx-post="/settings/keys/{{ key.id }}/reveal?lang={{ base.lang }}"
+                    hx-target="#reveal-{{ key.id }}" hx-swap="innerHTML">
                 <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                <button type="submit" class="button button-small button-danger">{{ base.t.t("keys.revoke") }}</button>
+                <button type="submit" class="btn btn-sm">{{ base.t.t("keys.reveal") }}</button>
               </form>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% endif %}
-</section>
+              <form method="post" action="/settings/keys/{{ key.id }}/delete?lang={{ base.lang }}" hx-post="/settings/keys/{{ key.id }}/delete?lang={{ base.lang }}" hx-confirm="{{ base.t.t("keys.delete_confirm") }}" data-confirm="{{ base.t.t("keys.delete_confirm") }}">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <button type="submit" class="btn btn-sm btn-danger">{{ base.t.t("common.delete") }}</button>
+              </form>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <header class="card-head">
+      <h2>{{ base.t.t("keys.apps_title") }}</h2>
+      <span class="card-sub">{{ base.t.t("keys.apps_subtitle") }}</span>
+    </header>
+    {% if grants.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t("keys.no_apps") }}</span>
+      </div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>{{ base.t.t("keys.client") }}</th>
+              <th>{{ base.t.t("keys.scope") }}</th>
+              <th>{{ base.t.t("keys.granted") }}</th>
+              <th>{{ base.t.t("common.last_used_at") }}</th>
+              <th>{{ base.t.t("common.actions") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for grant in grants %}
+              <tr>
+                <td>{{ grant.client }}</td>
+                <td>{{ grant.scope }}</td>
+                <td>{{ grant.created }}</td>
+                <td>{{ grant.last_used }}</td>
+                <td>
+                  {% if grant.revoked %}
+                    <span class="pill pill-revoked">{{ base.t.t("keys.revoked") }}</span>
+                  {% else %}
+                    <form method="post" action="/settings/grants/{{ grant.id }}/revoke?lang={{ base.lang }}">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <button type="submit" class="btn btn-sm btn-danger">{{ base.t.t("keys.revoke") }}</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

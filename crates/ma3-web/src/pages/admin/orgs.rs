@@ -71,6 +71,7 @@ fn optional_text(base: &PageBase, value: Option<&str>) -> String {
 struct AdminOrgView {
     slug: String,
     name: String,
+    state_code: String,
     state_label: String,
     plan_label: String,
     billing_mode: String,
@@ -130,6 +131,7 @@ pub async fn list_page(
         .map(|org| AdminOrgView {
             slug: org.slug.clone(),
             name: org.name.clone(),
+            state_code: org.state.as_str().to_owned(),
             state_label: state_label(&base, org.state),
             plan_label: plan_label(&base, org.plan.as_deref()),
             billing_mode: optional_text(&base, org.billing_mode.as_deref()),
@@ -189,6 +191,7 @@ fn detail_view(base: &PageBase, detail: &AdminOrgDetail) -> (AdminOrgView, Strin
     let view = AdminOrgView {
         slug: org.slug.clone(),
         name: org.name.clone(),
+        state_code: org.state.as_str().to_owned(),
         state_label: state_label(base, org.state),
         plan_label: plan_label(base, org.plan.as_deref()),
         billing_mode: optional_text(base, org.billing_mode.as_deref()),

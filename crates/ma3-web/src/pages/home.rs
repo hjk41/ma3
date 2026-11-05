@@ -18,6 +18,7 @@ struct RecordView {
     title: String,
     status: String,
     status_label: String,
+    outcome: String,
     outcome_label: String,
     space_name: String,
     created: String,
@@ -46,6 +47,7 @@ struct CredentialView {
     name: String,
     default_space: String,
     last_used: String,
+    used: bool,
     revoked: bool,
 }
 
@@ -90,6 +92,7 @@ pub async fn page(
             status: row.status.clone(),
             status_label: base.t.t(&format!("record.status.{}", row.status)),
             outcome_label: base.t.t(&format!("record.outcome.{}", row.outcome)),
+            outcome: row.outcome,
             space_name: row.space_name,
             created: format_time(Some(row.created_at), ""),
         })
@@ -137,6 +140,7 @@ pub async fn page(
                 row.default_space
             },
             last_used: format_time(row.last_used_at, &base.t.t("common.never")),
+            used: row.last_used_at.is_some(),
             revoked: row.revoked,
         })
         .collect();

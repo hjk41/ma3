@@ -1,74 +1,119 @@
 {% extends "base.html" %}
 {% block title %}{{ org.name }} — {{ base.t.t("admin.title") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ org.name }}</h1>
-  <p class="muted">{{ org.slug }} · {{ base.t.t("admin.org_id") }}: {{ org_id }}</p>
-  <p><a href="/admin/orgs">{{ base.t.t("admin.back") }}</a></p>
+  <span class="pill pill-{{ org.state_code }}">{{ org.state_label }}</span>
+  <div class="page-actions">
+    <a class="btn btn-sm" href="/admin/orgs">{{ base.t.t("admin.back") }}</a>
+  </div>
+  <p class="page-sub">{{ org.slug }} · {{ base.t.t("admin.org_id") }}: {{ org_id }}</p>
+  <nav class="tabs-nav">
+    <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
+    <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
+    <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
+    <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
+    <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
+  </nav>
 </header>
 
-{% if saved %}<p class="alert alert-success">{{ base.t.t("admin.saved") }}</p>{% endif %}
-{% if error != "" %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<div class="alert alert-success">{{ base.t.t("admin.saved") }}</div>{% endif %}
+{% if error != "" %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
 <section class="card">
-  <h2>{{ base.t.t("admin.state") }}</h2>
-  <dl class="meta-grid">
-    <dt>{{ base.t.t("admin.state") }}</dt><dd>{{ org.state_label }}</dd>
-    <dt>{{ base.t.t("admin.plan") }}</dt><dd>{{ org.plan_label }}</dd>
-    <dt>{{ base.t.t("admin.billing_mode") }}</dt><dd>{{ org.billing_mode }}</dd>
-    <dt>{{ base.t.t("admin.seats") }}</dt><dd>{{ org.seats }}</dd>
-    <dt>{{ base.t.t("admin.members") }}</dt><dd>{{ org.members }}</dd>
-    <dt>{{ base.t.t("admin.period_end") }}</dt><dd>{{ org.period_end }}</dd>
-    <dt>{{ base.t.t("admin.provider") }}</dt><dd>{{ org.provider }}</dd>
-    <dt>{{ base.t.t("admin.provider_subscription") }}</dt><dd>{{ org.provider_subscription }}</dd>
-    <dt>{{ base.t.t("admin.provider_customer") }}</dt><dd>{{ provider_customer }}</dd>
-    <dt>{{ base.t.t("admin.trial_ends") }}</dt><dd>{{ trial_ends }}</dd>
-    <dt>{{ base.t.t("admin.created") }}</dt><dd>{{ created }}</dd>
-  </dl>
+  <header class="card-head"><h2>{{ base.t.t("admin.state") }}</h2></header>
+  <div class="card-body">
+    <dl class="kv">
+      <dt>{{ base.t.t("admin.state") }}</dt><dd>{{ org.state_label }}</dd>
+      <dt>{{ base.t.t("admin.plan") }}</dt><dd>{{ org.plan_label }}</dd>
+      <dt>{{ base.t.t("admin.billing_mode") }}</dt><dd>{{ org.billing_mode }}</dd>
+      <dt>{{ base.t.t("admin.seats") }}</dt><dd>{{ org.seats }}</dd>
+      <dt>{{ base.t.t("admin.members") }}</dt><dd>{{ org.members }}</dd>
+      <dt>{{ base.t.t("admin.period_end") }}</dt><dd>{{ org.period_end }}</dd>
+      <dt>{{ base.t.t("admin.provider") }}</dt><dd>{{ org.provider }}</dd>
+      <dt>{{ base.t.t("admin.provider_subscription") }}</dt><dd>{{ org.provider_subscription }}</dd>
+      <dt>{{ base.t.t("admin.provider_customer") }}</dt><dd>{{ provider_customer }}</dd>
+      <dt>{{ base.t.t("admin.trial_ends") }}</dt><dd>{{ trial_ends }}</dd>
+      <dt>{{ base.t.t("admin.created") }}</dt><dd>{{ created }}</dd>
+    </dl>
+  </div>
 </section>
 
 <section class="card">
-  <h2>{{ base.t.t("admin.manual_title") }}</h2>
-  <p class="muted">{{ base.t.t("admin.manual_help") }}</p>
-  {% if manual_block_reason != "" %}
-    <p class="alert alert-warning">{{ manual_block_reason }}</p>
+  <header class="card-head"><h2>{{ base.t.t("admin.manual_title") }}</h2></header>
+  <div class="card-body">
+    <p class="muted">{{ base.t.t("admin.manual_help") }}</p>
+    {% if manual_block_reason != "" %}
+      <div class="alert alert-warning mt-16">{{ manual_block_reason }}</div>
+    {% endif %}
+    <form method="post" action="/admin/orgs/{{ org.slug }}/billing" class="form mt-16">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <fieldset {% if !can_edit_manual %}disabled{% endif %}>
+        <div class="form-grid">
+          <div class="field">
+            <label for="admin-seats">{{ base.t.t("admin.seats") }}</label>
+            <input id="admin-seats" type="number" name="seats" min="1" value="{{ seats }}" required>
+          </div>
+          <div class="field">
+            <label for="admin-period-end">{{ base.t.t("admin.period_end") }}</label>
+            <input id="admin-period-end" type="date" name="period_end" value="{{ period_end_input }}" required>
+          </div>
+          <div class="field">
+            <label for="admin-status">{{ base.t.t("admin.status") }}</label>
+            <select id="admin-status" name="status">
+              <option value="active" {% if status == "active" %}selected{% endif %}>{{ base.t.t("admin.status.active") }}</option>
+              <option value="expired" {% if status == "expired" %}selected{% endif %}>{{ base.t.t("admin.status.expired") }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions mt-16">
+          <button type="submit" class="btn btn-primary">{{ base.t.t("admin.manual_save") }}</button>
+        </div>
+      </fieldset>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>{{ base.t.t("admin.trial_title") }}</h2></header>
+  <div class="card-body">
+    <p class="muted">{{ base.t.t("admin.trial_help") }}</p>
+    <form method="post" action="/admin/orgs/{{ org.slug }}/trial" class="form mt-16">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <div class="field">
+        <label for="admin-trial-end">{{ base.t.t("admin.trial_end") }}</label>
+        <input id="admin-trial-end" type="date" name="trial_end" value="{{ trial_end_input }}" required>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ base.t.t("admin.trial_save") }}</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>{{ base.t.t("admin.members") }}</h2></header>
+  {% if members.is_empty() %}
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.members") }}</span>
+    </div>
+  {% else %}
+    <ul class="list">
+      {% for member in members %}
+        <li class="list-item">
+          <div class="list-main">
+            <span class="strong">@{{ member.handle }}</span>
+            <div class="list-meta">
+              <span>{{ member.display_name }}</span>
+              <span>{{ member.role }}</span>
+              <span>{{ member.records }}</span>
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
   {% endif %}
-  <form method="post" action="/admin/orgs/{{ org.slug }}/billing" class="stack">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <fieldset {% if !can_edit_manual %}disabled{% endif %}>
-      <label for="admin-seats">{{ base.t.t("admin.seats") }}</label>
-      <input id="admin-seats" type="number" name="seats" min="1" value="{{ seats }}" required>
-      <label for="admin-period-end">{{ base.t.t("admin.period_end") }}</label>
-      <input id="admin-period-end" type="date" name="period_end" value="{{ period_end_input }}" required>
-      <label for="admin-status">{{ base.t.t("admin.status") }}</label>
-      <select id="admin-status" name="status">
-        <option value="active" {% if status == "active" %}selected{% endif %}>{{ base.t.t("admin.status.active") }}</option>
-        <option value="expired" {% if status == "expired" %}selected{% endif %}>{{ base.t.t("admin.status.expired") }}</option>
-      </select>
-      <button type="submit" class="button">{{ base.t.t("admin.manual_save") }}</button>
-    </fieldset>
-  </form>
-</section>
-
-<section class="card">
-  <h2>{{ base.t.t("admin.trial_title") }}</h2>
-  <p class="muted">{{ base.t.t("admin.trial_help") }}</p>
-  <form method="post" action="/admin/orgs/{{ org.slug }}/trial" class="stack">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="admin-trial-end">{{ base.t.t("admin.trial_end") }}</label>
-    <input id="admin-trial-end" type="date" name="trial_end" value="{{ trial_end_input }}" required>
-    <button type="submit" class="button">{{ base.t.t("admin.trial_save") }}</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>{{ base.t.t("admin.members") }}</h2>
-  <ul class="record-list">
-    {% for member in members %}
-      <li class="record-list-item">{{ member.handle }} ({{ member.display_name }}) · {{ member.role }} · {{ member.records }}</li>
-    {% endfor %}
-  </ul>
 </section>
 {% endblock %}

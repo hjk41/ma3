@@ -10,33 +10,43 @@
   <script type="application/ld+json">{{ json_ld|safe }}</script>
 {% endblock %}
 {% block content %}
-<article class="record">
-  <header class="record-header">
-    <p class="breadcrumb"><a href="/">{{ base.t.t("nav.home") }}</a></p>
+<header class="page-head">
+  <span class="crumbs"><a href="/">{{ base.t.t("nav.home") }}</a> / <b>{{ record.title }}</b></span>
+</header>
+
+<article>
+  <div class="record-head">
+    <div class="record-badges">
+      <span class="pill pill-{{ record.outcome_code }}">{{ record.outcome_label }}</span>
+      <span class="votes"><span class="yes">✓ {{ record.confirmations }} {{ base.t.t("public.confirmations") }}</span></span>
+    </div>
     <h1>{{ record.title }}</h1>
-    <p class="record-meta">
-      <span>{{ base.t.t("record.by") }} <strong>{{ record.author }}</strong></span>
-      <span class="badge">{{ record.outcome_label }}</span>
-      <span class="badge badge-success">{{ record.confirmations }} {{ base.t.t("public.confirmations") }}</span>
+    <div class="record-meta">
+      <span>{{ base.t.t("record.by") }} <b>{{ record.author }}</b></span>
       {% if record.published != "" %}<span>{{ base.t.t("record.status.published") }}: {{ record.published }}</span>{% endif %}
-    </p>
-  </header>
+    </div>
+  </div>
 
-  <section class="card">
-    <h2>{{ base.t.t("record.summary") }}</h2>
-    <p class="summary">{{ record.summary }}</p>
-    {% if record.tags.is_empty() == false %}
-      <h3>{{ base.t.t("record.tags") }}</h3>
-      <p class="tags">{% for tag in record.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</p>
-    {% endif %}
-  </section>
+  <div class="summary-box summary-box-{{ record.outcome_code }}">
+    <span class="summary-label">{{ base.t.t("record.summary") }}</span>
+    <p class="summary-text">{{ record.summary }}</p>
+  </div>
 
-  <section class="card paywalled">
+  {% if !record.tags.is_empty() %}
+    <section class="card">
+      <div class="card-sect">
+        <h3>{{ base.t.t("record.tags") }}</h3>
+        <div class="tags">{% for tag in record.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="paywall paywalled mt-24">
     <h2>{{ base.t.t("public.signin_cta") }}</h2>
     <p class="muted">{{ base.t.t("public.summary_note") }}</p>
-    <p class="action-row">
-      <a class="button" href="{{ signin_url }}">{{ base.t.t("common.login") }}</a>
-      <a class="button button-secondary" href="/connect">{{ base.t.t("public.connect_cta") }}</a>
+    <p class="mt-16">
+      <a class="btn btn-primary" href="{{ signin_url }}">{{ base.t.t("common.login") }}</a>
+      <a class="btn" href="/connect">{{ base.t.t("public.connect_cta") }}</a>
     </p>
   </section>
 </article>

@@ -1,95 +1,105 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("me.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("me.title") }}</h1>
-  <p class="muted">{{ base.t.t("me.subtitle") }}</p>
+  <p class="page-sub">{{ base.t.t("me.subtitle") }}</p>
 </header>
 
-<section class="card">
-  <h2>{{ base.t.t("me.filters") }}</h2>
-  <form method="get" action="/me/records" class="stack">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <label for="me-space">{{ base.t.t("me.filter_space") }}</label>
-    <select id="me-space" name="space">
-      <option value="">{{ base.t.t("me.any_space") }}</option>
-      {% for space in spaces %}
-        <option value="{{ space.id }}" {% if space.selected %}selected{% endif %}>{{ space.label }}</option>
-      {% endfor %}
-    </select>
-    <label for="me-status">{{ base.t.t("me.filter_status") }}</label>
-    <select id="me-status" name="status">
-      <option value="">{{ base.t.t("me.any_status") }}</option>
-      <option value="pending" {% if status == "pending" %}selected{% endif %}>{{ base.t.t("record.status.pending") }}</option>
-      <option value="published" {% if status == "published" %}selected{% endif %}>{{ base.t.t("record.status.published") }}</option>
-      <option value="hidden" {% if status == "hidden" %}selected{% endif %}>{{ base.t.t("record.status.hidden") }}</option>
-    </select>
-    <label for="me-outcome">{{ base.t.t("me.filter_outcome") }}</label>
-    <select id="me-outcome" name="outcome">
-      <option value="">{{ base.t.t("me.any_outcome") }}</option>
-      <option value="resolved" {% if outcome == "resolved" %}selected{% endif %}>{{ base.t.t("record.outcome.resolved") }}</option>
-      <option value="workaround" {% if outcome == "workaround" %}selected{% endif %}>{{ base.t.t("record.outcome.workaround") }}</option>
-      <option value="dead_end" {% if outcome == "dead_end" %}selected{% endif %}>{{ base.t.t("record.outcome.dead_end") }}</option>
-      <option value="info" {% if outcome == "info" %}selected{% endif %}>{{ base.t.t("record.outcome.info") }}</option>
-    </select>
-    <label for="me-q">{{ base.t.t("me.filter_q") }}</label>
-    <input id="me-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("me.filter_q_placeholder") }}">
-    <button type="submit" class="button">{{ base.t.t("me.filter_apply") }}</button>
-  </form>
-</section>
+<div class="stack">
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("me.filters") }}</h2></header>
+    <div class="card-body">
+      <form method="get" action="/me/records" class="filter-bar">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <div class="field">
+          <label for="me-space">{{ base.t.t("me.filter_space") }}</label>
+          <select id="me-space" name="space">
+            <option value="">{{ base.t.t("me.any_space") }}</option>
+            {% for space in spaces %}
+              <option value="{{ space.id }}" {% if space.selected %}selected{% endif %}>{{ space.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="me-status">{{ base.t.t("me.filter_status") }}</label>
+          <select id="me-status" name="status">
+            <option value="">{{ base.t.t("me.any_status") }}</option>
+            <option value="pending" {% if status == "pending" %}selected{% endif %}>{{ base.t.t("record.status.pending") }}</option>
+            <option value="published" {% if status == "published" %}selected{% endif %}>{{ base.t.t("record.status.published") }}</option>
+            <option value="hidden" {% if status == "hidden" %}selected{% endif %}>{{ base.t.t("record.status.hidden") }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="me-outcome">{{ base.t.t("me.filter_outcome") }}</label>
+          <select id="me-outcome" name="outcome">
+            <option value="">{{ base.t.t("me.any_outcome") }}</option>
+            <option value="resolved" {% if outcome == "resolved" %}selected{% endif %}>{{ base.t.t("record.outcome.resolved") }}</option>
+            <option value="workaround" {% if outcome == "workaround" %}selected{% endif %}>{{ base.t.t("record.outcome.workaround") }}</option>
+            <option value="dead_end" {% if outcome == "dead_end" %}selected{% endif %}>{{ base.t.t("record.outcome.dead_end") }}</option>
+            <option value="info" {% if outcome == "info" %}selected{% endif %}>{{ base.t.t("record.outcome.info") }}</option>
+          </select>
+        </div>
+        <div class="field field-wide">
+          <label for="me-q">{{ base.t.t("me.filter_q") }}</label>
+          <input id="me-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("me.filter_q_placeholder") }}">
+        </div>
+        <button type="submit" class="btn btn-primary">{{ base.t.t("me.filter_apply") }}</button>
+      </form>
+    </div>
+  </section>
 
-{% if summary != "" %}<p class="alert alert-success" role="status">{{ summary }}</p>{% endif %}
-{% if errors.is_empty() == false %}
-  <div class="alert alert-error" role="alert">
-    <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
-  </div>
-{% endif %}
-
-<section class="card">
-  <h2>{{ base.t.t("me.records") }}</h2>
-  {% if rows.is_empty() %}
-    <p class="muted">{{ base.t.t("me.empty") }}</p>
-  {% else %}
-    <form method="post" action="/me/records/bulk?lang={{ base.lang }}">
-      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-      <input type="hidden" name="lang" value="{{ base.lang }}">
-      <input type="hidden" name="space" value="{% for space in spaces %}{% if space.selected %}{{ space.id }}{% endif %}{% endfor %}">
-      <input type="hidden" name="status" value="{{ status }}">
-      <input type="hidden" name="outcome" value="{{ outcome }}">
-      <input type="hidden" name="q" value="{{ query }}">
-      <table class="table">
-        <thead>
-          <tr>
-            <th></th>
-            <th>{{ base.t.t("record.title_field") }}</th>
-            <th>{{ base.t.t("common.status") }}</th>
-            <th>{{ base.t.t("record.space") }}</th>
-            <th>{{ base.t.t("record.outcome_field") }}</th>
-            <th>{{ base.t.t("common.created_at") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in rows %}
-            <tr>
-              <td><input type="checkbox" name="record_ids" value="{{ row.id }}"></td>
-              <td><a href="/r/{{ row.id }}">{{ row.title }}</a></td>
-              <td><span class="badge badge-{{ row.status_code }}">{{ row.status_label }}</span></td>
-              <td>{{ row.space_name }}</td>
-              <td>{{ row.outcome_label }}</td>
-              <td>{{ row.created }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      <div class="action-row">
-        <button type="submit" name="action" value="publish" class="button">{{ base.t.t("me.publish") }}</button>
-        <button type="submit" name="action" value="delete" class="button button-danger"
-                data-confirm="{{ base.t.t("record.delete_confirm") }}">{{ base.t.t("common.delete") }}</button>
-      </div>
-    </form>
-    {% if next_url != "" %}
-      <p><a class="button button-secondary" href="{{ next_url }}">{{ base.t.t("me.next") }}</a></p>
-    {% endif %}
+  {% if summary != "" %}<p class="alert alert-success" role="status">{{ summary }}</p>{% endif %}
+  {% if errors.is_empty() == false %}
+    <div class="alert alert-error" role="alert">
+      <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </div>
   {% endif %}
-</section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("me.records") }}</h2></header>
+    {% if rows.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t("me.empty") }}</span>
+      </div>
+    {% else %}
+      <form method="post" action="/me/records/bulk?lang={{ base.lang }}">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <input type="hidden" name="space" value="{% for space in spaces %}{% if space.selected %}{{ space.id }}{% endif %}{% endfor %}">
+        <input type="hidden" name="status" value="{{ status }}">
+        <input type="hidden" name="outcome" value="{{ outcome }}">
+        <input type="hidden" name="q" value="{{ query }}">
+        <ul class="list">
+          {% for row in rows %}
+            <li class="list-item list-item-selectable">
+              <input type="checkbox" name="record_ids" value="{{ row.id }}">
+              <div class="list-main">
+                <a class="list-title" href="/r/{{ row.id }}">{{ row.title }}</a>
+                <div class="list-meta">
+                  <span class="space">{{ row.space_name }}</span>
+                  <span>{{ row.created }}</span>
+                </div>
+              </div>
+              <div class="list-side">
+                <span class="pill pill-{{ row.outcome_code }}">{{ row.outcome_label }}</span>
+                <span class="pill pill-plain pill-{{ row.status_code }}">{{ row.status_label }}</span>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        <div class="card-foot">
+          <button type="submit" name="action" value="publish" class="btn btn-sm">{{ base.t.t("me.publish") }}</button>
+          <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger"
+                  data-confirm="{{ base.t.t("record.delete_confirm") }}">{{ base.t.t("common.delete") }}</button>
+        </div>
+      </form>
+      {% if next_url != "" %}
+        <div class="card-foot">
+          <a class="btn btn-sm" href="{{ next_url }}">{{ base.t.t("me.next") }}</a>
+        </div>
+      {% endif %}
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

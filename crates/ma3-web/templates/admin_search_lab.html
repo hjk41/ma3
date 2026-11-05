@@ -1,120 +1,141 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("admin.search_lab_title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("admin.search_lab_title") }}</h1>
-  <nav class="subnav">
+  <p class="page-sub">{{ base.t.t("admin.search_lab_subtitle") }}</p>
+  <nav class="tabs-nav">
     <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
     <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
     <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
+    <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
     <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
   </nav>
-  <p class="muted">{{ base.t.t("admin.search_lab_subtitle") }}</p>
 </header>
 
 <section class="card">
-  <form method="get" action="/admin/search-lab" class="inline-form">
-    <input name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_lab_placeholder") }}">
-    <button type="submit" class="button button-small">{{ base.t.t("admin.search") }}</button>
-  </form>
-  {% if recent.is_empty() == false %}
-    <p class="muted">{{ base.t.t("admin.replay") }}:
-      {% for item in recent %}<a href="{{ item.href }}">{{ item.query }}</a>{% if loop.last == false %} · {% endif %}{% endfor %}
-    </p>
-  {% endif %}
-  {% if error != "" %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
-  {% if notice != "" %}<p class="alert alert-warning">{{ notice }}</p>{% endif %}
+  <div class="card-body stack-sm">
+    <form method="get" action="/admin/search-lab" class="filter-bar">
+      <div class="field field-wide">
+        <label class="sr-only" for="admin-search-lab-q">{{ base.t.t("admin.search") }}</label>
+        <input id="admin-search-lab-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_lab_placeholder") }}">
+      </div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.search") }}</button>
+    </form>
+    {% if recent.is_empty() == false %}
+      <p class="muted small">{{ base.t.t("admin.replay") }}:
+        {% for item in recent %}<a href="{{ item.href }}">{{ item.query }}</a>{% if loop.last == false %} · {% endif %}{% endfor %}
+      </p>
+    {% endif %}
+  </div>
 </section>
 
+{% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
+{% if notice != "" %}<div class="alert alert-warning mt-16">{{ notice }}</div>{% endif %}
+
 {% if has_result %}
-<section class="card">
-  <h2>{{ base.t.t("admin.explain_title") }}</h2>
+<section class="card mt-16">
+  <header class="card-head"><h2>{{ base.t.t("admin.explain_title") }}</h2></header>
   {% if hits.is_empty() %}
-    <p class="muted">{{ base.t.t("admin.no_hits") }}</p>
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_hits") }}</span>
+    </div>
   {% else %}
-    <table class="table">
-      <thead>
-        <tr>
-          <th>{{ base.t.t("admin.record") }}</th>
-          <th>{{ base.t.t("admin.explain_vector") }}</th>
-          <th>{{ base.t.t("admin.explain_keyword") }}</th>
-          <th>{{ base.t.t("admin.explain_rrf") }}</th>
-          <th>{{ base.t.t("admin.explain_attest") }}</th>
-          <th>{{ base.t.t("admin.explain_q") }}</th>
-          <th>{{ base.t.t("admin.explain_final") }}</th>
-          <th>{{ base.t.t("admin.label_relevance") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for hit in hits %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
           <tr>
-            <td>
-              <a href="/r/{{ hit.id }}">{{ hit.title }}</a><br>
-              <span class="muted">@{{ hit.author }} · {{ hit.space }} · {{ hit.status }}</span> {{ hit.published }}
-            </td>
-            <td>{{ hit.explanation.vector }}</td>
-            <td>{{ hit.explanation.keyword }}</td>
-            <td>{{ hit.explanation.rrf }}</td>
-            <td>
-              ↑{{ hit.explanation.weighted_up }} ↓{{ hit.explanation.weighted_down }}
-              <br><span class="muted">{{ hit.explanation.label }}</span>
-              {% if hit.explanation.superseded %}<span class="badge badge-danger">{{ base.t.t("admin.superseded") }}</span>{% endif %}
-              {% if hit.explanation.identifier %}<span class="badge">{{ base.t.t("admin.identifier") }}</span>{% endif %}
-            </td>
-            <td>vote {{ hit.explanation.q_vote }}<br>author {{ hit.explanation.q_author }}<br>private {{ hit.explanation.q_private }}</td>
-            <td>{{ hit.explanation.final_score }}</td>
-            <td>
-              <form method="post" action="/admin/search-lab/judge" class="inline-form">
-                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                <input type="hidden" name="query" value="{{ query }}">
-                <input type="hidden" name="record_id" value="{{ hit.id }}">
-                <select name="relevance">
-                  <option value="0">0</option>
-                  <option value="1">1</option>
-                  <option value="2">2</option>
-                  <option value="3">3</option>
-                </select>
-                <button type="submit" class="button button-small">{{ base.t.t("common.save") }}</button>
-              </form>
-            </td>
+            <th>{{ base.t.t("admin.record") }}</th>
+            <th class="num">{{ base.t.t("admin.explain_vector") }}</th>
+            <th class="num">{{ base.t.t("admin.explain_keyword") }}</th>
+            <th class="num">{{ base.t.t("admin.explain_rrf") }}</th>
+            <th>{{ base.t.t("admin.explain_attest") }}</th>
+            <th>{{ base.t.t("admin.explain_q") }}</th>
+            <th class="num">{{ base.t.t("admin.explain_final") }}</th>
+            <th>{{ base.t.t("admin.label_relevance") }}</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for hit in hits %}
+            <tr>
+              <td>
+                <a class="t-title" href="/r/{{ hit.id }}">{{ hit.title }}</a><br>
+                <span class="muted small">@{{ hit.author }} · {{ hit.space }} · {{ hit.status }}</span> {{ hit.published }}
+              </td>
+              <td class="num">{{ hit.explanation.vector }}</td>
+              <td class="num">{{ hit.explanation.keyword }}</td>
+              <td class="num">{{ hit.explanation.rrf }}</td>
+              <td>
+                ↑{{ hit.explanation.weighted_up }} ↓{{ hit.explanation.weighted_down }}
+                <br><span class="muted small">{{ hit.explanation.label }}</span>
+                {% if hit.explanation.superseded %}<span class="pill pill-plain pill-bad">{{ base.t.t("admin.superseded") }}</span>{% endif %}
+                {% if hit.explanation.identifier %}<span class="tag">{{ base.t.t("admin.identifier") }}</span>{% endif %}
+              </td>
+              <td class="small">vote {{ hit.explanation.q_vote }}<br>author {{ hit.explanation.q_author }}<br>private {{ hit.explanation.q_private }}</td>
+              <td class="num">{{ hit.explanation.final_score }}</td>
+              <td>
+                <form method="post" action="/admin/search-lab/judge" class="inline-form">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="query" value="{{ query }}">
+                  <input type="hidden" name="record_id" value="{{ hit.id }}">
+                  <select name="relevance">
+                    <option value="0">0</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                  </select>
+                  <button type="submit" class="btn btn-sm">{{ base.t.t("common.save") }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 </section>
 {% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("admin.judgments_title") }}</h2>
+<section class="card mt-16">
+  <header class="card-head"><h2>{{ base.t.t("admin.judgments_title") }}</h2></header>
   {% if judgments.is_empty() %}
-    <p class="muted">{{ base.t.t("admin.no_judgments") }}</p>
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_judgments") }}</span>
+    </div>
   {% else %}
-    <table class="table">
-      <thead><tr><th>{{ base.t.t("admin.record") }}</th><th>{{ base.t.t("admin.relevance") }}</th><th>{{ base.t.t("common.created_at") }}</th></tr></thead>
-      <tbody>
-        {% for row in judgments %}
-          <tr><td><a href="/r/{{ row.record_id }}">{{ row.record_id }}</a></td><td>{{ row.relevance }}</td><td>{{ row.updated }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.record") }}</th><th class="num">{{ base.t.t("admin.relevance") }}</th><th>{{ base.t.t("common.created_at") }}</th></tr></thead>
+        <tbody>
+          {% for row in judgments %}
+            <tr><td><a href="/r/{{ row.record_id }}">{{ row.record_id }}</a></td><td class="num">{{ row.relevance }}</td><td>{{ row.updated }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.evaluation_title") }}</h2>
+<section class="card mt-16">
+  <header class="card-head"><h2>{{ base.t.t("admin.evaluation_title") }}</h2></header>
   {% if evaluated %}
-    <p>{{ base.t.t("admin.average_ndcg") }}: <strong>{{ average_ndcg }}</strong></p>
-    <table class="table">
-      <thead><tr><th>{{ base.t.t("admin.query") }}</th><th>{{ base.t.t("admin.judgments") }}</th><th>nDCG@5</th></tr></thead>
-      <tbody>
-        {% for row in evaluations %}
-          <tr><td>{{ row.query }}</td><td>{{ row.judgments }}</td><td>{{ row.ndcg }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="card-body">
+      <p>{{ base.t.t("admin.average_ndcg") }}: <strong>{{ average_ndcg }}</strong></p>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.query") }}</th><th class="num">{{ base.t.t("admin.judgments") }}</th><th class="num">nDCG@5</th></tr></thead>
+        <tbody>
+          {% for row in evaluations %}
+            <tr><td>{{ row.query }}</td><td class="num">{{ row.judgments }}</td><td class="num">{{ row.ndcg }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% else %}
-    <p class="muted">{{ base.t.t("admin.no_judgments") }}</p>
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.no_judgments") }}</span>
+    </div>
   {% endif %}
 </section>
 {% endblock %}

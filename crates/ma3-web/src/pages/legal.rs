@@ -55,11 +55,7 @@ pub struct PricingView {
     pub free_rpm: u32,
     pub team_rpm: u32,
     pub team_min_seats: u32,
-    pub enterprise_min_seats: u32,
     pub team_trial_days: u32,
-    pub enterprise_poc_days: u32,
-    pub enterprise_usd: u32,
-    pub enterprise_cny: String,
     pub alipay_cap: String,
 }
 
@@ -90,11 +86,7 @@ impl PricingView {
             free_rpm: plans::FREE_RPM,
             team_rpm: plans::TEAM_RPM_PER_MEMBER,
             team_min_seats: plans::TEAM_MIN_SEATS,
-            enterprise_min_seats: plans::ENTERPRISE_MIN_SEATS,
             team_trial_days: plans::TEAM_TRIAL_DAYS,
-            enterprise_poc_days: plans::ENTERPRISE_POC_DAYS,
-            enterprise_usd: plans::ENTERPRISE_USD_PER_SEAT_MONTH,
-            enterprise_cny: plans::format_thousands(plans::ENTERPRISE_CNY_PER_YEAR),
             alipay_cap: plans::format_thousands(plans::ALIPAY_RENEWAL_CAP_CNY),
         }
     }

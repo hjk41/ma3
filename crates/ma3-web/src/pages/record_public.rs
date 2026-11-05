@@ -17,6 +17,7 @@ use super::base::{PageBase, format_time, page_base};
 struct PublicRecordItem {
     title: String,
     author: String,
+    outcome_code: String,
     outcome_label: String,
     confirmations: i64,
     summary: String,
@@ -96,6 +97,7 @@ pub(super) async fn render_public(
     let item = PublicRecordItem {
         title: record.title.clone(),
         author: record.author.clone(),
+        outcome_code: record.outcome.as_str().to_owned(),
         outcome_label,
         confirmations: record.confirmations,
         summary: record.summary_excerpt.clone(),

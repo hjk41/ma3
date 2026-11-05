@@ -41,12 +41,14 @@ async fn anonymous_pages_render_in_both_locales(pool: PgPool) {
     assert!(en.contains("Pricing"));
     assert!(en.contains("Free"));
     assert!(en.contains("Team"));
-    assert!(en.contains("Enterprise"));
+    assert!(!en.contains("Enterprise"));
+    assert!(en.contains("manual Team billing") || en.contains("Team billing manually"));
     let zh = body(&app, "/pricing?lang=zh-CN").await;
     assert!(zh.contains("价格"));
     assert!(zh.contains("免费版"));
     assert!(zh.contains("团队版"));
-    assert!(zh.contains("企业版"));
+    assert!(!zh.contains("企业版"));
+    assert!(zh.contains("人工开通"));
 
     let en = body(&app, "/terms?lang=en-US").await;
     assert!(en.contains("Terms of Service"));
@@ -95,7 +97,7 @@ async fn pricing_shows_team_prices_and_merchant_notice(pool: PgPool) {
     let html = body(&app, "/pricing?lang=zh-CN").await;
     assert!(html.contains("Paddle.com 是我们所有订单的记录商户"));
     assert!(html.contains("¥1,600"));
-    assert!(html.contains("¥20,000"));
+    assert!(!html.contains("¥20,000"));
     assert!(html.contains("5,000"));
 }
 
@@ -116,6 +118,11 @@ async fn currency_toggle_is_server_side(pool: PgPool) {
 
     assert!(cny.contains("currency=cny"));
     assert!(cny.contains("currency=usd"));
+
+    // Only Free and Team are offered publicly (L6-23).
+    for html in [&en_default, &zh_default, &usd, &cny] {
+        assert!(!html.contains("$25") && !html.contains("¥20,000"));
+    }
 }
 
 #[sqlx::test(migrations = false)]

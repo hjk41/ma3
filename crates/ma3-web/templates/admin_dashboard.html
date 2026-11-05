@@ -1,99 +1,126 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("admin.dashboard_title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
+<header class="page-head">
   <h1>{{ base.t.t("admin.dashboard_title") }}</h1>
-  <nav class="subnav">
+  <p class="page-sub">{{ base.t.t("admin.dashboard_subtitle") }}</p>
+  <nav class="tabs-nav">
+    <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
     <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
     <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
     <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
     <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
   </nav>
-  <p class="muted">{{ base.t.t("admin.dashboard_subtitle") }}</p>
 </header>
 
-{% if scanned %}<p class="alert alert-success" role="status">{{ base.t.t("admin.scan_done") }}</p>{% endif %}
+{% if scanned %}<div class="alert alert-success" role="status">{{ base.t.t("admin.scan_done") }}</div>{% endif %}
 
-<section class="card">
-  <h2>{{ base.t.t("admin.users_section") }}</h2>
-  <dl class="meta-grid">
-    <dt>{{ base.t.t("admin.users_total") }}</dt><dd>{{ users_total }}</dd>
-    <dt>{{ base.t.t("admin.users_new_7d") }}</dt><dd>{{ users_new_7d }}</dd>
-    <dt>{{ base.t.t("admin.users_active_search_7d") }}</dt><dd>{{ users_active_search_7d }}</dd>
-    <dt>{{ base.t.t("admin.users_active_write_7d") }}</dt><dd>{{ users_active_write_7d }}</dd>
-  </dl>
-</section>
+<div class="grid-kpi">
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.users_total") }}</span>
+    <strong class="kpi-value">{{ users_total }}</strong>
+    <span class="kpi-note">{{ base.t.t("admin.users_section") }}</span>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.users_new_7d") }}</span>
+    <strong class="kpi-value">{{ users_new_7d }}</strong>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.users_active_search_7d") }}</span>
+    <strong class="kpi-value">{{ users_active_search_7d }}</strong>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.users_active_write_7d") }}</span>
+    <strong class="kpi-value">{{ users_active_write_7d }}</strong>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.queue_depth") }}</span>
+    <strong class="kpi-value">{{ embedding_pending }}</strong>
+    <span class="kpi-note">{{ base.t.t("admin.embedding_section") }} · {{ base.t.t("admin.oldest_pending") }}: {{ embedding_oldest }}</span>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-label">{{ base.t.t("admin.errored") }}</span>
+    <strong class="kpi-value">{{ webhook_errored }}</strong>
+    <span class="kpi-note">{{ base.t.t("admin.received") }}: {{ webhook_received }}</span>
+  </div>
+</div>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.daily_title") }}</h2>
-  <table class="table">
-    <thead><tr><th>{{ base.t.t("admin.day") }}</th><th>{{ base.t.t("admin.writes") }}</th><th>{{ base.t.t("admin.searches") }}</th></tr></thead>
-    <tbody>
-      {% for row in daily %}
-        <tr><td>{{ row.day }}</td><td>{{ row.writes }}</td><td>{{ row.searches }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+<div class="grid-halves">
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.daily_title") }}</h2></header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.day") }}</th><th class="num">{{ base.t.t("admin.writes") }}</th><th class="num">{{ base.t.t("admin.searches") }}</th></tr></thead>
+        <tbody>
+          {% for row in daily %}
+            <tr><td>{{ row.day }}</td><td class="num">{{ row.writes }}</td><td class="num">{{ row.searches }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.records_section") }}</h2>
-  <table class="table">
-    <thead><tr><th>{{ base.t.t("admin.space_kind") }}</th><th>{{ base.t.t("admin.record_status") }}</th><th>{{ base.t.t("admin.count") }}</th></tr></thead>
-    <tbody>
-      {% for row in records %}
-        <tr><td>{{ row.kind }}</td><td>{{ row.status }}</td><td>{{ row.count }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.records_section") }}</h2></header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.space_kind") }}</th><th>{{ base.t.t("admin.record_status") }}</th><th class="num">{{ base.t.t("admin.count") }}</th></tr></thead>
+        <tbody>
+          {% for row in records %}
+            <tr><td>{{ row.kind }}</td><td>{{ row.status }}</td><td class="num">{{ row.count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.embedding_section") }}</h2>
-  <dl class="meta-grid">
-    <dt>{{ base.t.t("admin.queue_depth") }}</dt><dd>{{ embedding_pending }}</dd>
-    <dt>{{ base.t.t("admin.oldest_pending") }}</dt><dd>{{ embedding_oldest }}</dd>
-  </dl>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.jobs_section") }}</h2></header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.job_kind") }}</th><th class="num">{{ base.t.t("admin.pending") }}</th><th class="num">{{ base.t.t("admin.dead") }}</th></tr></thead>
+        <tbody>
+          {% for row in jobs %}
+            <tr><td>{{ row.kind }}</td><td class="num">{{ row.pending }}</td><td class="num">{{ row.dead }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.jobs_section") }}</h2>
-  <table class="table">
-    <thead><tr><th>{{ base.t.t("admin.job_kind") }}</th><th>{{ base.t.t("admin.pending") }}</th><th>{{ base.t.t("admin.dead") }}</th></tr></thead>
-    <tbody>
-      {% for row in jobs %}
-        <tr><td>{{ row.kind }}</td><td>{{ row.pending }}</td><td>{{ row.dead }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.orgs_section") }}</h2></header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.state") }}</th><th class="num">{{ base.t.t("admin.count") }}</th></tr></thead>
+        <tbody>
+          {% for row in states %}
+            <tr><td>{{ row.label }}</td><td class="num">{{ row.count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.webhooks_section") }}</h2>
-  <dl class="meta-grid">
-    <dt>{{ base.t.t("admin.received") }}</dt><dd>{{ webhook_received }}</dd>
-    <dt>{{ base.t.t("admin.errored") }}</dt><dd>{{ webhook_errored }}</dd>
-  </dl>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.webhooks_section") }}</h2></header>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>{{ base.t.t("admin.received") }}</dt><dd>{{ webhook_received }}</dd>
+        <dt>{{ base.t.t("admin.errored") }}</dt><dd>{{ webhook_errored }}</dd>
+      </dl>
+    </div>
+  </section>
 
-<section class="card">
-  <h2>{{ base.t.t("admin.orgs_section") }}</h2>
-  <table class="table">
-    <thead><tr><th>{{ base.t.t("admin.state") }}</th><th>{{ base.t.t("admin.count") }}</th></tr></thead>
-    <tbody>
-      {% for row in states %}
-        <tr><td>{{ row.label }}</td><td>{{ row.count }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
-
-<section class="card">
-  <h2>{{ base.t.t("admin.abuse_section") }}</h2>
-  <p class="muted">{{ scan_note }}</p>
-  <form method="post" action="/admin/abuse-scan">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <button type="submit" class="button">{{ base.t.t("admin.scan_now") }}</button>
-  </form>
-</section>
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.abuse_section") }}</h2></header>
+    <div class="card-body stack-sm">
+      <p class="muted">{{ scan_note }}</p>
+      <form method="post" action="/admin/abuse-scan">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <button type="submit" class="btn">{{ base.t.t("admin.scan_now") }}</button>
+      </form>
+    </div>
+  </section>
+</div>
 {% endblock %}

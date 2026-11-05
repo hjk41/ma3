@@ -1,21 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("invite.title") }} — {{ base.t.t("app.name") }}{% endblock %}
 {% block content %}
-<header class="page-header">
-  <h1>{{ base.t.t("invite.title") }}</h1>
-  <p class="muted">{{ base.t.t("invite.subtitle") }}</p>
-</header>
-
-{% if error != "" %}
-  <p class="alert alert-error" role="alert">{{ error }}</p>
-{% endif %}
-
-<section class="card">
-  <p>{{ base.t.t("invite.join_prefix") }} <strong>{{ org_name }}</strong>.</p>
-  <form method="post" action="/invite/{{ token }}">
-    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-    <input type="hidden" name="lang" value="{{ base.lang }}">
-    <button type="submit" class="button">{{ base.t.t("invite.accept") }}</button>
-  </form>
-</section>
+<div class="auth-wrap">
+  <section class="card auth-card">
+    <h1>{{ base.t.t("invite.title") }}</h1>
+    <p class="auth-sub">{{ base.t.t("invite.subtitle") }}</p>
+    {% if error != "" %}
+      <p class="alert alert-error" role="alert">{{ error }}</p>
+    {% endif %}
+    <p>{{ base.t.t("invite.join_prefix") }} <strong>{{ org_name }}</strong>.</p>
+    <form method="post" action="/invite/{{ token }}" class="form mt-16">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <button type="submit" class="btn btn-primary btn-block">{{ base.t.t("invite.accept") }}</button>
+    </form>
+  </section>
+</div>
 {% endblock %}
