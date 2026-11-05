@@ -222,6 +222,11 @@ pub async fn call(
     arguments: &Value,
 ) -> Result<Value, CallFailure> {
     if let Some(error) = errors::renamed(name, ctx.config.public_base_url.as_str()) {
+        tracing::info!(
+            tool = name,
+            user = who.user_id(),
+            "mcp v1 tool called (client not upgraded)"
+        );
         return Ok(error.into_result());
     }
 

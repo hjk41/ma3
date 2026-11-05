@@ -84,6 +84,30 @@ fn invalid_params(id: Value, message: &str, errors: Vec<tools::ArgumentError>) -
     })
 }
 
+/// Record rejected MCP calls so operators can see clients still on v1 settings
+/// (e.g. the removed `X-API-Key` header). Never logs credential values.
+fn log_unauthenticated(headers: &HeaderMap, method: &str) {
+    let has_bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("Bearer "));
+    let legacy_api_key_header = headers.contains_key("x-api-key");
+    let user_agent = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .chars()
+        .take(80)
+        .collect::<String>();
+    tracing::info!(
+        method,
+        has_bearer,
+        legacy_api_key_header,
+        user_agent = %user_agent,
+        "mcp call rejected: authentication required"
+    );
+}
+
 fn unauthenticated_response(ctx: &AppCtx) -> Response {
     let base = ctx.config.public_base_url.as_str().trim_end_matches('/');
     let header =
@@ -203,6 +227,7 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
 
     let actor = resolve_actor(&ctx, &headers).await;
     if actor.is_none() && !open_method(method) {
+        log_unauthenticated(&headers, method);
         return unauthenticated_response(&ctx);
     }
 
@@ -219,7 +244,11 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                 "serverInfo": {
                     "name": SERVER_NAME,
                     "title": SERVER_NAME,
-                    "version": env!("CARGO_PKG_VERSION"),
+                    "version": ctx
+                        .config
+                        .service_version
+                        .clone()
+                        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned()),
                 },
                 "capabilities": {"tools": {"listChanged": false}},
                 "instructions": INSTRUCTIONS,
@@ -234,6 +263,7 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
         "tools/list" => json_response(StatusCode::OK, rpc_result(id, tools::list())),
         "tools/call" => {
             let Some(actor) = actor else {
+                log_unauthenticated(&headers, method);
                 return unauthenticated_response(&ctx);
             };
             let Some(params) = params.and_then(Value::as_object) else {
