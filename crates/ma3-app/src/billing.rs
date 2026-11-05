@@ -224,6 +224,22 @@ fn provider(ctx: &AppCtx) -> AppResult<&std::sync::Arc<dyn PaymentProvider>> {
         .ok_or_else(|| AppError::InvalidState("billing is not configured".into()))
 }
 
+/// Provider for starting a new purchase. A sandbox provider accepts Paddle's
+/// public test cards, so on a sandbox-connected deployment only platform admins
+/// may start checkouts; everyone else would get a free plan.
+fn checkout_provider<'a>(
+    ctx: &'a AppCtx,
+    actor: &RequestActor,
+) -> AppResult<&'a std::sync::Arc<dyn PaymentProvider>> {
+    let provider = provider(ctx)?;
+    if provider.environment() == "sandbox" && !ctx.config.is_platform_admin(actor.user_id()) {
+        return Err(AppError::InvalidState(
+            "online payment is in test mode; contact us to subscribe".into(),
+        ));
+    }
+    Ok(provider)
+}
+
 async fn portal_url_for(ctx: &AppCtx, sub: &SubscriptionRow) -> AppResult<String> {
     let provider = provider(ctx)?;
     let port = to_port_subscription(sub);
@@ -283,7 +299,7 @@ pub async fn start_checkout(
     method: CheckoutMethod,
 ) -> AppResult<CheckoutOutcome> {
     let org = owner_org(ctx, actor, org_id).await?;
-    let provider = provider(ctx)?;
+    let provider = checkout_provider(ctx, actor)?;
     let members = billing::member_count(&ctx.pool, org_id).await?;
     let members = u32::try_from(members.max(0)).unwrap_or(0);
     let seats = plans::minimum_seats(seats.max(members));
@@ -469,7 +485,7 @@ pub async fn topup_prepaid(
         ]));
     }
     let org = owner_org(ctx, actor, org_id).await?;
-    let provider = provider(ctx)?;
+    let provider = checkout_provider(ctx, actor)?;
     let sub = billing::subscription(&ctx.pool, org_id)
         .await?
         .ok_or_else(|| AppError::InvalidState("this organization has no subscription".into()))?;

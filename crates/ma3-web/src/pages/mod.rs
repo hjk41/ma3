@@ -142,6 +142,7 @@ pub fn router() -> Router<AppCtx> {
         .route("/terms", get(legal::terms))
         .route("/privacy", get(legal::privacy))
         .route("/refund", get(legal::refund))
+        .route("/pay", get(legal::pay))
         .route("/settings/keys", get(keys::page).post(keys::create))
         .route("/settings/profile", get(profile::page).post(profile::save))
         .route("/settings/keys/{id}/reveal", post(keys::reveal))
@@ -201,10 +202,11 @@ pub fn router() -> Router<AppCtx> {
         .layer(axum::middleware::from_fn(security_headers))
 }
 
-/// Apply the page security headers. The billing page is the only page allowed
-/// to load Paddle.js (architecture §9.3); every other page stays strict.
+/// Apply the page security headers. The billing pages and `/pay` are the only
+/// pages allowed to load Paddle.js (architecture §9.3); every other page stays strict.
 async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
-    let billing = req.uri().path().starts_with("/orgs/") && req.uri().path().contains("/billing");
+    let path = req.uri().path();
+    let billing = (path.starts_with("/orgs/") && path.contains("/billing")) || path == "/pay";
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
     let csp = if billing {

@@ -37,7 +37,8 @@
 <section class="card" id="paddle-checkout"
          data-transaction-id="{{ checkout_transaction_id }}"
          data-client-token="{{ checkout_client_token }}"
-         data-environment="{{ checkout_environment }}">
+         data-environment="{{ checkout_environment }}"
+         data-success-url="/orgs/{{ org_slug }}/billing?checkout=done">
   <h2>{{ base.t.t("billing.checkout_title") }}</h2>
   <p class="muted">{{ base.t.t("billing.checkout_help") }}</p>
 </section>

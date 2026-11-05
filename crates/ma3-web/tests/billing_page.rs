@@ -135,3 +135,25 @@ async fn billing_page_is_owner_only_and_has_a_paddle_csp(pool: PgPool) {
     let response = get(&app, "/orgs/billing/billing", None).await;
     assert!(response.status().is_redirection());
 }
+
+#[sqlx::test(migrations = false)]
+async fn default_payment_link_page_is_public_and_may_load_paddle(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let app = ma3_web::router(ctx(pool));
+
+    // Paddle appends ?_ptxn=… to the default payment link; anonymous buyers land here.
+    let response = get(&app, "/pay?_ptxn=txn_01test&lang=en-US", None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let header = csp(&response);
+    assert!(header.contains("cdn.paddle.com"), "{header}");
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = String::from_utf8(body.to_vec()).unwrap();
+    // No payment provider in tests: the page explains instead of loading Paddle.js.
+    assert!(html.contains("paddle-pay"), "{html}");
+    assert!(
+        !html.contains("cdn.paddle.com/paddle/v2/paddle.js"),
+        "{html}"
+    );
+}

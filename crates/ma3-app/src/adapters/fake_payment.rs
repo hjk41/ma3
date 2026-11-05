@@ -50,11 +50,21 @@ struct FakeState {
 #[derive(Default)]
 pub struct FakePaymentProvider {
     state: Mutex<FakeState>,
+    sandbox: bool,
 }
 
 impl FakePaymentProvider {
+    /// A fake that behaves like a live (production) provider.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A fake that reports the sandbox environment.
+    pub fn sandbox() -> Self {
+        Self {
+            sandbox: true,
+            ..Self::default()
+        }
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, FakeState> {
@@ -122,7 +132,11 @@ impl PaymentProvider for FakePaymentProvider {
     }
 
     fn environment(&self) -> &str {
-        "sandbox"
+        if self.sandbox {
+            "sandbox"
+        } else {
+            "production"
+        }
     }
 
     async fn create_subscription_checkout(

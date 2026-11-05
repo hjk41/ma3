@@ -233,3 +233,38 @@ pub async fn refund(
         Locale::EnUs => render(&RefundEn { base, info }),
     }
 }
+
+#[derive(Template)]
+#[template(path = "pay.html")]
+struct PayPage {
+    base: PageBase,
+    enabled: bool,
+    client_token: String,
+    environment: String,
+}
+
+/// `GET /pay` — Paddle's default payment link. Paddle appends `?_ptxn=txn_…`
+/// (payment links, payment-method updates, dunning emails) and Paddle.js opens
+/// the checkout for that transaction by itself.
+pub async fn pay(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+) -> Response {
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
+    let (enabled, client_token, environment) = match ctx.payment.as_ref() {
+        Some(provider) => (
+            true,
+            provider.client_token().to_owned(),
+            provider.environment().to_owned(),
+        ),
+        None => (false, String::new(), String::new()),
+    };
+    render(&PayPage {
+        base,
+        enabled,
+        client_token,
+        environment,
+    })
+}

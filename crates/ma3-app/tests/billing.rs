@@ -951,3 +951,43 @@ async fn one_reconcile_marks_all_coalesced_events_processed(pool: PgPool) {
             .unwrap();
     assert_eq!(pending, 0);
 }
+
+#[sqlx::test(migrations = false)]
+async fn sandbox_checkout_is_limited_to_platform_admins(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "sandboxed").await;
+    let fake = Arc::new(FakePaymentProvider::sandbox());
+    let ctx = ctx_with_fake(&env, fake.clone());
+
+    let error = billing::start_checkout(
+        &ctx,
+        &owner,
+        &org_id,
+        Currency::Usd,
+        Interval::Month,
+        2,
+        CheckoutMethod::Subscription,
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("test mode"), "{error}");
+
+    let mut config = (*ctx.config).clone();
+    config.admin_user_ids.insert("user:owner".to_owned());
+    let admin_ctx = AppCtx {
+        config: Arc::new(config),
+        ..ctx.clone()
+    };
+    billing::start_checkout(
+        &admin_ctx,
+        &owner,
+        &org_id,
+        Currency::Usd,
+        Interval::Month,
+        2,
+        CheckoutMethod::Subscription,
+    )
+    .await
+    .unwrap();
+}
