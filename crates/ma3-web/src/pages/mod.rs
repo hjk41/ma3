@@ -262,7 +262,7 @@ async fn static_asset(Path(path): Path<String>) -> Response {
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=3600"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
         ],
         body,
     )

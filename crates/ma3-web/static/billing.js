@@ -31,7 +31,9 @@
   if (!init(box)) return;
   var options = { transactionId: box.dataset.transactionId };
   if (box.dataset.successUrl) {
-    options.settings = { successUrl: box.dataset.successUrl };
+    options.settings = {
+      successUrl: new URL(box.dataset.successUrl, window.location.origin).href
+    };
   }
   window.Paddle.Checkout.open(options);
 })();
