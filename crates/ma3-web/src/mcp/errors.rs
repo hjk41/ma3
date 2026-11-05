@@ -60,6 +60,9 @@ impl From<AppError> for ToolError {
                 "You do not have access to this record or space; search for records you can read."
                     .to_owned()
             }
+            AppError::AccountSuspended => {
+                "This account is suspended; contact support to restore access.".to_owned()
+            }
             AppError::NotFound => {
                 "Check the id and your access; call ma3_search to find records you can read."
                     .to_owned()

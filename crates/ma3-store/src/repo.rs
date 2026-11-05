@@ -1,5 +1,7 @@
 //! Repository modules, one per aggregate.
 
+pub mod abuse_signals;
+pub mod admin_stats;
 pub mod attestations;
 pub mod billing;
 pub mod credentials;
@@ -13,6 +15,7 @@ pub mod rate;
 pub mod records;
 pub mod reputation;
 pub mod search;
+pub mod search_judgments;
 pub mod search_logs;
 pub mod sessions;
 pub mod spaces;

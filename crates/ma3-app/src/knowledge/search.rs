@@ -20,7 +20,8 @@ use crate::spaces::{self, ResolvedSpace};
 
 use super::common;
 use super::types::{
-    HitLinks, Scope, SearchAttestations, SearchHit, SearchParams, SearchResponse, SpaceRef,
+    HitLinks, Scope, SearchAttestations, SearchExplanation, SearchHit, SearchOptions,
+    SearchOutcome, SearchParams, SearchResponse, SpaceRef,
 };
 
 const VECTOR_MIN: f64 = 0.35;
@@ -38,6 +39,31 @@ pub async fn search(
     who: &RequestActor,
     params: SearchParams,
 ) -> AppResult<SearchResponse> {
+    Ok(run_search(ctx, who, params, SearchOptions::default())
+        .await?
+        .response)
+}
+
+/// Search and return the ranking breakdown used by `/admin/search-lab`.
+///
+/// The default options also record the query and count Commons reads; the
+/// admin page opts out of both.
+pub async fn search_with_options(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    params: SearchParams,
+    options: SearchOptions,
+) -> AppResult<SearchOutcome> {
+    run_search(ctx, who, params, options).await
+}
+
+async fn run_search(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    params: SearchParams,
+    options: SearchOptions,
+) -> AppResult<SearchOutcome> {
+    who.ensure_active()?;
     let started = Instant::now();
     validate_query(&params.query)?;
     let limit = params.limit.clamp(1, MAX_LIMIT) as usize;
@@ -82,6 +108,7 @@ pub async fn search(
     }
 
     let mut vector_ids = Vec::new();
+    let mut vector_scores: HashMap<String, f64> = HashMap::new();
     if let Some(vector) = &query_vector {
         let rows = search_repo::vector_channel(
             &ctx.pool,
@@ -93,11 +120,10 @@ pub async fn search(
             CHANNEL_LIMIT,
         )
         .await?;
-        vector_ids = rows
-            .into_iter()
-            .filter(|row| row.score >= VECTOR_MIN)
-            .map(|row| row.id)
-            .collect();
+        for row in rows.into_iter().filter(|row| row.score >= VECTOR_MIN) {
+            vector_scores.insert(row.id.clone(), row.score);
+            vector_ids.push(row.id);
+        }
     }
 
     let trigram_rows = search_repo::trigram_channel(
@@ -110,11 +136,15 @@ pub async fn search(
         CHANNEL_LIMIT,
     )
     .await?;
-    let trigram_ids: Vec<String> = trigram_rows
+    let mut keyword_scores: HashMap<String, f64> = HashMap::new();
+    let mut trigram_ids: Vec<String> = Vec::new();
+    for row in trigram_rows
         .into_iter()
         .filter(|row| row.score >= TRIGRAM_MIN)
-        .map(|row| row.id)
-        .collect();
+    {
+        keyword_scores.insert(row.id.clone(), row.score);
+        trigram_ids.push(row.id);
+    }
 
     let tokens = identifier_tokens(&params.query);
     let identifier_rows = search_repo::identifier_channel(
@@ -142,11 +172,16 @@ pub async fn search(
     ];
     let fused = ranking::rrf_fuse(&channels, &identifier_hits);
     if fused.is_empty() {
-        log_search(ctx, who, &params, &[], started.elapsed().as_millis() as i32).await?;
+        if options.record_log {
+            log_search(ctx, who, &params, &[], started.elapsed().as_millis() as i32).await?;
+        }
         crate::metrics::search_result_count(params.scope.as_str(), 0);
-        return Ok(SearchResponse {
-            results: Vec::new(),
-            notice,
+        return Ok(SearchOutcome {
+            response: SearchResponse {
+                results: Vec::new(),
+                notice,
+            },
+            explanations: Vec::new(),
         });
     }
 
@@ -224,65 +259,99 @@ pub async fn search(
         .filter(|result| !result.clearly_wrong)
         .collect();
 
-    // Commons daily read quota: truncate instead of failing.
-    let (reputation, age_days, _) = common::quota_inputs(ctx, who.user_id()).await?;
-    let read_limit = i64::from(quota::commons_daily_read_limit(reputation, age_days));
-    let now = ctx.clock.now();
-    let bucket = common::day_bucket("commons_reads", now);
-    let used =
-        i64::from(rate::get(&ctx.pool, &common::user_subject(who.user_id()), &bucket).await?);
-    let allowed = (read_limit - used).max(0);
     let mut commons_kept = 0i64;
-    let mut truncated = false;
-    ranked.retain(|result| {
-        let is_commons = summary_by_id
-            .get(result.record_id.as_str())
-            .is_some_and(|summary| summary.space_kind == "commons");
-        if is_commons {
-            if commons_kept >= allowed {
-                truncated = true;
-                return false;
+    if options.consume_quota {
+        // Commons daily read quota: truncate instead of failing.
+        let (reputation, age_days, _) = common::quota_inputs(ctx, who.user_id()).await?;
+        let read_limit = i64::from(quota::commons_daily_read_limit(reputation, age_days));
+        let now = ctx.clock.now();
+        let bucket = common::day_bucket("commons_reads", now);
+        let used =
+            i64::from(rate::get(&ctx.pool, &common::user_subject(who.user_id()), &bucket).await?);
+        let allowed = (read_limit - used).max(0);
+        let mut truncated = false;
+        ranked.retain(|result| {
+            let is_commons = summary_by_id
+                .get(result.record_id.as_str())
+                .is_some_and(|summary| summary.space_kind == "commons");
+            if is_commons {
+                if commons_kept >= allowed {
+                    truncated = true;
+                    return false;
+                }
+                commons_kept += 1;
             }
-            commons_kept += 1;
-        }
-        true
-    });
-    if truncated {
-        let message = if used >= read_limit {
-            "daily Commons read limit reached; showing private results only"
-        } else {
-            "daily Commons read limit reached; results truncated"
-        };
-        notice = Some(match notice {
-            Some(existing) => format!("{existing}; {message}"),
-            None => message.to_owned(),
+            true
         });
+        if truncated {
+            let message = if used >= read_limit {
+                "daily Commons read limit reached; showing private results only"
+            } else {
+                "daily Commons read limit reached; results truncated"
+            };
+            notice = Some(match notice {
+                Some(existing) => format!("{existing}; {message}"),
+                None => message.to_owned(),
+            });
+        }
+        if commons_kept > 0 {
+            rate::incr(
+                &ctx.pool,
+                &common::user_subject(who.user_id()),
+                &bucket,
+                commons_kept as i32,
+                now + chrono::Duration::days(2),
+            )
+            .await?;
+        }
     }
     ranked.truncate(limit);
-
-    if commons_kept > 0 {
-        rate::incr(
-            &ctx.pool,
-            &common::user_subject(who.user_id()),
-            &bucket,
-            commons_kept as i32,
-            now + chrono::Duration::days(2),
-        )
-        .await?;
-    }
 
     let final_ids: Vec<String> = ranked
         .iter()
         .map(|result| result.record_id.to_string())
         .collect();
-    log_search(
-        ctx,
-        who,
-        &params,
-        &final_ids,
-        started.elapsed().as_millis() as i32,
-    )
-    .await?;
+    if options.record_log {
+        log_search(
+            ctx,
+            who,
+            &params,
+            &final_ids,
+            started.elapsed().as_millis() as i32,
+        )
+        .await?;
+    }
+
+    let explanations = if options.explain {
+        ranked
+            .iter()
+            .map(|result| SearchExplanation {
+                record_id: result.record_id.to_string(),
+                vector_score: vector_scores.get(result.record_id.as_str()).copied(),
+                keyword_score: keyword_scores.get(result.record_id.as_str()).copied(),
+                identifier_match: identifier_hits.contains(&result.record_id),
+                rrf: result.relevance,
+                label: result.label.clone(),
+                superseded: result.label == ranking::LABEL_CLEARLY_WRONG
+                    && superseded.contains(result.record_id.as_str()),
+                clearly_wrong: result.clearly_wrong,
+                capped: result.capped,
+                rel_eff: result.rel_eff,
+                weighted_up: result.weighted_up,
+                weighted_down: result.weighted_down,
+                wilson_l: result.wilson_l,
+                wilson_u: result.wilson_u,
+                q_vote: result.q_vote,
+                q_author: result.q_author,
+                q_private: result.q_private,
+                q: result.q,
+                final_score: result.final_score,
+                author_reputation: result.author_reputation,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let mut results = Vec::with_capacity(ranked.len());
     for result in &ranked {
@@ -353,7 +422,10 @@ pub async fn search(
     }
 
     crate::metrics::search_result_count(params.scope.as_str(), results.len());
-    Ok(SearchResponse { results, notice })
+    Ok(SearchOutcome {
+        response: SearchResponse { results, notice },
+        explanations,
+    })
 }
 
 fn validate_query(query: &str) -> AppResult<()> {

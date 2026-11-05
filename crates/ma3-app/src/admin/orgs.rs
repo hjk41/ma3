@@ -57,7 +57,7 @@ pub struct AdminOrgDetail {
     pub manual_block_reason: Option<String>,
 }
 
-fn require_admin(ctx: &AppCtx, actor: &RequestActor) -> AppResult<()> {
+pub(crate) fn require_admin(ctx: &AppCtx, actor: &RequestActor) -> AppResult<()> {
     if ctx.config.is_platform_admin(actor.user_id()) && actor.actor.is_platform_admin {
         Ok(())
     } else {

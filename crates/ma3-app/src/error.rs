@@ -22,6 +22,8 @@ pub enum AppError {
     Unauthenticated,
     #[error("forbidden")]
     Forbidden,
+    #[error("account suspended")]
+    AccountSuspended,
     #[error("not found")]
     NotFound,
     #[error("credential is read-only")]
@@ -57,7 +59,7 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             AppError::Unauthenticated => "unauthenticated",
-            AppError::Forbidden => "forbidden",
+            AppError::Forbidden | AppError::AccountSuspended => "forbidden",
             AppError::NotFound => "not_found",
             AppError::ReadOnlyCredential => "read_only_credential",
             AppError::OrgReadOnly => "org_read_only",

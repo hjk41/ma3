@@ -93,7 +93,15 @@ pub async fn page(
     auth: AuthContext,
 ) -> Response {
     let Some(actor) = auth.0.filter(is_session) else {
-        return login_redirect(&format!("/r/{id}"));
+        // Hidden, pending and private records must answer 404 to anonymous
+        // visitors; only a public Commons record is worth a login redirect.
+        match knowledge::anonymous_visible(&ctx, &id).await {
+            Ok(true) => return login_redirect(&format!("/r/{id}")),
+            _ => {
+                let base = page_base(&ctx, &headers, query.lang.as_deref(), None).await;
+                return super::base::error_page(base, &AppError::NotFound, StatusCode::NOT_FOUND);
+            }
+        }
     };
     let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
     match knowledge::get(&ctx, &actor, &id).await {

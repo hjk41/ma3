@@ -534,6 +534,60 @@ pub async fn purge_idempotency(pool: &PgPool, older_than: chrono::Duration) -> R
     Ok(result.rows_affected())
 }
 
+/// Restore a hidden record to published (platform or organization moderation).
+pub async fn restore(pool: &PgPool, id: &str, now: DateTime<Utc>) -> Result<bool> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE records
+        SET status = 'published', hidden_at = NULL, hidden_reason = NULL, updated_at = $2
+        WHERE id = $1 AND status = 'hidden'
+        "#,
+        id,
+        now,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Whether a record lives in the Commons space.
+pub async fn is_commons(pool: &PgPool, id: &str) -> Result<bool> {
+    let commons = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS(
+            SELECT 1
+            FROM records r
+            JOIN spaces s ON s.id = r.space_id
+            WHERE r.id = $1 AND s.kind = 'commons'
+        ) AS "commons!"
+        "#,
+        id,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(commons)
+}
+
+/// Whether a record is visible without authentication (Commons, published).
+///
+/// Used by the record page to answer 404 instead of a login redirect when an
+/// anonymous visitor asks for a hidden or private record.
+pub async fn is_publicly_visible(pool: &PgPool, id: &str) -> Result<bool> {
+    let visible = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS(
+            SELECT 1
+            FROM records r
+            WHERE r.id = $1 AND r.status = 'published'
+        ) AS "visible!"
+        "#,
+        id,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(visible)
+}
+
 /// Hide a published record (organization owner moderation).
 pub async fn hide(
     pool: &PgPool,

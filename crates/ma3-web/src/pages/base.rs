@@ -22,6 +22,8 @@ pub struct PageBase {
     pub csrf: String,
     pub handle: String,
     pub logged_in: bool,
+    pub is_admin: bool,
+    pub banned: bool,
     pub orgs: Vec<OrgNav>,
     pub contact_email: String,
     /// One-time notice rendered as a banner, if any.
@@ -37,6 +39,8 @@ impl PageBase {
             csrf: String::new(),
             handle: String::new(),
             logged_in: false,
+            is_admin: false,
+            banned: false,
             orgs: Vec::new(),
             contact_email: String::new(),
             notice: String::new(),
@@ -96,6 +100,8 @@ pub async fn page_base(
         return base;
     };
     base.logged_in = true;
+    base.is_admin = ctx.config.is_platform_admin(actor.user_id());
+    base.banned = actor.actor.banned;
     base.handle = account::users::current_handle(ctx, actor.user_id())
         .await
         .unwrap_or_default();

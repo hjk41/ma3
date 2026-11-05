@@ -12,10 +12,10 @@ use serde::Deserialize;
 
 use crate::middleware::AuthContext;
 
-use super::base::{
+use crate::pages::base::{
     PageBase, error_message, format_time, is_session, login_redirect, page_base, parse_expiry,
 };
-use super::render;
+use crate::pages::render;
 
 #[derive(Debug, Deserialize, Default)]
 pub struct AdminQuery {
@@ -28,7 +28,7 @@ pub struct AdminQuery {
 }
 
 #[allow(clippy::result_large_err)]
-fn require_admin_actor(
+pub(crate) fn require_admin_actor(
     auth: AuthContext,
     path: &str,
 ) -> Result<ma3_app::actor::RequestActor, Response> {
@@ -38,14 +38,14 @@ fn require_admin_actor(
     }
 }
 
-async fn not_found(
+pub(crate) async fn not_found(
     ctx: &AppCtx,
     headers: &HeaderMap,
     lang: Option<&str>,
     actor: &ma3_app::actor::RequestActor,
 ) -> Response {
     let base = page_base(ctx, headers, lang, Some(actor)).await;
-    super::base::error_page(base, &AppError::NotFound, StatusCode::NOT_FOUND)
+    crate::pages::base::error_page(base, &AppError::NotFound, StatusCode::NOT_FOUND)
 }
 
 fn state_label(base: &PageBase, state: ma3_core::model::OrgState) -> String {
@@ -117,7 +117,7 @@ pub async fn list_page(
             return not_found(&ctx, &headers, query.lang.as_deref(), &actor).await;
         }
         Err(error) => {
-            return super::base::error_page(
+            return crate::pages::base::error_page(
                 page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await,
                 &error,
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -223,7 +223,7 @@ async fn render_detail(
         Ok(detail) => detail,
         Err(AppError::NotFound) => return not_found(ctx, headers, lang, actor).await,
         Err(error) => {
-            return super::base::error_page(
+            return crate::pages::base::error_page(
                 page_base(ctx, headers, lang, Some(actor)).await,
                 &error,
                 StatusCode::INTERNAL_SERVER_ERROR,

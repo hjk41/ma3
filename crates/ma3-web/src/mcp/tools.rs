@@ -225,6 +225,10 @@ pub async fn call(
         return Ok(error.into_result());
     }
 
+    if let Err(error) = who.ensure_active() {
+        return Ok(ToolError::from(error).into_result());
+    }
+
     match name {
         "ma3_search" => {
             let params = validate_arguments::<SearchParams>(arguments)

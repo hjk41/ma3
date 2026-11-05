@@ -36,6 +36,23 @@ pub async fn insert(
     Ok(())
 }
 
+/// Recent queries that were run with `scope = 'commons'`.
+///
+/// `/admin/search-lab` uses these for replay and never sees private-space text.
+pub async fn recent_commons(pool: &PgPool, limit: i64) -> Result<Vec<String>> {
+    sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT query FROM search_logs
+        WHERE scope = 'commons'
+        ORDER BY created_at DESC, id DESC
+        LIMIT $1
+        "#,
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
 /// Delete logs older than `older_than`.
 pub async fn purge(pool: &PgPool, older_than: chrono::Duration) -> Result<u64> {
     let seconds = older_than.num_seconds();

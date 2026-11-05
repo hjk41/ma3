@@ -32,6 +32,7 @@ pub async fn write(
     who: &RequestActor,
     params: WriteParams,
 ) -> AppResult<WriteResult> {
+    who.ensure_active()?;
     // 1. validation
     let content = params.content();
     let mut validated = validate::validate_content(&content).map_err(AppError::Validation)?;

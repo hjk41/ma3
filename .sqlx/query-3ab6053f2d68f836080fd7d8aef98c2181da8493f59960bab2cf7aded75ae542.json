@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS(\n            SELECT 1\n            FROM records r\n            JOIN spaces s ON s.id = r.space_id\n            WHERE r.id = $1 AND s.kind = 'commons'\n        ) AS \"commons!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "commons!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3ab6053f2d68f836080fd7d8aef98c2181da8493f59960bab2cf7aded75ae542"
+}
