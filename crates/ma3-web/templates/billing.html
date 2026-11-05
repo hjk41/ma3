@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("billing.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block head %}{% if checkout_done %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("billing.title") }} — {{ org_name }}</h1>
+  <p class="muted">{{ base.t.t("billing.subtitle") }}</p>
+</header>
+
+{% if error != "" %}
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+{% endif %}
+{% if checkout_done %}
+  <p class="alert alert-success">{{ base.t.t("billing.checkout_done") }}</p>
+{% endif %}
+{% if checkout_warning != "" %}
+  <p class="alert alert-warning">{{ checkout_warning }}</p>
+{% endif %}
+
+<section class="card">
+  <h2>{{ base.t.t("billing.current_title") }}</h2>
+  <dl class="meta-grid">
+    <dt>{{ base.t.t("billing.state_label") }}</dt><dd><span class="badge">{{ state_label }}</span></dd>
+    <dt>{{ base.t.t("billing.plan_label") }}</dt><dd>{{ plan_label }}</dd>
+    <dt>{{ base.t.t("billing.mode_label") }}</dt><dd>{{ billing_mode }}</dd>
+    <dt>{{ base.t.t("billing.seats") }}</dt><dd>{{ seats }}</dd>
+    <dt>{{ base.t.t("billing.members") }}</dt><dd>{{ members }}</dd>
+    <dt>{{ base.t.t("billing.period_end") }}</dt><dd>{{ period_end }}</dd>
+    {% if cancel_at_period_end %}
+      <dt>{{ base.t.t("billing.cancel_pending") }}</dt><dd>{{ base.t.t("common.yes") }}</dd>
+    {% endif %}
+  </dl>
+  <p class="help">{{ base.t.t("billing.payment_help") }}</p>
+</section>
+
+{% if has_checkout %}
+<section class="card" id="paddle-checkout"
+         data-transaction-id="{{ checkout_transaction_id }}"
+         data-client-token="{{ checkout_client_token }}"
+         data-environment="{{ checkout_environment }}">
+  <h2>{{ base.t.t("billing.checkout_title") }}</h2>
+  <p class="muted">{{ base.t.t("billing.checkout_help") }}</p>
+</section>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script src="/static/billing.js" defer></script>
+{% endif %}
+
+{% if payment_enabled %}
+<section class="card">
+  <h2>{{ base.t.t("billing.subscribe_title") }}</h2>
+  <form method="post" action="/orgs/{{ org_slug }}/billing/checkout" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="billing-currency">{{ base.t.t("billing.currency") }}</label>
+    <select id="billing-currency" name="currency">
+      <option value="CNY">CNY</option>
+      <option value="USD">USD</option>
+    </select>
+    <label for="billing-interval">{{ base.t.t("billing.interval") }}</label>
+    <select id="billing-interval" name="interval">
+      <option value="month">{{ base.t.t("billing.interval.month") }}</option>
+      <option value="year">{{ base.t.t("billing.interval.year") }}</option>
+    </select>
+    <label for="billing-seats">{{ base.t.t("billing.seats") }}</label>
+    <input id="billing-seats" type="number" name="seats" min="2" value="{{ seats }}" required>
+    <fieldset class="checkset">
+      <legend>{{ base.t.t("billing.method") }}</legend>
+      <label class="checkbox-row">
+        <input type="radio" name="method" value="subscription" checked>
+        <span>{{ base.t.t("billing.method.subscription") }}</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="method" value="prepaid">
+        <span>{{ base.t.t("billing.method.prepaid") }}</span>
+      </label>
+    </fieldset>
+    <button type="submit" class="button">{{ base.t.t("billing.subscribe") }}</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("billing.manage_title") }}</h2>
+  <form method="post" action="/orgs/{{ org_slug }}/billing/portal">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <button type="submit" class="button">{{ base.t.t("billing.manage") }}</button>
+  </form>
+  <p class="help">{{ base.t.t("billing.manage_help") }}</p>
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("billing.topup_title") }}</h2>
+  <p class="help">{{ base.t.t("billing.topup_help") }}</p>
+  <form method="post" action="/orgs/{{ org_slug }}/billing/topup" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="billing-topup">{{ base.t.t("billing.topup_seats") }}</label>
+    <input id="billing-topup" type="number" name="seats" min="1" value="1" required>
+    <button type="submit" class="button">{{ base.t.t("billing.topup") }}</button>
+  </form>
+</section>
+{% else %}
+<section class="card">
+  <p class="muted">{{ base.t.t("billing.disabled") }}</p>
+</section>
+{% endif %}
+{% endblock %}

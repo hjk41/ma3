@@ -38,6 +38,8 @@ pub enum AppError {
     SecretDetected(Vec<FieldFinding>),
     #[error("quota exceeded: {0}")]
     QuotaExceeded(String),
+    #[error("seats exhausted: {0}")]
+    SeatsExhausted(String),
     #[error("rate limited")]
     RateLimited { retry_after_secs: u64 },
     #[error("invalid link: {0}")]
@@ -64,6 +66,7 @@ impl AppError {
             AppError::DuplicateSuspected(_) => "duplicate_suspected",
             AppError::SecretDetected(_) => "secret_detected",
             AppError::QuotaExceeded(_) => "quota_exceeded",
+            AppError::SeatsExhausted(_) => "seats_exhausted",
             AppError::RateLimited { .. } => "rate_limited",
             AppError::InvalidLink(_) => "invalid_link",
             AppError::IdempotencyConflict => "idempotency_conflict",

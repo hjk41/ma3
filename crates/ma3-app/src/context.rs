@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use url::Url;
 
-use crate::ports::{Clock, Embedder, IdentityProvider, SystemClock};
+use crate::ports::{Clock, Embedder, IdentityProvider, PaymentProvider, SystemClock};
 
 /// Deployment mode (decision L0-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +72,8 @@ pub struct AppCtx {
     pub embedder: Option<Arc<dyn Embedder>>,
     /// Human login provider (Authing / OIDC). `None` in self-host local-only mode.
     pub idp: Option<Arc<dyn IdentityProvider>>,
+    /// Payment provider. `None` disables billing (self-host default).
+    pub payment: Option<Arc<dyn PaymentProvider>>,
 }
 
 impl AppCtx {
@@ -83,6 +85,7 @@ impl AppCtx {
             config: Arc::new(AppConfig::for_tests()),
             embedder: None,
             idp: None,
+            payment: None,
         }
     }
 
@@ -106,6 +109,11 @@ impl AppCtx {
 
     pub fn with_idp(mut self, idp: Arc<dyn IdentityProvider>) -> Self {
         self.idp = Some(idp);
+        self
+    }
+
+    pub fn with_payment(mut self, payment: Arc<dyn PaymentProvider>) -> Self {
+        self.payment = Some(payment);
         self
     }
 }

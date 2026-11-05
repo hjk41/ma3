@@ -1,6 +1,7 @@
 //! Repository modules, one per aggregate.
 
 pub mod attestations;
+pub mod billing;
 pub mod credentials;
 pub mod flags;
 pub mod jobs;

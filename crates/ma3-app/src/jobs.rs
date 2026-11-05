@@ -225,6 +225,41 @@ pub async fn enqueue_purge_auth(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Res
     Ok(jobs::enqueue(pool, "purge_auth", json!({}), Some(at), Some(&key)).await?)
 }
 
+/// Daily dedupe key for the fallback billing reconciliation.
+pub fn reconcile_all_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("reconcile_all:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue the daily fallback reconciliation.
+pub async fn enqueue_reconcile_all(
+    pool: &PgPool,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    let key = reconcile_all_dedupe_key(at);
+    Ok(jobs::enqueue(pool, "reconcile_all", json!({}), Some(at), Some(&key)).await?)
+}
+
+/// Daily dedupe key for the prepaid/trial expiry notifications.
+pub fn prepaid_expiry_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("prepaid_expiry_check:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue the daily prepaid/trial expiry check.
+pub async fn enqueue_prepaid_expiry_check(
+    pool: &PgPool,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    let key = prepaid_expiry_dedupe_key(at);
+    Ok(jobs::enqueue(
+        pool,
+        "prepaid_expiry_check",
+        json!({}),
+        Some(at),
+        Some(&key),
+    )
+    .await?)
+}
+
 /// Enqueue the purge job once per UTC day until cancelled.
 pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
     loop {
@@ -238,6 +273,12 @@ pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
         }
         if let Err(err) = enqueue_purge_auth(&pool, now).await {
             tracing::error!(error = %err, "failed to enqueue purge_auth job");
+        }
+        if let Err(err) = enqueue_reconcile_all(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue reconcile_all job");
+        }
+        if let Err(err) = enqueue_prepaid_expiry_check(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue prepaid_expiry_check job");
         }
 
         let next = next_midnight(now);
@@ -283,6 +324,43 @@ pub fn register_builtins(registry: &mut JobRegistry) {
     });
     registry.register("purge_auth", |_job, ctx| async move {
         crate::account::oauth::purge_auth_data(&ctx).await
+    });
+
+    registry.register("reconcile_payment", |job, ctx| async move {
+        let result = crate::billing::reconcile_payment(&ctx, &job.payload).await;
+        if result.is_ok() {
+            jobs::release_dedupe_key(&ctx.pool, job.id).await?;
+        }
+        result
+    });
+    registry.register("reconcile_all", |_job, ctx| async move {
+        crate::billing::reconcile_all(&ctx)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)
+    });
+    registry.register("seat_sync", |job, ctx| async move {
+        let org_id = job
+            .payload
+            .get("org_id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("seat_sync job has no org_id"))?;
+        let result = crate::billing::seat_sync(&ctx, org_id).await;
+        if result.is_ok() {
+            jobs::release_dedupe_key(&ctx.pool, job.id).await?;
+        }
+        result.map_err(anyhow::Error::from)
+    });
+    registry.register("prepaid_expiry_check", |_job, ctx| async move {
+        crate::billing::prepaid_expiry_check(&ctx)
+            .await
+            .map_err(anyhow::Error::from)
+    });
+    // M3-D replaces this with the Mailer-backed sender; for now the queued
+    // notifications are acknowledged so they do not retry forever.
+    registry.register("notify", |job, _ctx| async move {
+        tracing::debug!(payload = %job.payload, "notification queued");
+        Ok(())
     });
 }
 
