@@ -19,7 +19,10 @@ pub struct TestClock(Arc<Mutex<DateTime<Utc>>>);
 
 impl TestClock {
     pub fn new(now: DateTime<Utc>) -> Self {
-        Self(Arc::new(Mutex::new(now)))
+        // Microseconds, like Postgres (Linux clocks have nanoseconds).
+        Self(Arc::new(Mutex::new(chrono::SubsecRound::trunc_subsecs(
+            now, 6,
+        ))))
     }
 
     pub fn advance(&self, duration: Duration) {

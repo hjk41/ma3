@@ -299,7 +299,9 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> DateTime<Utc> {
-        Utc::now()
+        // Postgres stores microseconds; Linux clocks have nanoseconds. Truncate so
+        // a value read back from the database equals the value that was written.
+        chrono::SubsecRound::trunc_subsecs(Utc::now(), 6)
     }
 }
 
@@ -312,7 +314,9 @@ pub struct FixedClock {
 impl FixedClock {
     /// Create a clock pinned to `now`.
     pub fn new(now: DateTime<Utc>) -> Self {
-        Self { now }
+        Self {
+            now: chrono::SubsecRound::trunc_subsecs(now, 6),
+        }
     }
 }
 
