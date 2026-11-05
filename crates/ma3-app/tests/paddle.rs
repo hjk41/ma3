@@ -51,6 +51,8 @@ async fn fake_server() -> (String, tokio::task::JoinHandle<()>) {
             .patch(|Path(id): Path<String>, Json(body): Json<Value>| async move {
                 if body.pointer("/proration_billing_mode").and_then(Value::as_str)
                     != Some("prorated_immediately")
+                    || body.pointer("/on_payment_failure").and_then(Value::as_str)
+                        != Some("apply_change")
                 {
                     return (StatusCode::BAD_REQUEST, "missing proration").into_response();
                 }

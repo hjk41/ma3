@@ -289,6 +289,9 @@ impl PaymentProvider for PaddleProvider {
             Some(json!({
                 "items": [{"price_id": price_id, "quantity": seats}],
                 "proration_billing_mode": "prorated_immediately",
+                // A declined proration charge must not block the seat change:
+                // the subscription goes past_due and dunning takes over (L6-8).
+                "on_payment_failure": "apply_change",
             })),
         )
         .await?;
