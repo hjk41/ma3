@@ -2,7 +2,7 @@
 
 use askama::Template;
 use axum::Form;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Extension, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use ma3_app::actor::RequestActor;
@@ -14,11 +14,13 @@ use ma3_app::knowledge::{
 use ma3_core::model::{FlagReason, Outcome};
 use ma3_core::validate::FieldError;
 use serde::Deserialize;
+use std::net::SocketAddr;
 
-use crate::middleware::AuthContext;
+use crate::middleware::{self, AuthContext};
 
 use super::LangQuery;
 use super::base::{error_message, is_session, login_redirect, page_base};
+use super::record_public::render_public;
 use super::record_view::render_record;
 
 #[derive(Template)]
@@ -91,9 +93,17 @@ pub async fn page(
     Query(query): Query<LangQuery>,
     Path(id): Path<String>,
     auth: AuthContext,
+    connect: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> Response {
     let Some(actor) = auth.0.filter(is_session) else {
-        return login_redirect(&format!("/r/{id}"));
+        return anonymous_page(
+            &ctx,
+            &headers,
+            query.lang.as_deref(),
+            &id,
+            connect.map(|Extension(connect)| connect.0),
+        )
+        .await;
     };
     let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
     match knowledge::get(&ctx, &actor, &id).await {
@@ -102,6 +112,33 @@ pub async fn page(
             render_record(base, view, perms, String::new(), StatusCode::OK)
         }
         Err(error) => super::base::error_page(base, &error, status_for(&error)),
+    }
+}
+
+async fn anonymous_page(
+    ctx: &AppCtx,
+    headers: &HeaderMap,
+    lang: Option<&str>,
+    id: &str,
+    peer: Option<SocketAddr>,
+) -> Response {
+    if let Some(response) = middleware::anonymous::check_record_access(ctx, headers, peer).await {
+        return response;
+    }
+    match ma3_app::knowledge::public_record(ctx, id).await {
+        Ok(view) => render_public(ctx, headers, lang, view).await,
+        Err(AppError::NotFound) => {
+            if let Some(response) = middleware::anonymous::note_not_found(ctx, headers, peer).await
+            {
+                return response;
+            }
+            let base = page_base(ctx, headers, lang, None).await;
+            super::base::error_page(base, &AppError::NotFound, StatusCode::NOT_FOUND)
+        }
+        Err(error) => {
+            let base = page_base(ctx, headers, lang, None).await;
+            super::base::error_page(base, &error, status_for(&error))
+        }
     }
 }
 

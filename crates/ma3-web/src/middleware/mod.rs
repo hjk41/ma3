@@ -1,10 +1,13 @@
 //! Authentication, CSRF, rate limiting and signed cookies.
 
+pub mod anonymous;
 pub mod cookies;
+pub mod crawler;
 pub mod metrics;
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::{AUTHORIZATION, ORIGIN, REFERER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
@@ -19,6 +22,7 @@ use ma3_app::error::AppResult;
 use ma3_core::model::{OrgState, Plan, SpaceKind};
 use ma3_core::quota;
 use serde_json::json;
+use std::net::SocketAddr;
 
 /// Resolve an actor from the credential order defined in architecture §8:
 /// API key Bearer, OAuth Bearer, then session cookie (never on `/mcp`).
@@ -203,20 +207,35 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
 }
 
 fn client_ip(req: &Request) -> String {
-    if let Some(connect) = req
+    let peer = req
         .extensions()
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-    {
-        return connect.0.ip().to_string();
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|connect| connect.0);
+    client_ip_from(req.headers(), peer)
+}
+
+/// Resolve the caller IP.
+///
+/// `X-Forwarded-For` is trusted only when the direct peer is loopback (the
+/// Caddy reverse proxy on the same host). For a remote peer the socket address
+/// wins. Requests without connection info (tests, embedded callers) fall back
+/// to the forwarded header, then to `unknown`.
+pub(crate) fn client_ip_from(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
+    let forwarded = || {
+        headers
+            .get("x-forwarded-for")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(',').next())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+    };
+
+    match peer {
+        Some(addr) if !addr.ip().is_loopback() => addr.ip().to_string(),
+        Some(addr) => forwarded().unwrap_or_else(|| addr.ip().to_string()),
+        None => forwarded().unwrap_or_else(|| "unknown".to_owned()),
     }
-    req.headers()
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("unknown")
-        .to_owned()
 }
 
 /// CSRF protection for browser form posts.

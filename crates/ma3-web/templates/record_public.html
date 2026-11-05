@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ record.title }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block head %}
+  <link rel="canonical" href="{{ canonical }}">
+  <meta name="description" content="{{ description }}">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ record.title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <script type="application/ld+json">{{ json_ld|safe }}</script>
+{% endblock %}
+{% block content %}
+<article class="record">
+  <header class="record-header">
+    <p class="breadcrumb"><a href="/">{{ base.t.t("nav.home") }}</a></p>
+    <h1>{{ record.title }}</h1>
+    <p class="record-meta">
+      <span>{{ base.t.t("record.by") }} <strong>{{ record.author }}</strong></span>
+      <span class="badge">{{ record.outcome_label }}</span>
+      <span class="badge badge-success">{{ record.confirmations }} {{ base.t.t("public.confirmations") }}</span>
+      {% if record.published != "" %}<span>{{ base.t.t("record.status.published") }}: {{ record.published }}</span>{% endif %}
+    </p>
+  </header>
+
+  <section class="card">
+    <h2>{{ base.t.t("record.summary") }}</h2>
+    <p class="summary">{{ record.summary }}</p>
+    {% if record.tags.is_empty() == false %}
+      <h3>{{ base.t.t("record.tags") }}</h3>
+      <p class="tags">{% for tag in record.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</p>
+    {% endif %}
+  </section>
+
+  <section class="card paywalled">
+    <h2>{{ base.t.t("public.signin_cta") }}</h2>
+    <p class="muted">{{ base.t.t("public.summary_note") }}</p>
+    <p class="action-row">
+      <a class="button" href="{{ signin_url }}">{{ base.t.t("common.login") }}</a>
+      <a class="button button-secondary" href="/connect">{{ base.t.t("public.connect_cta") }}</a>
+    </p>
+  </section>
+</article>
+{% endblock %}

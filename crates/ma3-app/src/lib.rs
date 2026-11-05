@@ -18,5 +18,6 @@ pub mod moderation;
 pub mod org;
 pub mod ports;
 pub mod rate;
+pub mod seo;
 pub mod spaces;
 pub mod usage;

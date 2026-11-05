@@ -104,6 +104,7 @@ async fn run_migrate_v1(
         idp: None,
         payment: ma3::server::build_payment(&config),
         mailer: ma3::server::build_mailer(&config)?,
+        cache: Arc::new(ma3_app::context::MemoryCache::default()),
     };
     let opts = ma3_app::migrate_v1::MigrateOptions {
         dry_run,

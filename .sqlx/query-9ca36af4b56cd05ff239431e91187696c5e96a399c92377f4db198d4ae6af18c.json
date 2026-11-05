@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, COALESCE(published_at, updated_at) AS \"lastmod!\"\n        FROM records\n        WHERE space_id = 'commons' AND status = 'published'\n        ORDER BY id\n        OFFSET $1\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "lastmod!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "9ca36af4b56cd05ff239431e91187696c5e96a399c92377f4db198d4ae6af18c"
+}

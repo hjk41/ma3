@@ -49,6 +49,55 @@ pub async fn get(pool: &PgPool, subject: &str, bucket: &str) -> Result<i32> {
     Ok(count.unwrap_or(0))
 }
 
+/// The counter's expiry when the row still exists and has not expired.
+///
+/// Used for lockouts, where the count alone is not enough (an expired row is
+/// ignored by callers until [`purge_expired`] removes it).
+pub async fn active_until(
+    pool: &PgPool,
+    subject: &str,
+    bucket: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<DateTime<Utc>>> {
+    let until = sqlx::query_scalar!(
+        r#"
+        SELECT expires_at FROM rate_counters
+        WHERE subject = $1 AND bucket = $2 AND count > 0 AND expires_at > $3
+        "#,
+        subject,
+        bucket,
+        now,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(until)
+}
+
+/// Set a counter to an exact value and expiry (used to lock an IP out).
+pub async fn set(
+    pool: &PgPool,
+    subject: &str,
+    bucket: &str,
+    count: i32,
+    expires_at: DateTime<Utc>,
+) -> Result<()> {
+    sqlx::query!(
+        r#"
+        INSERT INTO rate_counters (subject, bucket, count, expires_at)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (subject, bucket)
+        DO UPDATE SET count = EXCLUDED.count, expires_at = EXCLUDED.expires_at
+        "#,
+        subject,
+        bucket,
+        count,
+        expires_at,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Delete counters whose window has passed.
 pub async fn purge_expired(pool: &PgPool) -> Result<u64> {
     let result = sqlx::query!("DELETE FROM rate_counters WHERE expires_at < now()")

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT expires_at FROM rate_counters\n        WHERE subject = $1 AND bucket = $2 AND count > 0 AND expires_at > $3\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ac54891f4e19355d510ef125bf2fed4813077c7c014759b535513ef7dd326e92"
+}
