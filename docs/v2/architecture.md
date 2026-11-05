@@ -775,7 +775,7 @@ query
  ├─ 标识符通道：从 query 提取标识符（含数字 / 下划线 / 点 / 大写驼峰、长度 ≥4，如
  │            UND_ERR_CONNECT_TIMEOUT、nginx.conf、E0502），search_text ILIKE 精确匹配
  │
- ├─ 准入：cos ≥ 0.35 或 sim ≥ 0.30 或 标识符命中（初值）
+ ├─ 准入：cos ≥ max(0.45, 0.8 × 本次最高 cos) 或 sim ≥ 0.30 或 标识符命中（L4-10）；无命中返回空结果 + notice
  ├─ 融合：RRF = Σ_channel 1/(60 + rank_channel)；标识符命中额外 +1/60
  │        rel = RRF / max(RRF)  ∈ (0,1]
  └─ 排序：ranking::score（§7.3）→ 过滤明显错误 → 取 limit

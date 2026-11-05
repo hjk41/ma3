@@ -18,6 +18,19 @@ pub const LABEL_UNKNOWN: &str = "unknown";
 /// Default reciprocal-rank-fusion constant.
 pub const RRF_K: f64 = 60.0;
 
+/// Absolute floor for the vector channel. With the instruction-prefixed query
+/// embedding, unrelated records still reach cosine ~0.37–0.44 on production
+/// data, so anything below this is treated as noise.
+pub const VECTOR_FLOOR: f64 = 0.45;
+/// A vector hit must also reach this fraction of the best vector score.
+pub const VECTOR_RELATIVE: f64 = 0.8;
+
+/// Minimum cosine similarity a vector hit needs, given the best score of the
+/// query: `max(VECTOR_FLOOR, best * VECTOR_RELATIVE)`.
+pub fn vector_threshold(best: f64) -> f64 {
+    VECTOR_FLOOR.max(best * VECTOR_RELATIVE)
+}
+
 /// Tunable ranking parameters.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RankingConfig {
@@ -318,6 +331,13 @@ fn round6(value: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vector_threshold_is_absolute_and_relative() {
+        assert!((super::vector_threshold(0.40) - 0.45).abs() < 1e-9);
+        assert!((super::vector_threshold(0.513) - 0.45).abs() < 1e-9);
+        assert!((super::vector_threshold(0.80) - 0.64).abs() < 1e-9);
+    }
+
     use super::*;
 
     fn id(value: &str) -> RecordId {

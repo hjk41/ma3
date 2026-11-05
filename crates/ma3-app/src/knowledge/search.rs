@@ -24,7 +24,6 @@ use super::types::{
     SearchOutcome, SearchParams, SearchResponse, SearchSource, SpaceRef,
 };
 
-const VECTOR_MIN: f64 = 0.35;
 const TRIGRAM_MIN: f64 = 0.30;
 const CHANNEL_LIMIT: i64 = 100;
 const MAX_LIMIT: u32 = 20;
@@ -132,7 +131,11 @@ async fn run_search(
             CHANNEL_LIMIT,
         )
         .await?;
-        for row in rows.into_iter().filter(|row| row.score >= VECTOR_MIN) {
+        // Absolute + relative gate: an unrelated corpus scores ~0.4 against any
+        // query, so a fixed low floor let noise fill every result list.
+        let best = rows.iter().map(|row| row.score).fold(0.0_f64, f64::max);
+        let threshold = ranking::vector_threshold(best);
+        for row in rows.into_iter().filter(|row| row.score >= threshold) {
             vector_scores.insert(row.id.clone(), row.score);
             vector_ids.push(row.id);
         }
@@ -196,6 +199,13 @@ async fn run_search(
             .await?;
         }
         crate::metrics::search_result_count(params.scope.as_str(), 0);
+        let notice = notice.or_else(|| {
+            Some(
+                "no sufficiently relevant records; try other keywords, or solve it and record the \
+                 verified outcome with ma3_write"
+                    .to_owned(),
+            )
+        });
         return Ok(SearchOutcome {
             response: SearchResponse {
                 results: Vec::new(),
