@@ -1,0 +1,370 @@
+//! `/orgs/{slug}/billing`: owner-only subscription and prepaid management.
+
+use askama::Template;
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use ma3_app::actor::RequestActor;
+use ma3_app::billing::{self, BillingSnapshot, CheckoutMethod, CheckoutOutcome};
+use ma3_app::context::AppCtx;
+use ma3_core::plans::{Currency, Interval};
+use serde::Deserialize;
+
+use crate::middleware::AuthContext;
+
+use super::LangQuery;
+use super::base::{
+    PageBase, error_message, form_value, format_time, is_session, login_redirect, page_base,
+    parse_form,
+};
+
+#[derive(Debug, Deserialize, Default)]
+pub struct BillingQuery {
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub checkout: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct CheckoutView {
+    transaction_id: String,
+    client_token: String,
+    environment: String,
+    warning: String,
+}
+
+#[derive(Template)]
+#[template(path = "billing.html")]
+struct BillingPage {
+    base: PageBase,
+    org_name: String,
+    org_slug: String,
+    state_label: String,
+    plan_label: String,
+    billing_mode: String,
+    seats: i32,
+    members: i64,
+    period_end: String,
+    cancel_at_period_end: bool,
+    payment_enabled: bool,
+    checkout_done: bool,
+    has_checkout: bool,
+    checkout_transaction_id: String,
+    checkout_client_token: String,
+    checkout_environment: String,
+    checkout_warning: String,
+    error: String,
+}
+
+#[allow(clippy::result_large_err)]
+fn session_actor(auth: AuthContext) -> Result<RequestActor, Response> {
+    match auth.0 {
+        Some(actor) if is_session(&actor) => Ok(actor),
+        _ => Err(login_redirect("/orgs")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn render_page(
+    ctx: &AppCtx,
+    actor: &RequestActor,
+    headers: &HeaderMap,
+    lang: Option<&str>,
+    snapshot: &BillingSnapshot,
+    checkout: Option<CheckoutView>,
+    error: String,
+    checkout_done: bool,
+) -> Response {
+    let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let state_label = base
+        .t
+        .t(&format!("billing.state.{}", snapshot.state.as_str()));
+    let (plan_label, billing_mode, seats, period_end, cancel_at_period_end) =
+        match &snapshot.subscription {
+            Some(sub) => (
+                base.t.t(&format!("billing.plan.{}", sub.plan)),
+                base.t.t(&format!("billing.mode.{}", sub.billing_mode)),
+                sub.seats,
+                format_time(sub.current_period_end, &base.t.t("common.none")),
+                sub.cancel_at_period_end,
+            ),
+            None => (
+                base.t.t("billing.plan.none"),
+                base.t.t("billing.mode.none"),
+                0,
+                base.t.t("common.none"),
+                false,
+            ),
+        };
+    let (
+        has_checkout,
+        checkout_transaction_id,
+        checkout_client_token,
+        checkout_environment,
+        checkout_warning,
+    ) = match checkout {
+        Some(checkout) => (
+            true,
+            checkout.transaction_id,
+            checkout.client_token,
+            checkout.environment,
+            checkout.warning,
+        ),
+        None => (
+            false,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ),
+    };
+    let template = BillingPage {
+        base,
+        org_name: snapshot.org.name.clone(),
+        org_slug: snapshot.org.slug.clone(),
+        state_label,
+        plan_label,
+        billing_mode,
+        seats,
+        members: snapshot.members,
+        period_end,
+        cancel_at_period_end,
+        payment_enabled: ctx.payment.is_some(),
+        checkout_done,
+        has_checkout,
+        checkout_transaction_id,
+        checkout_client_token,
+        checkout_environment,
+        checkout_warning,
+        error,
+    };
+    match template.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "billing template render failed");
+            (StatusCode::INTERNAL_SERVER_ERROR, "template error").into_response()
+        }
+    }
+}
+
+#[allow(clippy::result_large_err)]
+async fn load(ctx: &AppCtx, actor: &RequestActor, slug: &str) -> Result<BillingSnapshot, Response> {
+    match billing::billing_snapshot_for_owner(ctx, actor, slug).await {
+        Ok(snapshot) => Ok(snapshot),
+        Err(ma3_app::error::AppError::NotFound) => {
+            let base = page_base(ctx, &HeaderMap::new(), None, Some(actor)).await;
+            Err(super::base::error_page(
+                base,
+                &ma3_app::error::AppError::NotFound,
+                StatusCode::NOT_FOUND,
+            ))
+        }
+        Err(error) => {
+            let base = page_base(ctx, &HeaderMap::new(), None, Some(actor)).await;
+            Err(super::base::error_page(
+                base,
+                &error,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ))
+        }
+    }
+}
+
+/// `GET /orgs/{slug}/billing`.
+pub async fn page(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Query(query): Query<BillingQuery>,
+    auth: AuthContext,
+) -> Response {
+    let Ok(actor) = session_actor(auth) else {
+        return login_redirect(&format!("/orgs/{slug}/billing"));
+    };
+    let snapshot = match load(&ctx, &actor, &slug).await {
+        Ok(snapshot) => snapshot,
+        Err(response) => return response,
+    };
+    render_page(
+        &ctx,
+        &actor,
+        &headers,
+        query.lang.as_deref(),
+        &snapshot,
+        None,
+        String::new(),
+        query.checkout.as_deref() == Some("done"),
+    )
+    .await
+}
+
+fn parse_currency(raw: Option<&str>) -> Currency {
+    raw.and_then(Currency::parse).unwrap_or(Currency::Cny)
+}
+
+fn parse_interval(raw: Option<&str>) -> Interval {
+    raw.and_then(Interval::parse).unwrap_or(Interval::Month)
+}
+
+/// `POST /orgs/{slug}/billing/checkout`.
+pub async fn checkout(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+    body: Bytes,
+) -> Response {
+    let Ok(actor) = session_actor(auth) else {
+        return login_redirect(&format!("/orgs/{slug}/billing"));
+    };
+    let form = parse_form(&body);
+    let lang = form_value(&form, "lang").or(query.lang.as_deref());
+    let currency = parse_currency(form_value(&form, "currency"));
+    let interval = parse_interval(form_value(&form, "interval"));
+    let seats = form_value(&form, "seats")
+        .and_then(|raw| raw.trim().parse::<u32>().ok())
+        .unwrap_or(2);
+    let method = match form_value(&form, "method") {
+        Some("prepaid") => CheckoutMethod::WechatPrepaid,
+        _ => CheckoutMethod::Subscription,
+    };
+    let snapshot = match load(&ctx, &actor, &slug).await {
+        Ok(snapshot) => snapshot,
+        Err(response) => return response,
+    };
+    match billing::start_checkout(
+        &ctx,
+        &actor,
+        &snapshot.org.id,
+        currency,
+        interval,
+        seats,
+        method,
+    )
+    .await
+    {
+        Ok(CheckoutOutcome::Checkout {
+            transaction_id,
+            client_token,
+            environment,
+            warning,
+        }) => {
+            render_page(
+                &ctx,
+                &actor,
+                &headers,
+                lang,
+                &snapshot,
+                Some(CheckoutView {
+                    transaction_id,
+                    client_token,
+                    environment,
+                    warning: warning.unwrap_or_default(),
+                }),
+                String::new(),
+                false,
+            )
+            .await
+        }
+        Ok(CheckoutOutcome::Portal { url }) => Redirect::to(&url).into_response(),
+        Err(error) => {
+            let base = page_base(&ctx, &headers, lang, Some(&actor)).await;
+            let message = error_message(&base, &error);
+            render_page(
+                &ctx, &actor, &headers, lang, &snapshot, None, message, false,
+            )
+            .await
+        }
+    }
+}
+
+/// `POST /orgs/{slug}/billing/portal`.
+pub async fn portal(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+    body: Bytes,
+) -> Response {
+    let Ok(actor) = session_actor(auth) else {
+        return login_redirect(&format!("/orgs/{slug}/billing"));
+    };
+    let form = parse_form(&body);
+    let lang = form_value(&form, "lang").or(query.lang.as_deref());
+    let snapshot = match load(&ctx, &actor, &slug).await {
+        Ok(snapshot) => snapshot,
+        Err(response) => return response,
+    };
+    match billing::portal_url(&ctx, &actor, &snapshot.org.id).await {
+        Ok(url) => Redirect::to(&url).into_response(),
+        Err(error) => {
+            let base = page_base(&ctx, &headers, lang, Some(&actor)).await;
+            let message = error_message(&base, &error);
+            render_page(
+                &ctx, &actor, &headers, lang, &snapshot, None, message, false,
+            )
+            .await
+        }
+    }
+}
+
+/// `POST /orgs/{slug}/billing/topup` (prepaid seats).
+pub async fn topup(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+    body: Bytes,
+) -> Response {
+    let Ok(actor) = session_actor(auth) else {
+        return login_redirect(&format!("/orgs/{slug}/billing"));
+    };
+    let form = parse_form(&body);
+    let lang = form_value(&form, "lang").or(query.lang.as_deref());
+    let seats = form_value(&form, "seats")
+        .and_then(|raw| raw.trim().parse::<u32>().ok())
+        .unwrap_or(1);
+    let snapshot = match load(&ctx, &actor, &slug).await {
+        Ok(snapshot) => snapshot,
+        Err(response) => return response,
+    };
+    match billing::topup_prepaid(&ctx, &actor, &snapshot.org.id, seats).await {
+        Ok(CheckoutOutcome::Checkout {
+            transaction_id,
+            client_token,
+            environment,
+            warning,
+        }) => {
+            render_page(
+                &ctx,
+                &actor,
+                &headers,
+                lang,
+                &snapshot,
+                Some(CheckoutView {
+                    transaction_id,
+                    client_token,
+                    environment,
+                    warning: warning.unwrap_or_default(),
+                }),
+                String::new(),
+                false,
+            )
+            .await
+        }
+        Ok(CheckoutOutcome::Portal { url }) => Redirect::to(&url).into_response(),
+        Err(error) => {
+            let base = page_base(&ctx, &headers, lang, Some(&actor)).await;
+            let message = error_message(&base, &error);
+            render_page(
+                &ctx, &actor, &headers, lang, &snapshot, None, message, false,
+            )
+            .await
+        }
+    }
+}

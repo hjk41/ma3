@@ -4,6 +4,7 @@
 //! over the services in `ma3-app`.
 
 pub mod base;
+pub mod billing;
 pub mod connect;
 pub mod i18n;
 pub mod keys;
@@ -144,6 +145,10 @@ pub fn router() -> Router<AppCtx> {
         .route("/settings/keys/{id}/edit", post(keys::edit))
         .route("/settings/keys/{id}/delete", post(keys::delete))
         .route("/settings/grants/{id}/revoke", post(keys::revoke))
+        .route("/orgs/{slug}/billing", get(billing::page))
+        .route("/orgs/{slug}/billing/checkout", post(billing::checkout))
+        .route("/orgs/{slug}/billing/portal", post(billing::portal))
+        .route("/orgs/{slug}/billing/topup", post(billing::topup))
         .route("/r/{id}", get(record::page))
         .route("/r/{id}/attest", post(record::attest))
         .route("/r/{id}/flag", post(record::flag))
@@ -155,16 +160,25 @@ pub fn router() -> Router<AppCtx> {
         .layer(axum::middleware::from_fn(security_headers))
 }
 
-/// Apply the page security headers (strict CSP, no external CDNs).
+/// Apply the page security headers. The billing page is the only page allowed
+/// to load Paddle.js (architecture §9.3); every other page stays strict.
 async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
+    let billing = req.uri().path().starts_with("/orgs/") && req.uri().path().contains("/billing");
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
+    let csp = if billing {
+        "default-src 'self'; img-src 'self' data: https://*.paddle.com; style-src 'self'; \
+         script-src 'self' https://cdn.paddle.com https://*.paddle.com; \
+         connect-src 'self' https://*.paddle.com https://*.paddle.io; \
+         frame-src https://*.paddle.com https://*.paddle.io; \
+         base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    } else {
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
+         base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    };
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        header::HeaderValue::from_static(
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
-             base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-        ),
+        header::HeaderValue::from_static(csp),
     );
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -191,6 +205,10 @@ async fn static_asset(Path(path): Path<String>) -> Response {
         "htmx.min.js" => (
             "text/javascript; charset=utf-8",
             include_str!("../../static/htmx.min.js"),
+        ),
+        "billing.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../static/billing.js"),
         ),
         "brand.svg" => ("image/svg+xml", include_str!("../../static/brand.svg")),
         _ => return (StatusCode::NOT_FOUND, "not found").into_response(),

@@ -153,6 +153,17 @@ pub async fn cancel_publish_jobs(pool: &PgPool, record_id: &str) -> Result<u64> 
     Ok(result.rows_affected())
 }
 
+/// Release a job's dedupe key so a later event can enqueue the same kind of
+/// work again. Used by reconcilers that coalesce bursts but must not block
+/// future events after they finish.
+pub async fn release_dedupe_key(pool: &PgPool, id: i64) -> Result<()> {
+    sqlx::query("UPDATE jobs SET dedupe_key = NULL WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Mark a job as successfully completed.
 pub async fn complete(pool: &PgPool, id: i64) -> Result<()> {
     sqlx::query!(

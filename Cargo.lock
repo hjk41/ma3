@@ -1438,6 +1438,7 @@ dependencies = [
  "fernet",
  "futures-util",
  "hex",
+ "hmac",
  "http",
  "ma3-core",
  "ma3-store",

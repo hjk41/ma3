@@ -33,6 +33,7 @@ pub fn router(ctx: AppCtx) -> Router {
         .route("/metrics", get(middleware::metrics::endpoint))
         .merge(oauth::router())
         .merge(mcp::router())
+        .merge(webhooks::router())
         .merge(pages::router())
         .layer(axum::middleware::from_fn_with_state(
             rate,

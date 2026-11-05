@@ -95,6 +95,7 @@ async fn run_migrate_v1(
         config: Arc::new(config.app_config()?),
         embedder: ma3::server::build_embedder(&config),
         idp: None,
+        payment: ma3::server::build_payment(&config),
     };
     let opts = ma3_app::migrate_v1::MigrateOptions {
         dry_run,
