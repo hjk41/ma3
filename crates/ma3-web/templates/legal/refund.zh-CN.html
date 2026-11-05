@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}退款政策 — {{ info.operator }}{% endblock %}
+{% block content %}
+<article class="legal-doc">
+  {% if info.draft %}<div class="alert alert-warning draft-banner" role="status">草案 — 待法务审核</div>{% endif %}
+  <header class="legal-header">
+    <h1>退款政策</h1>
+    <p class="legal-meta">生效日期：{{ info.effective }}</p>
+    <p class="legal-meta">运营方：{{ info.operator }} · 联系方式：<a href="mailto:{{ info.contact }}">{{ info.contact }}</a></p>
+  </header>
+
+  <h2>新订阅</h2>
+  <p>首次支付订阅费用后 14 天内提出申请，可获全额退款。</p>
+
+  <h2>续费</h2>
+  <p>续费扣款后 14 天内，如果组织自续费以来未写入任何记录，可申请退款。如果已写入记录，你仍可随时取消并保留使用权至已付费周期结束；该次续费不予退款。</p>
+
+  <h2>微信支付预付款</h2>
+  <p>微信支付是以一次性预付方式购买一个月或一年。付款后 14 天内且未使用的，可申请退款；此后不提供部分退款。</p>
+
+  <h2>增加席位</h2>
+  <p>增加席位由 Paddle 按比例折算，并适用其所延长订阅的相同规则。</p>
+
+  <h2>如何申请退款</h2>
+  <p>请发送邮件至 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>，或通过你收到的收据联系 Paddle。退款由记录商户 Paddle 处理，退回原支付方式。</p>
+</article>
+{% endblock %}

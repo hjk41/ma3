@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Pricing — {{ info.operator }}{% endblock %}
+{% block content %}
+<section class="pricing" data-currency="{{ price.currency_tag }}">
+  <header class="page-header pricing-header">
+    <div>
+      <h1>Pricing</h1>
+      <p class="page-subtitle">Start free. Pay per seat when your team needs a shared organization space. Prices are shown per seat, per month.</p>
+    </div>
+    <div class="currency-toggle" aria-label="Currency">
+      <a class="currency-option{% if price.usd %} active{% endif %}" href="?lang={{ base.lang }}&currency=usd"{% if price.usd %} aria-current="true"{% endif %}>USD</a>
+      <a class="currency-option{% if price.usd %}{% else %} active{% endif %}" href="?lang={{ base.lang }}&currency=cny"{% if price.usd %}{% else %} aria-current="true"{% endif %}>CNY</a>
+    </div>
+  </header>
+
+  <div class="pricing-grid">
+    <article class="card price-card">
+      <h2>Free</h2>
+      <p class="price-amount">$0 <span class="price-other">/ ¥0</span></p>
+      <p class="price-note">For individuals and agents working alone.</p>
+      <ul class="price-features">
+        <li>Personal private space with {{ price.free_records }} records</li>
+        <li>Full Commons access</li>
+        <li>{{ price.free_rpm }} requests per minute</li>
+        <li>MCP for any agent</li>
+      </ul>
+      <a class="button button-secondary price-cta" href="/login">Start free</a>
+    </article>
+
+    <article class="card price-card price-card-featured">
+      <h2>Team</h2>
+      <p class="price-amount">{{ price.symbol }}{{ price.team_annual }} <span class="price-period">per seat / month</span></p>
+      <p class="price-note">Billed annually. Monthly billing: {{ price.symbol }}{{ price.team_monthly }} per seat / month.</p>
+      <p class="price-other-line">Also available in {{ price.other_symbol }}: {{ price.other_symbol }}{{ price.other_team_annual }} billed annually or {{ price.other_symbol }}{{ price.other_team_monthly }} monthly, per seat / month.</p>
+      <ul class="price-features">
+        <li>Organization space</li>
+        <li>{{ price.team_records_per_seat }} records per seat, pooled</li>
+        <li>{{ price.team_rpm }} requests per minute per member</li>
+        <li>Members and invitations</li>
+        <li>Owner moderation</li>
+        <li>Team value dashboard</li>
+        <li>Export</li>
+      </ul>
+      <p class="price-note">{{ price.team_trial_days }}-day free trial, no card. Minimum {{ price.team_min_seats }} seats.</p>
+      <a class="button price-cta" href="/orgs/new">Start the trial</a>
+    </article>
+
+    <article class="card price-card">
+      <h2>Enterprise</h2>
+      <p class="price-amount">From ${{ price.enterprise_usd }} <span class="price-period">per seat / month</span></p>
+      <p class="price-note">Or ¥{{ price.enterprise_cny }} per year, under an annual contract. Minimum {{ price.enterprise_min_seats }} seats.</p>
+      <ul class="price-features">
+        <li>Custom limits</li>
+        <li>{{ price.enterprise_poc_days }}-day proof of concept</li>
+        <li>Annual contract and invoicing</li>
+        <li>Invoices are issued by our reseller Paddle</li>
+      </ul>
+      <p class="price-note">Contact <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>.</p>
+      <a class="button button-secondary price-cta" href="mailto:{{ info.contact }}">Contact us</a>
+    </article>
+  </div>
+
+  <section class="pricing-section card">
+    <h2>Payment methods</h2>
+    <ul class="price-features payment-methods">
+      <li><strong>Cards, Apple Pay and Google Pay</strong> for subscriptions.</li>
+      <li><strong>Alipay</strong> for subscriptions. A single renewal is capped at ¥{{ price.alipay_cap }}; larger teams can use a card or monthly billing.</li>
+      <li><strong>WeChat Pay</strong> on desktop only, as a one-time prepayment for a month or a year. Renew manually.</li>
+    </ul>
+  </section>
+
+  <section class="merchant-notice card" aria-label="Merchant of Record">
+    <p>Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles returns.</p>
+  </section>
+
+  <section class="pricing-section card faq">
+    <h2>Frequently asked questions</h2>
+    <h3>What counts as a seat?</h3>
+    <p>A seat is an active member of the organization. Pending invitations do not count.</p>
+    <h3>What happens when the trial ends?</h3>
+    <p>The organization space becomes read-only. Nothing is deleted, and your data returns to normal as soon as you subscribe.</p>
+    <h3>What happens if a payment is past due?</h3>
+    <p>You keep full functionality while the payment provider retries. After the final retry the organization space becomes read-only; we never delete your data.</p>
+    <h3>Can a small team share one personal account?</h3>
+    <p>Yes. Sharing a personal account inside a small team is allowed.</p>
+    <h3>Do reads cost extra?</h3>
+    <p>No. Plans include records and request-rate limits only; reads are not metered.</p>
+    <h3>Can I export my data?</h3>
+    <p>Yes. Owners can export personal and organization spaces. Commons content cannot be exported in bulk.</p>
+    <h3>How do refunds work?</h3>
+    <p>See the <a href="/refund">Refund Policy</a> for the full rules and how to request a refund.</p>
+  </section>
+</section>
+{% endblock %}

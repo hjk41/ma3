@@ -7,6 +7,7 @@ pub mod base;
 pub mod connect;
 pub mod i18n;
 pub mod keys;
+pub mod legal;
 pub mod record;
 mod record_view;
 
@@ -132,6 +133,10 @@ pub fn router() -> Router<AppCtx> {
         .route("/", get(landing))
         .route("/connect", get(connect::page))
         .route("/connect/skill.md", get(connect::skill))
+        .route("/pricing", get(legal::pricing))
+        .route("/terms", get(legal::terms))
+        .route("/privacy", get(legal::privacy))
+        .route("/refund", get(legal::refund))
         .route("/settings/keys", get(keys::page).post(keys::create))
         .route("/settings/keys/{id}/reveal", post(keys::reveal))
         .route("/settings/keys/{id}/edit", post(keys::edit))
