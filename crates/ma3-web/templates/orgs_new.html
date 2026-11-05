@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("orgs.new_title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("orgs.new_title") }}</h1>
+  <p class="muted">{{ base.t.t("orgs.new_subtitle") }}</p>
+</header>
+
+{% if error != "" %}
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="/orgs/new" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="org-name">{{ base.t.t("orgs.name") }}</label>
+    <input id="org-name" name="name" value="{{ name }}" required maxlength="200">
+    <label for="org-slug">{{ base.t.t("orgs.slug") }}</label>
+    <input id="org-slug" name="slug" value="{{ slug }}" required pattern="[a-z0-9][a-z0-9-]{1,38}">
+    <p class="help">{{ base.t.t("orgs.slug_help") }}</p>
+    <button type="submit" class="button">{{ base.t.t("orgs.create") }}</button>
+  </form>
+</section>
+{% endblock %}

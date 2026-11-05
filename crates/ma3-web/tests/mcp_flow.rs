@@ -482,3 +482,112 @@ async fn write_uses_credential_default_and_reports_the_space(pool: PgPool) {
     println!("ma3_whoami text: {}", content_text(&whoami));
     assert!(content_text(&whoami).contains("default write: Houdu (credential)"));
 }
+
+#[sqlx::test(migrations = false)]
+async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+    let user = ma3_store::repo::users::find_by_id(&env.ctx.pool, &env.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let session_actor = ma3_app::account::build_actor(
+        &env.ctx,
+        &user,
+        ma3_app::actor::Credential::Session {
+            session_id: "audit".to_owned(),
+        },
+        None,
+    );
+    let created = ma3_app::org::create_org(&env.ctx, &session_actor, "Houdu", "houdu")
+        .await
+        .unwrap();
+
+    let written = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({
+            "title": "Organization finding",
+            "summary": SUMMARY,
+            "outcome": "resolved",
+            "space": "houdu",
+        }),
+    )
+    .await;
+    let written = written.body.unwrap();
+    assert_eq!(error_code(&written), "");
+    let record_id = written["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        written["result"]["structuredContent"]["space"]["kind"],
+        "org"
+    );
+
+    sqlx::query("UPDATE orgs SET trial_ends_at = $2 WHERE id = $1")
+        .bind(&created.id)
+        .bind(env.ctx.clock.now() - chrono::Duration::days(1))
+        .execute(&env.ctx.pool)
+        .await
+        .unwrap();
+
+    let write = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({
+            "title": "Blocked organization finding",
+            "summary": SUMMARY,
+            "outcome": "resolved",
+            "space": "houdu",
+            "confirm_new": true,
+        }),
+    )
+    .await;
+    assert_eq!(error_code(&write.body.unwrap()), "org_read_only");
+
+    let attest = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_attest",
+        json!({"record_id": record_id, "verdict": "confirm"}),
+    )
+    .await;
+    assert_eq!(error_code(&attest.body.unwrap()), "org_read_only");
+
+    let manage = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_manage",
+        json!({"record_id": record_id, "action": "edit", "fields": {"title": "changed while read-only"}}),
+    )
+    .await;
+    assert_eq!(error_code(&manage.body.unwrap()), "org_read_only");
+
+    let get = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_get",
+        json!({"id": record_id}),
+    )
+    .await;
+    assert_eq!(error_code(&get.body.unwrap()), "");
+
+    // Deleting stays available in a read-only org (moderation never waits for payment).
+    let delete = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_manage",
+        json!({"record_id": record_id, "action": "delete"}),
+    )
+    .await;
+    assert_eq!(error_code(&delete.body.unwrap()), "");
+}

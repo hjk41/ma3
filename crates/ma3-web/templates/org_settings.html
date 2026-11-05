@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — {{ base.t.t("orgs.settings") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ name }}</h1>
+  <nav class="subnav">
+    <a href="/orgs/{{ slug }}">{{ base.t.t("common.back") }}</a>
+    <a href="/orgs/{{ slug }}/members">{{ base.t.t("orgs.members") }}</a>
+  </nav>
+</header>
+
+{% if error != "" %}
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+{% endif %}
+
+<section class="card">
+  <h2>{{ base.t.t("orgs.rename") }}</h2>
+  <form method="post" action="/orgs/{{ slug }}/settings" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="org-rename">{{ base.t.t("orgs.name") }}</label>
+    <input id="org-rename" name="name" value="{{ name }}" required maxlength="200">
+    <p class="help">{{ base.t.t("orgs.rename_help") }}</p>
+    <button type="submit" class="button">{{ base.t.t("common.save") }}</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("orgs.export") }}</h2>
+  <p class="muted">{{ base.t.t("orgs.export_placeholder") }}</p>
+  <a class="button button-secondary" href="/orgs/{{ slug }}/export">{{ base.t.t("orgs.export") }}</a>
+</section>
+{% endblock %}

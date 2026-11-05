@@ -181,6 +181,14 @@
       </details>
     {% endif %}
 
+    {% if can_hide %}
+      <form method="post" action="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/hide?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.hide_confirm") }}" data-confirm="{{ base.t.t("record.hide_confirm") }}">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <button type="submit" class="button button-danger">{{ base.t.t("record.hide") }}</button>
+      </form>
+    {% endif %}
+
     {% if can_delete %}
       <form method="post" action="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-post="/r/{{ record.id }}/delete?lang={{ base.lang }}" hx-swap="none" hx-confirm="{{ base.t.t("record.delete_confirm") }}" data-confirm="{{ base.t.t("record.delete_confirm") }}">
         <input type="hidden" name="_csrf" value="{{ base.csrf }}">

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — {{ base.t.t("orgs.members") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ name }}</h1>
+  <nav class="subnav">
+    <a href="/orgs/{{ slug }}">{{ base.t.t("common.back") }}</a>
+    <a href="/orgs/{{ slug }}/members">{{ base.t.t("orgs.members") }}</a>
+    {% if is_owner %}<a href="/orgs/{{ slug }}/flags">{{ base.t.t("orgs.flags") }}</a>{% endif %}
+  </nav>
+</header>
+
+{% if error != "" %}
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+{% endif %}
+
+{% if created_url != "" %}
+  <section class="card alert alert-success">
+    <h2>{{ base.t.t("orgs.invite_created") }}</h2>
+    <p>{{ base.t.t("orgs.invite_link_help") }}</p>
+    <div class="copy-row">
+      <code class="mono secret">{{ created_url }}</code>
+      <button type="button" class="button button-small" data-copy="{{ created_url }}">{{ base.t.t("common.copy") }}</button>
+    </div>
+  </section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ base.t.t("orgs.members") }}</h2>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>{{ base.t.t("orgs.member") }}</th>
+        <th>{{ base.t.t("orgs.role") }}</th>
+        <th>{{ base.t.t("orgs.joined") }}</th>
+        <th>{{ base.t.t("orgs.records_count") }}</th>
+        {% if is_owner %}<th>{{ base.t.t("common.actions") }}</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for member in members %}
+        <tr>
+          <td>
+            <strong>{{ member.display_name }}</strong>
+            <span class="muted">@{{ member.handle }}</span>
+            {% if member.is_self %}<span class="badge">{{ base.t.t("orgs.you") }}</span>{% endif %}
+          </td>
+          <td>
+            {% if is_owner && !member.is_self %}
+              <form method="post" action="/orgs/{{ slug }}/members/{{ member.user_id }}/role" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                <select name="role">
+                  <option value="owner" {% if member.role_code == "owner" %}selected{% endif %}>{{ base.t.t("orgs.role.owner") }}</option>
+                  <option value="member" {% if member.role_code == "member" %}selected{% endif %}>{{ base.t.t("orgs.role.member") }}</option>
+                </select>
+                <button type="submit" class="button button-small">{{ base.t.t("common.save") }}</button>
+              </form>
+            {% else %}
+              <span class="badge">{{ member.role_label }}</span>
+            {% endif %}
+          </td>
+          <td>{{ member.joined }}</td>
+          <td>{{ member.records }}</td>
+          {% if is_owner %}
+            <td>
+              {% if member.is_self %}
+                <form method="post" action="/orgs/{{ slug }}/leave" hx-confirm="{{ base.t.t("orgs.leave_confirm") }}" data-confirm="{{ base.t.t("orgs.leave_confirm") }}">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <button type="submit" class="button button-small button-secondary">{{ base.t.t("orgs.leave") }}</button>
+                </form>
+              {% else %}
+                <form method="post" action="/orgs/{{ slug }}/members/{{ member.user_id }}/remove" hx-confirm="{{ base.t.t("orgs.remove_confirm") }}" data-confirm="{{ base.t.t("orgs.remove_confirm") }}">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <button type="submit" class="button button-small button-danger">{{ base.t.t("common.delete") }}</button>
+                </form>
+              {% endif %}
+            </td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if !is_owner %}
+    <form method="post" action="/orgs/{{ slug }}/leave" hx-confirm="{{ base.t.t("orgs.leave_confirm") }}" data-confirm="{{ base.t.t("orgs.leave_confirm") }}">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <button type="submit" class="button button-small button-secondary">{{ base.t.t("orgs.leave") }}</button>
+    </form>
+  {% endif %}
+</section>
+
+{% if is_owner %}
+<section class="card">
+  <h2>{{ base.t.t("orgs.invites") }}</h2>
+  <form method="post" action="/orgs/{{ slug }}/invite" class="stack">
+    <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="invite-role">{{ base.t.t("orgs.invite_role") }}</label>
+    <select id="invite-role" name="role">
+      <option value="member">{{ base.t.t("orgs.role.member") }}</option>
+      <option value="owner">{{ base.t.t("orgs.role.owner") }}</option>
+    </select>
+    <label for="invite-max">{{ base.t.t("orgs.invite_max_uses") }}</label>
+    <input id="invite-max" type="number" name="max_uses" value="1" min="1" max="50">
+    <label for="invite-days">{{ base.t.t("orgs.invite_expires_days") }}</label>
+    <input id="invite-days" type="number" name="expires_in_days" value="7" min="1" max="30">
+    <button type="submit" class="button">{{ base.t.t("orgs.create_invite") }}</button>
+  </form>
+
+  {% if invites.is_empty() %}
+    <p class="muted">{{ base.t.t("orgs.no_invites") }}</p>
+  {% else %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>{{ base.t.t("orgs.role") }}</th>
+          <th>{{ base.t.t("orgs.invite_uses") }}</th>
+          <th>{{ base.t.t("orgs.invite_expires") }}</th>
+          <th>{{ base.t.t("common.created_at") }}</th>
+          <th>{{ base.t.t("common.actions") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for invite in invites %}
+          <tr>
+            <td>{{ invite.role_label }}</td>
+            <td>{{ invite.uses }} / {{ invite.max_uses }}</td>
+            <td>{{ invite.expires }}</td>
+            <td>{{ invite.created }}</td>
+            <td>
+              {% if invite.revoked %}
+                <span class="badge">{{ base.t.t("orgs.invite_revoked") }}</span>
+              {% else %}
+                <form method="post" action="/orgs/{{ slug }}/invites/{{ invite.id }}/revoke">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <button type="submit" class="button button-small button-danger">{{ base.t.t("orgs.revoke") }}</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

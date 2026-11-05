@@ -9,7 +9,7 @@ use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
 use ma3_app::knowledge::{
-    self, AttestParams, AttestVerdict, EditFields, ManageAction, ManageParams,
+    self, AttestParams, AttestVerdict, EditFields, ManageAction, ManageParams, RecordPermissions,
 };
 use ma3_core::model::{FlagReason, Outcome};
 use ma3_core::validate::FieldError;
@@ -34,6 +34,12 @@ fn status_for(error: &AppError) -> StatusCode {
         AppError::Unauthenticated => StatusCode::UNAUTHORIZED,
         _ => StatusCode::BAD_REQUEST,
     }
+}
+
+async fn record_permissions(ctx: &AppCtx, actor: &RequestActor, id: &str) -> RecordPermissions {
+    knowledge::permissions(ctx, actor, id)
+        .await
+        .unwrap_or_default()
 }
 
 fn is_htmx(headers: &HeaderMap) -> bool {
@@ -70,7 +76,10 @@ async fn render_action_error(
         return response;
     }
     match knowledge::get(ctx, actor, id).await {
-        Ok(view) => render_record(base, view, message, status_for(&error)),
+        Ok(view) => {
+            let perms = record_permissions(ctx, actor, id).await;
+            render_record(base, view, perms, message, status_for(&error))
+        }
         Err(load_error) => super::base::error_page(base, &load_error, status_for(&load_error)),
     }
 }
@@ -88,7 +97,10 @@ pub async fn page(
     };
     let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
     match knowledge::get(&ctx, &actor, &id).await {
-        Ok(view) => render_record(base, view, String::new(), StatusCode::OK),
+        Ok(view) => {
+            let perms = record_permissions(&ctx, &actor, &id).await;
+            render_record(base, view, perms, String::new(), StatusCode::OK)
+        }
         Err(error) => super::base::error_page(base, &error, status_for(&error)),
     }
 }
@@ -349,6 +361,24 @@ pub async fn delete(
         None,
     )
     .await
+}
+
+/// `POST /r/{id}/hide` (organization owner moderation).
+pub async fn hide(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    Path(id): Path<String>,
+    auth: AuthContext,
+) -> Response {
+    let Some(actor) = auth.0.filter(is_session) else {
+        return login_redirect(&format!("/r/{id}"));
+    };
+    let lang = query.lang.as_deref();
+    match ma3_app::org::hide_record(&ctx, &actor, &id, None).await {
+        Ok(()) => finish(&headers, &format!("/r/{id}")),
+        Err(error) => render_action_error(&ctx, &actor, &headers, lang, &id, error).await,
+    }
 }
 
 /// `POST /r/{id}/share`.

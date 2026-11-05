@@ -1,6 +1,6 @@
 //! Per-space usage for `ma3_whoami` (architecture §6.2).
 
-use ma3_core::model::Plan;
+use ma3_core::model::{OrgState, Plan, SpaceKind};
 use ma3_core::policy::{Action, authorize};
 use ma3_core::quota;
 use ma3_store::repo::{rate, records};
@@ -40,12 +40,15 @@ pub async fn usage(ctx: &AppCtx, who: &RequestActor) -> AppResult<UsageSummary> 
     let used =
         i64::from(rate::get(&ctx.pool, &common::user_subject(who.user_id()), &bucket).await?);
 
+    let on_team_org = out.iter().any(|space| {
+        space.kind == SpaceKind::Org && !matches!(space.org_state, None | Some(OrgState::ReadOnly))
+    });
     Ok(UsageSummary {
         spaces: out,
         commons_reads_today: UsageCount {
             used,
             limit: Some(limit),
         },
-        rpm: quota::rpm_limit(Plan::Free),
+        rpm: quota::rpm_limit(if on_team_org { Plan::Team } else { Plan::Free }),
     })
 }

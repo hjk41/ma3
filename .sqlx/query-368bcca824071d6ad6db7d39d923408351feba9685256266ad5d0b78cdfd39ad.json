@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE records\n        SET status = 'hidden', hidden_at = $2, hidden_reason = $3, updated_at = $2\n        WHERE id = $1 AND status = 'published'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "368bcca824071d6ad6db7d39d923408351feba9685256266ad5d0b78cdfd39ad"
+}
