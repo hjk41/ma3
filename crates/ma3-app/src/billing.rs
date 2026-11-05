@@ -736,6 +736,24 @@ pub async fn reconcile_transaction(
         },
     };
     let Some(order) = order else {
+        // Not one of our checkouts: a renewal or a seat-change proration that
+        // Paddle created. The subscription can stay `active` while such a charge
+        // is declined, so tell the owner the card is failing (once per charge).
+        if remote.status == "past_due"
+            && let Some(subscription_id) = &remote.subscription_id
+            && let Some(sub) =
+                billing::subscription_by_provider_id(&ctx.pool, subscription_id).await?
+        {
+            enqueue_notification(
+                &ctx.pool,
+                &sub.org_id,
+                "payment_failed",
+                &remote.id,
+                json!({}),
+            )
+            .await
+            .map_err(AppError::Internal)?;
+        }
         return Ok(());
     };
 

@@ -1065,3 +1065,49 @@ async fn prepaid_credits_the_quantity_actually_paid(pool: PgPool) {
         .unwrap();
     assert_eq!(order.seats, 5);
 }
+
+#[sqlx::test(migrations = false)]
+async fn declined_proration_on_active_subscription_notifies_once(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "declined").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        3,
+        Some(Interval::Month),
+        Some(Currency::Usd),
+        Some(env.clock.now() + Duration::days(20)),
+        Some("sub_declined"),
+        Some("ctm_declined"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    fake.set_transaction(RemoteTransaction {
+        id: "txn_proration".to_owned(),
+        status: "past_due".to_owned(),
+        amount_minor: 1_306,
+        currency: Some(Currency::Usd),
+        subscription_id: Some("sub_declined".to_owned()),
+        customer_id: Some("ctm_declined".to_owned()),
+        org_id: None,
+        kind: None,
+        order_id: None,
+        quantity: Some(3),
+    });
+    let ctx = ctx_with_fake(&env, fake);
+    for _ in 0..2 {
+        billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_proration"}))
+            .await
+            .unwrap();
+    }
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM jobs WHERE kind = 'notify' AND payload->>'template' = 'payment_failed'",
+    )
+    .fetch_one(env.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+}
