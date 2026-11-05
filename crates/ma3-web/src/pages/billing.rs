@@ -112,7 +112,12 @@ async fn render_page(
             checkout.transaction_id,
             checkout.client_token,
             checkout.environment,
-            checkout.warning,
+            // The app layer only signals the Alipay cap; the page owns the wording.
+            if checkout.warning.is_empty() {
+                String::new()
+            } else {
+                base.t.t("billing.alipay_cap_warning")
+            },
         ),
         None => (
             false,

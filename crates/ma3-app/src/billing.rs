@@ -761,6 +761,16 @@ pub async fn reconcile_transaction(
             remote.customer_id.as_deref(),
         )
         .await?;
+        // The mapping now exists: reconcile the subscription right away instead
+        // of waiting for a subscription event that arrived first to retry.
+        jobs::enqueue(
+            &ctx.pool,
+            "reconcile_payment",
+            json!({"subscription_id": subscription_id}),
+            None,
+            Some(&format!("sub:{subscription_id}:bound")),
+        )
+        .await?;
     }
 
     let now = ctx.clock.now();
