@@ -28,6 +28,9 @@ url.workspace = true
 
 [dev-dependencies]
 ma3-store = { path = "../ma3-store" }
+async-trait.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tower.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

@@ -123,7 +123,7 @@ async fn pages_render_in_both_locales(pool: PgPool) {
     let cookie = cookie(&session);
 
     for (lang, marker) in [("en-US", "Connect your agent"), ("zh-CN", "连接你的 agent")] {
-        for path in ["/", "/connect", "/settings/keys"] {
+        for path in ["/home", "/connect", "/settings/keys"] {
             let response = send(
                 &app,
                 "GET",

@@ -41,6 +41,7 @@ struct BillingPage {
     base: PageBase,
     org_name: String,
     org_slug: String,
+    missing_notification_email: bool,
     state_label: String,
     plan_label: String,
     billing_mode: String,
@@ -86,6 +87,10 @@ async fn render_page(
     checkout_done: bool,
 ) -> Response {
     let base = page_base(ctx, headers, lang, Some(actor)).await;
+    let missing_notification_email = ma3_app::account::details(ctx, actor.user_id())
+        .await
+        .map(|details| details.email.as_deref().is_none_or(str::is_empty))
+        .unwrap_or(false);
     let state_label = base
         .t
         .t(&format!("billing.state.{}", snapshot.state.as_str()));
@@ -149,6 +154,7 @@ async fn render_page(
         base,
         org_name: snapshot.org.name.clone(),
         org_slug: snapshot.org.slug.clone(),
+        missing_notification_email,
         state_label,
         plan_label,
         billing_mode,

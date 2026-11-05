@@ -5,6 +5,7 @@ use axum::Form;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
+use ma3_app::account;
 use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
@@ -222,6 +223,7 @@ struct OrgPageView {
     state_label: String,
     state_detail: String,
     is_owner: bool,
+    missing_notification_email: bool,
     records: Vec<OrgRecordView>,
     query: String,
     value: TeamValueView,
@@ -328,6 +330,11 @@ pub async fn overview(
     let state_label = state_label(&base, org.state);
     let detail = state_detail(&base, &org, ctx.clock.now());
     let is_owner = org.role == Some(OrgRole::Owner);
+    let missing_notification_email = is_owner
+        && account::details(&ctx, actor.user_id())
+            .await
+            .map(|details| details.email.as_deref().is_none_or(str::is_empty))
+            .unwrap_or(false);
     let view = OrgPageView {
         name: org.name,
         slug: org.slug,
@@ -335,6 +342,7 @@ pub async fn overview(
         state_label,
         state_detail: detail,
         is_owner,
+        missing_notification_email,
         records,
         query: query_text,
         value,

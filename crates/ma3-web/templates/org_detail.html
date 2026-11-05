@@ -17,6 +17,13 @@
   </nav>
 </header>
 
+{% if org.missing_notification_email %}
+  <p class="alert alert-warning" role="status">
+    {{ base.t.t("orgs.email_warning") }}
+    <a href="/settings/profile">{{ base.t.t("orgs.email_warning_link") }}</a>
+  </p>
+{% endif %}
+
 <section class="card">
   <h2>{{ base.t.t("orgs.records") }}</h2>
   <form method="get" action="/orgs/{{ org.slug }}" class="inline-form">

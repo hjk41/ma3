@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("home.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("home.title") }}</h1>
+  <p class="muted">{{ base.t.t("home.subtitle") }}</p>
+  <nav class="subnav">
+    <a href="/search">{{ base.t.t("nav.search") }}</a>
+    <a href="/me/records">{{ base.t.t("nav.records") }}</a>
+  </nav>
+</header>
+
+<section class="card">
+  <h2>{{ base.t.t("home.recent") }}</h2>
+  {% if records.is_empty() %}
+    <p class="muted">{{ base.t.t("home.recent_empty") }}</p>
+  {% else %}
+    <ul class="record-list">
+      {% for record in records %}
+        <li class="record-list-item">
+          <a href="/r/{{ record.id }}">{{ record.title }}</a>
+          <span class="badge badge-{{ record.status }}">{{ record.status_label }}</span>
+          <span class="badge">{{ record.outcome_label }}</span>
+          <p class="muted">{{ record.space_name }} · {{ record.created }}</p>
+        </li>
+      {% endfor %}
+    </ul>
+    <p><a href="/me/records">{{ base.t.t("home.view_all") }}</a></p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("home.pending") }}</h2>
+  {% if pending.is_empty() %}
+    <p class="muted">{{ base.t.t("home.pending_empty") }}</p>
+  {% else %}
+    <ul class="record-list">
+      {% for record in pending %}
+        <li class="record-list-item">
+          <a href="/r/{{ record.id }}">{{ record.title }}</a>
+          <span class="muted">{{ record.publish_at }}</span>
+          <form method="post" action="/r/{{ record.id }}/publish" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+            <input type="hidden" name="lang" value="{{ base.lang }}">
+            <button type="submit" class="button button-small">{{ base.t.t("home.publish") }}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("home.attestations") }}</h2>
+  {% if attestations.is_empty() %}
+    <p class="muted">{{ base.t.t("home.attestations_empty") }}</p>
+  {% else %}
+    <ul class="attestations">
+      {% for item in attestations %}
+        <li>
+          <span class="badge badge-{{ item.verdict }}">{{ item.verdict_label }}</span>
+          <a href="/r/{{ item.record_id }}">{{ item.record_title }}</a>
+          <span class="muted">{{ item.attester }} · {{ item.at }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("home.reputation") }}</h2>
+  <p><strong>{{ reputation }}</strong> {{ base.t.t("home.reputation_help") }}</p>
+</section>
+
+<section class="card">
+  <h2>{{ base.t.t("home.credentials") }}</h2>
+  {% if credentials.is_empty() %}
+    <p class="muted">{{ base.t.t("home.credentials_empty") }}</p>
+  {% else %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>{{ base.t.t("keys.name") }}</th>
+          <th>{{ base.t.t("keys.kind") }}</th>
+          <th>{{ base.t.t("keys.default_space") }}</th>
+          <th>{{ base.t.t("home.last_used") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for credential in credentials %}
+          <tr>
+            <td>{{ credential.name }}{% if credential.revoked %} <span class="badge">{{ base.t.t("keys.revoked") }}</span>{% endif %}</td>
+            <td>{{ credential.kind }}</td>
+            <td>{{ credential.default_space }}</td>
+            <td>{{ credential.last_used }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p><a href="/settings/keys">{{ base.t.t("keys.title") }}</a></p>
+  {% endif %}
+</section>
+{% endblock %}

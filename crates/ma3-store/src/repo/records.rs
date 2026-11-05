@@ -555,3 +555,123 @@ pub async fn hide(
     .await?;
     Ok(result.rows_affected() == 1)
 }
+
+/// A record shown on the signed-in home page or `/me/records`.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MyRecordRow {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub status: String,
+    pub outcome: String,
+    pub space_id: String,
+    pub space_kind: String,
+    pub space_name: String,
+    pub space_handle: Option<String>,
+    pub publish_at: Option<DateTime<Utc>>,
+    pub published_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Filters for `/me/records` (all optional) with a keyset cursor.
+#[derive(Debug, Clone, Default)]
+pub struct MyRecordsFilter {
+    pub space_id: Option<String>,
+    pub status: Option<String>,
+    pub outcome: Option<String>,
+    pub title_contains: Option<String>,
+    pub before: Option<(DateTime<Utc>, String)>,
+}
+
+const MY_RECORD_COLUMNS: &str = r#"
+    r.id, r.title, r.summary, r.status, r.outcome, r.space_id,
+    s.kind AS space_kind,
+    CASE s.kind
+        WHEN 'commons' THEN 'Commons'
+        WHEN 'personal' THEN 'personal'
+        ELSE COALESCE(o.name, 'organization')
+    END AS space_name,
+    CASE s.kind
+        WHEN 'commons' THEN NULL
+        WHEN 'personal' THEN 'personal'
+        ELSE o.slug::text
+    END AS space_handle,
+    r.publish_at, r.published_at, r.created_at
+"#;
+
+/// Records authored by `user_id`, newest first, optionally filtered and paged.
+///
+/// Published records are restricted to `readable_space_ids`; pending and hidden
+/// records remain visible to their author.
+pub async fn my_records(
+    pool: &PgPool,
+    user_id: &str,
+    readable_space_ids: &[String],
+    filter: &MyRecordsFilter,
+    limit: i64,
+) -> Result<Vec<MyRecordRow>> {
+    let (before_created, before_id) = match &filter.before {
+        Some((created, id)) => (Some(*created), Some(id.as_str())),
+        None => (None, None),
+    };
+    let sql = format!(
+        r#"
+        SELECT {MY_RECORD_COLUMNS}
+        FROM records r
+        JOIN spaces s ON s.id = r.space_id
+        LEFT JOIN orgs o ON o.id = s.owner_org_id AND o.deleted_at IS NULL
+        WHERE r.author_id = $1
+          AND (r.status <> 'published' OR r.space_id = ANY($2))
+          AND ($3::text IS NULL OR r.space_id = $3)
+          AND ($4::text IS NULL OR r.status = $4)
+          AND ($5::text IS NULL OR r.outcome = $5)
+          AND ($6::text IS NULL OR r.title ILIKE '%' || $6 || '%')
+          AND ($7::timestamptz IS NULL OR r.created_at < $7 OR (r.created_at = $7 AND r.id < $8))
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT $9
+        "#
+    );
+    sqlx::query_as::<_, MyRecordRow>(&sql)
+        .bind(user_id)
+        .bind(readable_space_ids)
+        .bind(filter.space_id.as_deref())
+        .bind(filter.status.as_deref())
+        .bind(filter.outcome.as_deref())
+        .bind(filter.title_contains.as_deref())
+        .bind(before_created)
+        .bind(before_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+}
+
+/// A pending Commons record awaiting its buffer period.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PendingCommonsRow {
+    pub id: String,
+    pub title: String,
+    pub publish_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The author's pending Commons records, earliest publish time first.
+pub async fn pending_commons_by_author(
+    pool: &PgPool,
+    user_id: &str,
+    limit: i64,
+) -> Result<Vec<PendingCommonsRow>> {
+    sqlx::query_as::<_, PendingCommonsRow>(
+        r#"
+        SELECT r.id, r.title, r.publish_at, r.created_at
+        FROM records r
+        JOIN spaces s ON s.id = r.space_id
+        WHERE r.author_id = $1 AND s.kind = 'commons' AND r.status = 'pending'
+        ORDER BY r.publish_at NULLS LAST, r.created_at
+        LIMIT $2
+        "#,
+    )
+    .bind(user_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}

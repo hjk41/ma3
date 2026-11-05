@@ -166,6 +166,50 @@ pub async fn set_handle(
     Ok(result.rows_affected() == 1)
 }
 
+/// Change a user's display name.
+pub async fn set_display_name(pool: &PgPool, user_id: &str, display_name: &str) -> Result<bool> {
+    let result = sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(display_name)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Change a user's interface locale (`zh-CN` / `en-US`).
+pub async fn set_locale(pool: &PgPool, user_id: &str, locale: &str) -> Result<bool> {
+    let result = sqlx::query("UPDATE users SET locale = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(locale)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Set the verified notification email.
+pub async fn set_email(pool: &PgPool, user_id: &str, email: &str) -> Result<bool> {
+    let result = sqlx::query("UPDATE users SET email = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(email)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Set the verified notification email on an existing connection.
+pub async fn set_email_in_tx(
+    conn: &mut sqlx::PgConnection,
+    user_id: &str,
+    email: &str,
+) -> Result<bool> {
+    let result = sqlx::query("UPDATE users SET email = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(email)
+        .execute(conn)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 /// Set or clear the ban timestamp.
 pub async fn set_banned(
     pool: &PgPool,

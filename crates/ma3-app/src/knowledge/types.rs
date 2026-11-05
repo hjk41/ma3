@@ -13,6 +13,22 @@ use serde_json::Value;
 
 use crate::error::SimilarRecord;
 
+/// Where a search originated (query-log `source`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchSource {
+    Mcp,
+    Web,
+}
+
+impl SearchSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SearchSource::Mcp => "mcp",
+            SearchSource::Web => "web",
+        }
+    }
+}
+
 /// Search scope argument.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,

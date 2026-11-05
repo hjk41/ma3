@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("search.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>{{ base.t.t("search.title") }}</h1>
+  <p class="muted">{{ base.t.t("search.subtitle") }}</p>
+</header>
+
+<section class="card">
+  <form method="get" action="/search" class="stack">
+    <input type="hidden" name="lang" value="{{ base.lang }}">
+    <label for="search-q">{{ base.t.t("search.query") }}</label>
+    <input id="search-q" name="q" value="{{ query }}">
+    <label for="search-scope">{{ base.t.t("search.scope") }}</label>
+    <select id="search-scope" name="scope">
+      <option value="all" {% if scope == "all" %}selected{% endif %}>{{ base.t.t("search.scope.all") }}</option>
+      <option value="commons" {% if scope == "commons" %}selected{% endif %}>{{ base.t.t("search.scope.commons") }}</option>
+      <option value="private" {% if scope == "private" %}selected{% endif %}>{{ base.t.t("search.scope.private") }}</option>
+      {% for space in spaces %}
+        <option value="{{ space.value }}" {% if scope == space.value %}selected{% endif %}>{{ space.label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="button">{{ base.t.t("search.submit") }}</button>
+  </form>
+</section>
+
+{% if !searched %}
+<section class="card">
+  <h2>{{ base.t.t("search.empty_title") }}</h2>
+  <ul class="tips">
+    <li>{{ base.t.t("search.tip1") }}</li>
+    <li>{{ base.t.t("search.tip2") }}</li>
+    <li>{{ base.t.t("search.tip3") }}</li>
+  </ul>
+</section>
+{% else %}
+<section class="card">
+  <h2>{{ base.t.t("search.results") }}</h2>
+  {% if notice != "" %}<p class="alert alert-warning">{{ notice }}</p>{% endif %}
+  {% if results.is_empty() %}
+    <p class="muted">{{ base.t.t("search.no_results") }}</p>
+  {% else %}
+    <ul class="record-list">
+      {% for hit in results %}
+        <li class="record-list-item">
+          <a href="/r/{{ hit.id }}">{{ hit.title }}</a>
+          <span class="badge">{{ hit.space_name }}</span>
+          <span class="badge">{{ hit.outcome_label }}</span>
+          <span class="badge badge-success">{{ base.t.t("record.confirm") }}: {{ hit.confirm }}</span>
+          <span class="badge badge-danger">{{ base.t.t("record.refute") }}: {{ hit.refute }}</span>
+          <p>{{ hit.summary }}</p>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if more_url != "" %}
+      <p><a class="button button-secondary" href="{{ more_url }}">{{ base.t.t("search.more") }}</a></p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

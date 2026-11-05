@@ -20,7 +20,8 @@ use crate::spaces::{self, ResolvedSpace};
 
 use super::common;
 use super::types::{
-    HitLinks, Scope, SearchAttestations, SearchHit, SearchParams, SearchResponse, SpaceRef,
+    HitLinks, Scope, SearchAttestations, SearchHit, SearchParams, SearchResponse, SearchSource,
+    SpaceRef,
 };
 
 const VECTOR_MIN: f64 = 0.35;
@@ -32,11 +33,21 @@ const EMBED_TIMEOUT: Duration = Duration::from_secs(3);
 static IDENTIFIER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[A-Za-z0-9_.-]{4,}").expect("valid identifier regex"));
 
-/// Search readable spaces.
+/// Search readable spaces (MCP origin).
 pub async fn search(
     ctx: &AppCtx,
     who: &RequestActor,
     params: SearchParams,
+) -> AppResult<SearchResponse> {
+    search_with_source(ctx, who, params, SearchSource::Mcp).await
+}
+
+/// Search readable spaces, recording where the query came from.
+pub async fn search_with_source(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    params: SearchParams,
+    source: SearchSource,
 ) -> AppResult<SearchResponse> {
     let started = Instant::now();
     validate_query(&params.query)?;
@@ -142,7 +153,15 @@ pub async fn search(
     ];
     let fused = ranking::rrf_fuse(&channels, &identifier_hits);
     if fused.is_empty() {
-        log_search(ctx, who, &params, &[], started.elapsed().as_millis() as i32).await?;
+        log_search(
+            ctx,
+            who,
+            &params,
+            &[],
+            started.elapsed().as_millis() as i32,
+            source,
+        )
+        .await?;
         crate::metrics::search_result_count(params.scope.as_str(), 0);
         return Ok(SearchResponse {
             results: Vec::new(),
@@ -281,6 +300,7 @@ pub async fn search(
         &params,
         &final_ids,
         started.elapsed().as_millis() as i32,
+        source,
     )
     .await?;
 
@@ -426,8 +446,9 @@ async fn log_search(
     params: &SearchParams,
     result_ids: &[String],
     latency_ms: i32,
+    source: SearchSource,
 ) -> AppResult<()> {
-    search_logs::insert(
+    search_logs::insert_with_source(
         &ctx.pool,
         who.user_id(),
         Some(&who.credential.audit_id()),
@@ -435,6 +456,7 @@ async fn log_search(
         params.scope.as_str(),
         result_ids,
         latency_ms,
+        source.as_str(),
         ctx.clock.now(),
     )
     .await?;

@@ -1,5 +1,6 @@
 //! Account use cases: signup/login, handle, keys, OAuth grants, sessions.
 
+pub mod email;
 pub mod grants;
 pub mod keys;
 pub mod local;
@@ -7,6 +8,7 @@ pub mod oauth;
 pub mod sessions;
 pub mod users;
 
+pub use email::{pending_email, request_verification, verify_email};
 pub use grants::{list_grants, revoke_grant};
 pub use keys::{
     CreatedKey, authenticate_key, create_key, delete_key, key_expires_at, list_keys, reveal_key,
@@ -19,8 +21,9 @@ pub use sessions::{
     revoke_session,
 };
 pub use users::{
-    LoginOutcome, default_space_id, login_or_signup, on_joined_org, pending_default_space_notice,
-    profile, set_default_space, set_handle,
+    LoginOutcome, ProfileDetails, default_space_id, details, login_or_signup, on_joined_org,
+    pending_default_space_notice, profile, set_default_space, set_display_name, set_handle,
+    set_locale,
 };
 
 use ma3_core::model::UserId;

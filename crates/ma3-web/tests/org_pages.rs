@@ -244,7 +244,7 @@ async fn org_page_access_matrix_and_navigation(pool: PgPool) {
     let home = send(
         &app,
         "GET",
-        "/?lang=en-US",
+        "/home?lang=en-US",
         Some(&cookie(&owner_session)),
         None,
         None,
