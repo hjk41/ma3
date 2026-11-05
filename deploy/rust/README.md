@@ -1,10 +1,12 @@
 # Rust operations (ma3 2.0)
 
-Default deployment path for the compiled Rust application. A v2 release is a
-single binary: all web assets are embedded, so there is no client bundle and no
-`code/rust/dist` artifact to upload. `deploy/rust/deploy.sh` uploads the binary,
-runs `ma3 migrate` against the host env file, and only then invokes the
-health/public-smoke gated blue/green helper.
+Default deployment path for the compiled Rust application. A v2 release is an
+immutable directory with `bin/ma3` and `runtime.env`; all web assets are
+embedded, so there is no client bundle. `deploy/rust/deploy.sh` installs the
+systemd slot template, uploads the release, runs `ma3 migrate` against the host
+env file, and only then invokes the readiness/public-smoke gated blue/green
+helper. Both blue and green slots run under systemd as `ma3@<port>.service`, so
+the live process restarts after a crash or reboot.
 
 Production deployment and acceptance are performed only by the supervisor.
 
@@ -66,31 +68,81 @@ it returns 404.
 ./deploy/rust/deploy.sh /path/to/deploy.env deploy
 ./deploy/rust/deploy.sh /path/to/deploy.env status
 ./deploy/rust/deploy.sh /path/to/deploy.env rollback
+./deploy/rust/deploy.sh /path/to/deploy.env migrate-from-legacy-unit
 ```
 
 The deploy config file is host-owned and provides `REMOTE_HOST`, `REMOTE_USER`,
-`REMOTE_DIR`, `ALLOWED_HOSTS`, and optionally `SSH_KEY`, `PORT_A/PORT_B`,
-`CADDY_UPSTREAM_FILE`, `CADDY_RELOAD_CMD`, `MA3_ENV_FILE`, `SERVICE_VERSION`,
-`RELEASES_DIR`, timeouts and smoke-gate commands.
+`REMOTE_DIR`, `ALLOWED_HOSTS`, and optionally `SSH_KEY`, `PORT_A/PORT_B` (or the
+older `BLUE_GREEN_PORT_A/B` names), `CADDY_UPSTREAM_FILE`, `CADDY_RELOAD_CMD`,
+`MA3_ENV_FILE` (default `$REMOTE_DIR/ma3-v2.env`), `SERVICE_VERSION`,
+`RELEASES_DIR`, timeouts and the `SMOKE_CMD` / `PUBLIC_SMOKE_CMD` gates. Smoke
+commands receive `MA3_PORT`, `MA3_SLOT_PORT` and `MA3_READYZ_URL` for the idle
+slot.
 
 Deploy steps:
 
 1. Guard the host against `ALLOWED_HOSTS`.
 2. Use `MA3_RUST_BINARY` or run `build-linux.sh`; refuse anything that is not a
    Linux x86_64 ELF.
-3. Upload to `releases/<sha>/bin/ma3` plus the blue/green helpers.
+3. Upload the release to `releases/<sha>/` (`bin/ma3` + `runtime.env`), install
+   `ma3@.service` at `/etc/systemd/system/ma3@.service`, run
+   `systemctl daemon-reload`, and install the helpers in `$REMOTE_DIR/bin/`.
 4. Run `ma3 migrate` remotely with the env file **before** the switch; a failure
-   aborts and leaves the live slot untouched.
-5. Call `bluegreen.sh deploy` (start green, wait `/healthz`, optional gates,
-   switch Caddy upstream, drain old slot).
+   aborts and leaves the live slot untouched. The blue/green helper never runs
+   migrations or edits `ma3-v2.env`.
+5. Call `bluegreen.sh deploy` with `RELEASE_DIR`/`RELEASE_ID`: record the idle
+   slot's release, `systemctl restart ma3@<idle>`, wait for `/readyz`, run the
+   optional smoke gates, switch the Caddy upstream, update `active_*` /
+   `previous_*` and the `current`/`previous` symlinks, `systemctl enable` the
+   new slot, drain, then `systemctl disable --now` the old slot and update
+   `prometheus-targets.json` when present.
 
-`rollback` and `status` forward the same host configuration to
-`bluegreen.sh`. State lives in `$RUN_DIR/data/bluegreen` and records
-`active_*` / `previous_*` (port, pid, release, binary, asset dir, service
-version). Rollback starts the previous immutable release and swaps state so a
-second rollback is immediately reversible.
+`rollback` starts the recorded previous release on the idle port through the
+same systemd flow and swaps state/symlinks, so a second rollback is immediately
+reversible. `status` prints the active/previous release+port and
+`systemctl is-active` for both slot units.
 
-## Cutover from v1
+State lives in `$RUN_DIR/data/bluegreen`:
+
+- `active_*` / `previous_*` describe the release and loopback port.
+- `slot_<port>_asset_dir`, `slot_<port>_release`,
+  `slot_<port>_service_version` are read by `run-slot.sh` when systemd starts
+  that slot.
+- `prometheus-targets.json` is rewritten after a successful switch when it
+  already exists.
+
+### systemd units
+
+`ma3@.service` is a template unit; the instance is the loopback port. Each
+instance runs `/opt/ma3_deploy/bin/run-slot.sh <port>`, which sources the
+release's `runtime.env`, exports `MA3_LISTEN=127.0.0.1:<port>` and
+`MA3_SERVICE_VERSION`, changes into the release directory, and execs
+`<release>/bin/ma3 serve` (logging to `$RUN_DIR/logs/ma3-<port>.log`).
+`Restart=on-failure` and `TimeoutStopSec=30` replace the old `nohup` process
+management.
+
+## One-time migration from the legacy unit
+
+Older hosts run `ma3-active.service`, whose process is not managed as a
+blue/green slot. The new helper refuses `deploy`/`rollback` while that unit is
+active, so a normal deploy first installs the release, `ma3@.service` and
+`run-slot.sh`, runs migrations, and then stops at the blue/green step with a
+clear message. Finish the one-time move with:
+
+```bash
+./deploy/rust/deploy.sh /path/to/deploy.env migrate-from-legacy-unit
+```
+
+The action is idempotent. If `ma3-active.service` is not active it prints
+"nothing to migrate" and exits 0. Otherwise it records `slot_<active_port>_*`
+from the existing `active_*` state, starts the same release on the idle port via
+`ma3@<idle>`, waits for `/readyz`, switches Caddy to the idle slot, drains,
+`systemctl disable --now ma3-active`, and records the new active state. It never
+tries to start `ma3@<active_port>` while the legacy unit still owns that port,
+so there is no downtime. Run a normal `deploy` again to roll out the new
+release on top of the migrated state.
+
+## Cutover from v1 data
 
 Follow [v1-migration §7](../../docs/v2/v1-migration.md#7-切换步骤):
 
