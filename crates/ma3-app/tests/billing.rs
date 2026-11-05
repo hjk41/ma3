@@ -386,6 +386,7 @@ async fn prepaid_transaction_extends_period_once(pool: PgPool) {
         kind: Some("prepaid_term".to_owned()),
         order_id: Some("ord_prepaid".to_owned()),
         quantity: None,
+        origin: None,
     });
     let ctx = ctx_with_fake(&env, fake);
 
@@ -561,6 +562,7 @@ async fn lifecycle_trial_past_due_cancel_resubscribe(pool: PgPool) {
         kind: Some("subscription".to_owned()),
         order_id: Some("ord_lifecycle".to_owned()),
         quantity: None,
+        origin: None,
     });
     billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_lifecycle"}))
         .await
@@ -759,6 +761,7 @@ async fn attacker_custom_data_cannot_bind_a_victim_org(pool: PgPool) {
         kind: Some("subscription".to_owned()),
         order_id: None,
         quantity: None,
+        origin: None,
     });
     billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_attacker"}))
         .await
@@ -1048,6 +1051,7 @@ async fn prepaid_credits_the_quantity_actually_paid(pool: PgPool) {
         kind: Some("prepaid_term".to_owned()),
         order_id: Some("ord_qty".to_owned()),
         quantity: Some(5),
+        origin: None,
     });
     let ctx = ctx_with_fake(&env, fake);
     billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_qty"}))
@@ -1096,6 +1100,7 @@ async fn declined_proration_on_active_subscription_notifies_once(pool: PgPool) {
         kind: None,
         order_id: None,
         quantity: Some(3),
+        origin: Some("subscription_update".to_owned()),
     });
     let ctx = ctx_with_fake(&env, fake);
     for _ in 0..2 {
@@ -1110,4 +1115,52 @@ async fn declined_proration_on_active_subscription_notifies_once(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn declined_renewal_transaction_does_not_notify_twice(pool: PgPool) {
+    let env = Env::new(pool).await;
+    let owner = env.user("user:owner", "owner").await;
+    let (org_id, _) = make_org(&env, &owner, "renewalfail").await;
+    put_sub(
+        &env,
+        &org_id,
+        "auto",
+        "active",
+        2,
+        Some(Interval::Month),
+        Some(Currency::Usd),
+        Some(env.clock.now() + Duration::days(1)),
+        Some("sub_renew"),
+        Some("ctm_renew"),
+    )
+    .await;
+    let fake = Arc::new(FakePaymentProvider::new());
+    fake.set_transaction(RemoteTransaction {
+        id: "txn_renewal".to_owned(),
+        status: "past_due".to_owned(),
+        amount_minor: 2_613,
+        currency: Some(Currency::Usd),
+        subscription_id: Some("sub_renew".to_owned()),
+        customer_id: Some("ctm_renew".to_owned()),
+        org_id: None,
+        kind: None,
+        order_id: None,
+        quantity: Some(2),
+        origin: Some("subscription_recurring".to_owned()),
+    });
+    let ctx = ctx_with_fake(&env, fake);
+    billing::reconcile_payment(&ctx, &json!({"transaction_id": "txn_renewal"}))
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM jobs WHERE kind = 'notify' AND payload->>'template' = 'payment_failed'",
+    )
+    .fetch_one(env.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        count, 0,
+        "renewal failures are notified by the subscription transition"
+    );
 }

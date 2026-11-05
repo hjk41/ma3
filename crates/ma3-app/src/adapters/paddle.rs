@@ -470,6 +470,10 @@ fn parse_transaction(response: &Value) -> PortResult<RemoteTransaction> {
             .pointer("/custom_data/order_id")
             .and_then(Value::as_str)
             .map(ToOwned::to_owned),
+        origin: data
+            .get("origin")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
         quantity: data.get("items").and_then(Value::as_array).map(|items| {
             items
                 .iter()

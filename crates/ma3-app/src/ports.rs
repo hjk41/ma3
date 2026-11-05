@@ -137,6 +137,8 @@ pub struct RemoteTransaction {
     /// Total quantity across the transaction's items, as actually paid. The
     /// buyer can change it in Paddle's checkout, so it may differ from ours.
     pub quantity: Option<u32>,
+    /// Paddle `origin` (`web`, `api`, `subscription_recurring`, `subscription_update`, …).
+    pub origin: Option<String>,
 }
 
 /// A verified webhook event.

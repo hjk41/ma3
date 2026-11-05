@@ -736,10 +736,12 @@ pub async fn reconcile_transaction(
         },
     };
     let Some(order) = order else {
-        // Not one of our checkouts: a renewal or a seat-change proration that
-        // Paddle created. The subscription can stay `active` while such a charge
-        // is declined, so tell the owner the card is failing (once per charge).
+        // Not one of our checkouts. A declined seat-change proration leaves the
+        // subscription `active`, so tell the owner the card is failing (once per
+        // charge). Declined renewals turn the subscription `past_due`, which
+        // `reconcile_subscription` already notifies — don't send it twice.
         if remote.status == "past_due"
+            && remote.origin.as_deref() == Some("subscription_update")
             && let Some(subscription_id) = &remote.subscription_id
             && let Some(sub) =
                 billing::subscription_by_provider_id(&ctx.pool, subscription_id).await?
