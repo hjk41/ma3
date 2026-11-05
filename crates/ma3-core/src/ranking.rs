@@ -25,6 +25,18 @@ pub const VECTOR_FLOOR: f64 = 0.45;
 /// A vector hit must also reach this fraction of the best vector score.
 pub const VECTOR_RELATIVE: f64 = 0.8;
 
+/// Absolute floor for the trigram (keyword) channel.
+pub const TRIGRAM_FLOOR: f64 = 0.30;
+/// A trigram hit must also reach this fraction of the best trigram score. Short
+/// mixed queries ("esp32掉电") have few trigrams, so an unrelated word sharing
+/// "esp" already scores 0.375 while the real matches score 0.625.
+pub const TRIGRAM_RELATIVE: f64 = 0.75;
+
+/// Minimum trigram word similarity, given the best score of the query.
+pub fn trigram_threshold(best: f64) -> f64 {
+    TRIGRAM_FLOOR.max(best * TRIGRAM_RELATIVE)
+}
+
 /// Minimum cosine similarity a vector hit needs, given the best score of the
 /// query: `max(VECTOR_FLOOR, best * VECTOR_RELATIVE)`.
 pub fn vector_threshold(best: f64) -> f64 {
@@ -331,6 +343,12 @@ fn round6(value: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trigram_threshold_is_absolute_and_relative() {
+        assert!((super::trigram_threshold(0.35) - 0.30).abs() < 1e-9);
+        assert!((super::trigram_threshold(0.625) - 0.46875).abs() < 1e-9);
+    }
+
     #[test]
     fn vector_threshold_is_absolute_and_relative() {
         assert!((super::vector_threshold(0.40) - 0.45).abs() < 1e-9);

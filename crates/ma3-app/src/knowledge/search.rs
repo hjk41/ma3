@@ -24,7 +24,6 @@ use super::types::{
     SearchOutcome, SearchParams, SearchResponse, SearchSource, SpaceRef,
 };
 
-const TRIGRAM_MIN: f64 = 0.30;
 const CHANNEL_LIMIT: i64 = 100;
 const MAX_LIMIT: u32 = 20;
 const EMBED_TIMEOUT: Duration = Duration::from_secs(3);
@@ -153,9 +152,14 @@ async fn run_search(
     .await?;
     let mut keyword_scores: HashMap<String, f64> = HashMap::new();
     let mut trigram_ids: Vec<String> = Vec::new();
+    let best_trigram = trigram_rows
+        .iter()
+        .map(|row| row.score)
+        .fold(0.0_f64, f64::max);
+    let trigram_min = ranking::trigram_threshold(best_trigram);
     for row in trigram_rows
         .into_iter()
-        .filter(|row| row.score >= TRIGRAM_MIN)
+        .filter(|row| row.score >= trigram_min)
     {
         keyword_scores.insert(row.id.clone(), row.score);
         trigram_ids.push(row.id);
