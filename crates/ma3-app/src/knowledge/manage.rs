@@ -29,6 +29,7 @@ pub async fn manage(
     who: &RequestActor,
     params: ManageParams,
 ) -> AppResult<ManageResult> {
+    who.ensure_active()?;
     let loaded = common::load_record(ctx, who, &params.record_id).await?;
     // Read-only orgs keep moderation available: deleting a record (e.g. a leaked
     // secret) must never wait for a payment. Creating/changing content is blocked.

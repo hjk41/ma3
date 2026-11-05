@@ -20,6 +20,7 @@ pub async fn attest(
     who: &RequestActor,
     params: AttestParams,
 ) -> AppResult<AttestResult> {
+    who.ensure_active()?;
     let loaded = common::load_record(ctx, who, &params.record_id).await?;
     let has_open_flag = flags::has_open_flag(&ctx.pool, &params.record_id).await?;
     let record_ctx = common::record_ctx(&loaded.record, &loaded.space, has_open_flag)?;

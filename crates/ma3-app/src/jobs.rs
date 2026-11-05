@@ -295,6 +295,26 @@ pub async fn enqueue_rollup(pool: &PgPool, now: DateTime<Utc>) -> anyhow::Result
     .await?)
 }
 
+/// Daily dedupe key for the abuse scan (`abuse_scan:<yyyy-mm-dd>`).
+pub fn abuse_scan_dedupe_key(at: DateTime<Utc>) -> String {
+    format!("abuse_scan:{}", at.format("%Y-%m-%d"))
+}
+
+/// Enqueue today's abuse scan.
+pub async fn enqueue_abuse_scan(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Result<Option<i64>> {
+    let key = abuse_scan_dedupe_key(at);
+    // The scheduler runs just after midnight; scan the day that just ended.
+    let day = at.date_naive() - chrono::Duration::days(1);
+    Ok(jobs::enqueue(
+        pool,
+        "abuse_scan",
+        json!({"day": day.format("%Y-%m-%d").to_string()}),
+        Some(at),
+        Some(&key),
+    )
+    .await?)
+}
+
 /// Enqueue the purge job once per UTC day until cancelled.
 pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
     loop {
@@ -320,6 +340,9 @@ pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
         }
         if let Err(err) = enqueue_rollup(&pool, now).await {
             tracing::error!(error = %err, "failed to enqueue rollup_org_usage job");
+        }
+        if let Err(err) = enqueue_abuse_scan(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue abuse_scan job");
         }
 
         let next = next_midnight(now);
@@ -414,6 +437,23 @@ pub fn register_builtins(registry: &mut JobRegistry) {
             .await
             .map_err(anyhow::Error::from)?;
         tracing::info!(%day, written, "org usage rollup complete");
+        Ok(())
+    });
+    registry.register("abuse_scan", |job, ctx| async move {
+        let day = match job.payload.get("day").and_then(serde_json::Value::as_str) {
+            Some(raw) => chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d")?,
+            None => ctx.clock.now().date_naive(),
+        };
+        let report = crate::admin::scan_day(&ctx, day)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::info!(
+            %day,
+            accounts = report.accounts,
+            record_read_signals = report.record_read_signals,
+            enumeration_signals = report.enumeration_signals,
+            "abuse scan complete"
+        );
         Ok(())
     });
 }

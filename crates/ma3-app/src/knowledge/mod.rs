@@ -17,11 +17,11 @@ mod usage;
 mod write;
 
 pub use attest::attest;
-pub use get::get;
+pub use get::{anonymous_visible, get, hidden_reason};
 pub use manage::manage;
 pub use permissions::{RecordPermissions, permissions};
 pub use public::{PublicRecordView, public_record, summary_excerpt};
-pub use search::{search, search_with_source};
+pub use search::{search, search_with_options, search_with_source};
 pub use types::*;
 pub use usage::usage;
 pub use write::write;

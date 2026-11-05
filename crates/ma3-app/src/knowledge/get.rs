@@ -15,11 +15,33 @@ use super::types::{
     LinkIn, LinkOut, MineAttestation, RecentAttestationView, RecordAttestations, RecordView,
 };
 
+/// Whether an anonymous visitor may see this record's existence.
+///
+/// Only published Commons records are public; hidden and private records must
+/// answer 404 instead of a login redirect.
+pub async fn anonymous_visible(ctx: &AppCtx, id: &str) -> AppResult<bool> {
+    Ok(records::is_publicly_visible(&ctx.pool, id).await?)
+}
+
+/// The moderation reason attached to a hidden record, if the caller may read it.
+pub async fn hidden_reason(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    id: &str,
+) -> AppResult<Option<String>> {
+    let loaded = common::load_record(ctx, who, id).await?;
+    let has_open_flag = flags::has_open_flag(&ctx.pool, id).await?;
+    let record_ctx = common::record_ctx(&loaded.record, &loaded.space, has_open_flag)?;
+    authorize(&who.actor, Action::ReadRecord(&record_ctx))?;
+    Ok(loaded.record.hidden_reason.clone())
+}
+
 /// Load a record the actor may read.
 ///
 /// Full Commons reads count toward the daily read quota and fail with
 /// `quota_exceeded` when the limit is already reached.
 pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<RecordView> {
+    who.ensure_active()?;
     let loaded = common::load_record(ctx, who, id).await?;
     let has_open_flag = flags::has_open_flag(&ctx.pool, id).await?;
     let record_ctx = common::record_ctx(&loaded.record, &loaded.space, has_open_flag)?;
@@ -125,6 +147,7 @@ pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<Record
         environment: serde_json::Value::Object(content.environment),
         extra: record.extra.clone(),
         status,
+        hidden_reason: record.hidden_reason.clone(),
         publish_at: record.publish_at,
         published_at: record.published_at,
         created_at: record.created_at,

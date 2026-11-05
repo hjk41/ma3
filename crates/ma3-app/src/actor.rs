@@ -44,4 +44,14 @@ impl RequestActor {
     pub fn user_id(&self) -> &str {
         self.actor.user_id.as_str()
     }
+
+    /// Refuse work for suspended accounts with a stable `forbidden` code and a
+    /// message the client can show to the user.
+    pub fn ensure_active(&self) -> crate::error::AppResult<()> {
+        if self.actor.banned {
+            Err(crate::error::AppError::AccountSuspended)
+        } else {
+            Ok(())
+        }
+    }
 }

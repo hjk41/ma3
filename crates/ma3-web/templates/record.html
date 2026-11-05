@@ -22,6 +22,9 @@
   {% if record.notice != "" %}
     <p class="alert alert-warning">{{ record.notice }}</p>
   {% endif %}
+  {% if record.hidden_reason != "" %}
+    <p class="alert alert-warning">{{ base.t.t("record.hidden_reason") }}: {{ record.hidden_reason }}</p>
+  {% endif %}
 
   <section class="card">
     <h2>{{ base.t.t("record.summary") }}</h2>

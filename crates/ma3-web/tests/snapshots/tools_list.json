@@ -545,6 +545,13 @@
             "type": "array"
           },
           "extra": true,
+          "hidden_reason": {
+            "description": "Moderation reason, present only for readers allowed to see a hidden record.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },

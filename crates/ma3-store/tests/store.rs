@@ -29,6 +29,7 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
 
     let expected = vec![
         "_sqlx_migrations",
+        "abuse_signals",
         "admin_audit",
         "api_keys",
         "attestation_events",
@@ -50,6 +51,7 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "rate_counters",
         "record_links",
         "records",
+        "search_judgments",
         "search_logs",
         "sessions",
         "spaces",

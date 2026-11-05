@@ -15,6 +15,7 @@ use super::types::{UsageCount, UsageSpace, UsageSummary};
 
 /// Record counts, limits and today's Commons read usage.
 pub async fn usage(ctx: &AppCtx, who: &RequestActor) -> AppResult<UsageSummary> {
+    who.ensure_active()?;
     let readable = spaces::readable_spaces(ctx, who).await?;
     let mut out = Vec::with_capacity(readable.len());
     for space in readable {

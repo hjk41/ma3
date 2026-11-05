@@ -224,6 +224,65 @@ pub async fn set_banned(
     Ok(result.rows_affected() == 1)
 }
 
+/// A user row shown in `/admin/users`.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct AdminUserRow {
+    pub id: String,
+    pub handle: String,
+    pub email: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub last_active_at: DateTime<Utc>,
+    pub records: i64,
+    pub reputation: i64,
+    pub banned_at: Option<DateTime<Utc>>,
+}
+
+const ADMIN_USER_COLUMNS: &str = r#"
+    u.id, u.handle::text AS handle, u.email, u.created_at,
+    GREATEST(
+        u.created_at,
+        COALESCE((SELECT max(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id), u.created_at),
+        COALESCE((SELECT max(sl.created_at) FROM search_logs sl WHERE sl.user_id = u.id), u.created_at),
+        COALESCE((SELECT max(r.created_at) FROM records r WHERE r.author_id = u.id), u.created_at),
+        COALESCE((SELECT max(a.created_at) FROM attestations a WHERE a.user_id = u.id), u.created_at)
+    ) AS last_active_at,
+    (SELECT count(*)::bigint FROM records r WHERE r.author_id = u.id) AS records,
+    COALESCE((SELECT score::bigint FROM user_reputation ur WHERE ur.user_id = u.id), 0)
+      AS reputation,
+    u.banned_at
+"#;
+
+/// Search users by handle, email or id. An empty query lists the newest users.
+pub async fn admin_search(pool: &PgPool, query: &str) -> Result<Vec<AdminUserRow>> {
+    let pattern = format!("%{}%", query.trim());
+    sqlx::query_as::<_, AdminUserRow>(&format!(
+        r#"
+        SELECT {ADMIN_USER_COLUMNS}
+        FROM users u
+        WHERE $1 = '%%'
+           OR u.handle::text ILIKE $1
+           OR COALESCE(u.email, '') ILIKE $1
+           OR u.id = $2
+        ORDER BY u.created_at DESC, u.id
+        LIMIT 100
+        "#
+    ))
+    .bind(&pattern)
+    .bind(query.trim())
+    .fetch_all(pool)
+    .await
+}
+
+/// Load one user in the admin list shape.
+pub async fn admin_find(pool: &PgPool, user_id: &str) -> Result<Option<AdminUserRow>> {
+    sqlx::query_as::<_, AdminUserRow>(&format!(
+        "SELECT {ADMIN_USER_COLUMNS} FROM users u WHERE u.id = $1"
+    ))
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
 /// The argon2id hash for a local account, if one exists.
 pub async fn local_password_hash(pool: &PgPool, user_id: &str) -> Result<Option<String>> {
     sqlx::query_scalar("SELECT password_hash FROM local_passwords WHERE user_id = $1")

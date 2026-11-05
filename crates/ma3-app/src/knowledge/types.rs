@@ -131,6 +131,64 @@ pub struct SearchResponse {
     pub notice: Option<String>,
 }
 
+/// Server-only switches for the search use case.
+///
+/// MCP uses [`SearchOptions::default`], so `explain` never appears on the wire.
+#[derive(Debug, Clone, Copy)]
+pub struct SearchOptions {
+    /// Return per-hit ranking components (only `/admin/search-lab` asks).
+    pub explain: bool,
+    /// Write a `search_logs` row.
+    pub record_log: bool,
+    /// Count returned Commons records against the daily read quota.
+    pub consume_quota: bool,
+    /// Where the query came from (query-log `source`).
+    pub source: SearchSource,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            explain: false,
+            record_log: true,
+            consume_quota: true,
+            source: SearchSource::Mcp,
+        }
+    }
+}
+
+/// One hit's ranking breakdown for `/admin/search-lab`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchExplanation {
+    pub record_id: String,
+    pub vector_score: Option<f64>,
+    pub keyword_score: Option<f64>,
+    pub identifier_match: bool,
+    pub rrf: f64,
+    pub label: String,
+    pub superseded: bool,
+    pub clearly_wrong: bool,
+    pub capped: bool,
+    pub rel_eff: f64,
+    pub weighted_up: f64,
+    pub weighted_down: f64,
+    pub wilson_l: f64,
+    pub wilson_u: f64,
+    pub q_vote: f64,
+    pub q_author: f64,
+    pub q_private: f64,
+    pub q: f64,
+    pub final_score: f64,
+    pub author_reputation: u32,
+}
+
+/// Search response plus optional explanations.
+#[derive(Debug, Clone)]
+pub struct SearchOutcome {
+    pub response: SearchResponse,
+    pub explanations: Vec<SearchExplanation>,
+}
+
 /// Outgoing link on a full record.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LinkOut {
@@ -191,6 +249,8 @@ pub struct RecordView {
     pub environment: Value,
     pub extra: Value,
     pub status: RecordStatus,
+    /// Moderation reason, present only for readers allowed to see a hidden record.
+    pub hidden_reason: Option<String>,
     pub publish_at: Option<DateTime<Utc>>,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
