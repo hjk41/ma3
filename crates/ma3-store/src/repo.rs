@@ -16,6 +16,7 @@ pub mod reputation;
 pub mod search;
 pub mod search_logs;
 pub mod sessions;
+pub mod sitemap;
 pub mod spaces;
 pub mod usage;
 pub mod users;

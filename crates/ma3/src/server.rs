@@ -33,6 +33,9 @@ pub fn router_with_ctx(ctx: AppCtx) -> Router {
     health
         .merge(ma3_web::router(ctx))
         .layer(axum::middleware::from_fn(
+            ma3_web::middleware::crawler::block_disallowed,
+        ))
+        .layer(axum::middleware::from_fn(
             ma3_web::middleware::metrics::http_metrics,
         ))
 }

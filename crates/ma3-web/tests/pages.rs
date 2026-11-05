@@ -187,16 +187,7 @@ async fn csp_header_and_anonymous_record_redirect(pool: PgPool) {
     assert!(text(skill).await.contains("ma3"));
 
     let anonymous = send(&app, "GET", &format!("/r/{record_id}"), None, None, None).await;
-    assert_eq!(anonymous.status(), StatusCode::SEE_OTHER);
-    assert!(
-        anonymous
-            .headers()
-            .get("location")
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .starts_with("/auth/login?next=")
-    );
+    assert_eq!(anonymous.status(), StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrations = false)]

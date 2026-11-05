@@ -40,5 +40,8 @@ pub fn router(ctx: AppCtx) -> Router {
             middleware::rate_limit,
         ))
         .layer(axum::middleware::from_fn_with_state(csrf, middleware::csrf))
+        .layer(axum::middleware::from_fn(
+            middleware::crawler::block_disallowed,
+        ))
         .with_state(ctx)
 }

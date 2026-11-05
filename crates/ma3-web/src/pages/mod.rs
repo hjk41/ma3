@@ -16,8 +16,10 @@ pub mod me;
 pub mod orgs;
 pub mod profile;
 pub mod record;
+mod record_public;
 mod record_view;
 pub mod search;
+pub mod seo;
 
 use askama::Template;
 use axum::Router;
@@ -170,6 +172,9 @@ pub fn router() -> Router<AppCtx> {
         .route("/orgs/{slug}/billing/checkout", post(billing::checkout))
         .route("/orgs/{slug}/billing/portal", post(billing::portal))
         .route("/orgs/{slug}/billing/topup", post(billing::topup))
+        .route("/robots.txt", get(seo::robots))
+        .route("/sitemap.xml", get(seo::sitemap_index))
+        .route("/sitemap-{n}", get(seo::sitemap_shard))
         .route("/r/{id}", get(record::page))
         .route("/r/{id}/attest", post(record::attest))
         .route("/r/{id}/flag", post(record::flag))

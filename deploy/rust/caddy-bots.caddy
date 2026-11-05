@@ -1,0 +1,17 @@
+# Edge crawler policy (architecture §10, L3-10).
+#
+# Import inside the public site block, before the reverse_proxy import:
+#
+#   ma3.io {
+#       import /opt/ma3_deploy/caddy-bots.caddy
+#       import /opt/ma3_deploy/data/bluegreen/upstream.caddy
+#   }
+#
+# The application enforces the same list, so this is defence in depth rather
+# than the only gate.
+
+@blocked_crawlers {
+	header_regexp User-Agent (?i)(GPTBot|ClaudeBot|CCBot|Google-Extended|Applebot-Extended|Bytespider|meta-externalagent)
+}
+
+respond @blocked_crawlers "Forbidden" 403

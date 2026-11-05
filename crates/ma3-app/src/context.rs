@@ -4,14 +4,55 @@
 //! `&RequestActor` (see `actor`), never raw pools or config structs from the
 //! binary.
 
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use url::Url;
 
 use crate::adapters::LogMailer;
 use crate::ports::{Clock, Embedder, IdentityProvider, Mailer, PaymentProvider, SystemClock};
+
+/// A small process-local cache for rendered public artifacts (sitemap shards).
+///
+/// It is deliberately not shared between processes: entries rebuild after a
+/// restart or TTL expiry and correctness never depends on them.
+#[derive(Default)]
+pub struct MemoryCache {
+    entries: Mutex<HashMap<String, CacheEntry>>,
+}
+
+struct CacheEntry {
+    stored_at: DateTime<Utc>,
+    value: String,
+}
+
+impl MemoryCache {
+    /// Return a cached value when it is younger than `ttl`.
+    pub fn get(&self, key: &str, now: DateTime<Utc>, ttl: Duration) -> Option<String> {
+        let entries = self.entries.lock().ok()?;
+        let entry = entries.get(key)?;
+        if now - entry.stored_at < ttl {
+            Some(entry.value.clone())
+        } else {
+            None
+        }
+    }
+
+    /// Store or replace a value.
+    pub fn put(&self, key: String, now: DateTime<Utc>, value: String) {
+        if let Ok(mut entries) = self.entries.lock() {
+            entries.insert(
+                key,
+                CacheEntry {
+                    stored_at: now,
+                    value,
+                },
+            );
+        }
+    }
+}
 
 /// Deployment mode (decision L0-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +130,8 @@ pub struct AppCtx {
     pub payment: Option<Arc<dyn PaymentProvider>>,
     /// Transactional mailer. Always set; defaults to the logging adapter.
     pub mailer: Arc<dyn Mailer>,
+    /// Process-local cache for public artifacts (sitemap). Never authoritative.
+    pub cache: Arc<MemoryCache>,
 }
 
 impl AppCtx {
@@ -102,6 +145,7 @@ impl AppCtx {
             idp: None,
             payment: None,
             mailer: Arc::new(LogMailer::new()),
+            cache: Arc::new(MemoryCache::default()),
         }
     }
 

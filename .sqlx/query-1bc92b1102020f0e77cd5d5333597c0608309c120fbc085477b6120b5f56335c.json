@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT max(COALESCE(published_at, updated_at))\n        FROM records\n        WHERE space_id = 'commons' AND status = 'published'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1bc92b1102020f0e77cd5d5333597c0608309c120fbc085477b6120b5f56335c"
+}
