@@ -30,8 +30,11 @@ pub async fn manage(
     params: ManageParams,
 ) -> AppResult<ManageResult> {
     let loaded = common::load_record(ctx, who, &params.record_id).await?;
+    // Read-only orgs keep moderation available: deleting a record (e.g. a leaked
+    // secret) must never wait for a payment. Creating/changing content is blocked.
     if loaded.space.ctx.kind == SpaceKind::Org
         && loaded.space.ctx.org_state == Some(OrgState::ReadOnly)
+        && !matches!(params.action, ManageAction::Delete)
     {
         return Err(AppError::OrgReadOnly);
     }

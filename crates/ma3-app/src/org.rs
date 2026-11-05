@@ -488,12 +488,8 @@ pub async fn hide_record(
     let record = records::get(&ctx.pool, record_id)
         .await?
         .ok_or(AppError::NotFound)?;
+    // Hiding stays available in read-only orgs (moderation never waits for payment).
     let space = spaces::space(ctx, who, &record.space_id).await?;
-    if space.ctx.kind == ma3_core::model::SpaceKind::Org
-        && space.ctx.org_state == Some(OrgState::ReadOnly)
-    {
-        return Err(AppError::OrgReadOnly);
-    }
     let status = record
         .status
         .parse::<RecordStatus>()

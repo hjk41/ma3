@@ -565,13 +565,13 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_manage",
-        json!({"record_id": record_id, "action": "delete"}),
+        json!({"record_id": record_id, "action": "edit", "fields": {"title": "changed while read-only"}}),
     )
     .await;
     assert_eq!(error_code(&manage.body.unwrap()), "org_read_only");
 
     let get = tools_call(
-        env.app,
+        env.app.clone(),
         &env.key,
         Some(&session),
         "ma3_get",
@@ -579,4 +579,15 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
     )
     .await;
     assert_eq!(error_code(&get.body.unwrap()), "");
+
+    // Deleting stays available in a read-only org (moderation never waits for payment).
+    let delete = tools_call(
+        env.app,
+        &env.key,
+        Some(&session),
+        "ma3_manage",
+        json!({"record_id": record_id, "action": "delete"}),
+    )
+    .await;
+    assert_eq!(error_code(&delete.body.unwrap()), "");
 }

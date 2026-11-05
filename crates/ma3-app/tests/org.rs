@@ -462,7 +462,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
         &alice,
         ManageParams {
             record_id: record_id.clone(),
-            action: ManageAction::Delete,
+            action: ManageAction::Edit,
             fields: None,
         },
     )
@@ -493,6 +493,23 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
     .await
     .unwrap();
     assert!(!results.results.is_empty());
+
+    // Moderation is never blocked by billing: the owner can still hide, and the
+    // author can still delete.
+    org::hide_record(&env.ctx, &alice, &record_id, Some("leaked secret"))
+        .await
+        .unwrap();
+    knowledge::manage(
+        &env.ctx,
+        &alice,
+        ManageParams {
+            record_id: record_id.clone(),
+            action: ManageAction::Delete,
+            fields: None,
+        },
+    )
+    .await
+    .unwrap();
 }
 
 #[sqlx::test(migrations = false)]
