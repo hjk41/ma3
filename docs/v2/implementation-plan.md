@@ -58,7 +58,7 @@ M0 清理与骨架 ──► M1 知识核心 + MCP ──► 切换（自用 1�
 
 | # | 任务 |
 |---|---|
-| M1-1 | 账号：Authing 登录、首次登录建用户 + 个人空间 + handle 设置；会话与 CSRF；`MA3_ADMIN_USER_IDS` |
+| M1-1 | 账号：Authing 登录、首次登录建用户 + 个人空间（~~handle 设置~~，L3-13 已取消）；会话与 CSRF；`MA3_ADMIN_USER_IDS` |
 | M1-2 | 凭证：API key（创建、可再次查看、收窄、过期、删除；`Authorization: Bearer`）；OAuth AS（PRM、AS metadata、CIMD / DCR、authorize + 同意页、token + refresh 轮换、revoke、已授权应用） |
 | M1-3 | Embedder：DashScope 客户端（迁自 v1 `embedding.rs`）、`embed_record` 任务、`ma3 reembed` |
 | M1-4 | 写入管线（[架构 §5](architecture.md#5-写入管线)）：校验、空间解析、幂等、密钥检测、配额、查重（0.85 / 0.80）、落库、pending + `publish_pending` 任务 |
@@ -66,7 +66,7 @@ M0 清理与骨架 ──► M1 知识核心 + MCP ──► 切换（自用 1�
 | M1-6 | Attestation（confirm / refute / clear + 历史事件）、flag 入库（处理界面在 M2）、`ma3_manage`（publish / edit / delete / share） |
 | M1-7 | MCP 层：Streamable HTTP、协议版本协商、6 个工具 + outputSchema、instructions、错误模型、`tool_renamed` |
 | M1-8 | 限流：`rate_counters`；rpm、Commons 每日读取、新账户写入上限 |
-| M1-9 | 最小网页：登录、handle 设置、`/settings/keys`（含已授权应用）、`/connect`（Cursor / Claude Code / Codex / ChatGPT 配置）、`/r/{id}`（登录后全文，匿名摘要可放到 M2） |
+| M1-9 | 最小网页：登录、~~handle 设置~~（L3-13 已取消）、`/settings/keys`（含已授权应用）、`/connect`（Cursor / Claude Code / Codex / ChatGPT 配置）、`/r/{id}`（登录后全文，匿名摘要可放到 M2） |
 | M1-10 | 薄 `SKILL.md`；ClawHub 插件改为 MCP 地址 + 薄 Skill |
 | M1-11 | `ma3 migrate-v1`（[迁移规范](v1-migration.md)）+ `--verify-only` 核对报告 |
 | M1-12 | 部署：新二进制接入现有蓝绿流程；`/metrics` 与告警规则更新 |
@@ -98,7 +98,7 @@ M0 清理与骨架 ──► M1 知识核心 + MCP ──► 切换（自用 1�
 | M2-5 | `/admin`（运营指标）、`/admin/users`（封禁）、`/admin/search-lab`（explain、查询回放、标注评估集） |
 | M2-6 | `abuse_scan` 任务 |
 | M2-7 | 自托管：本地账号、`ma3 admin create`、`MA3_COMMONS_ENABLED=false` 时隐藏 Commons、Docker Compose |
-| M2-8 | i18n（zh-CN / en-US）、`/settings/profile`（handle 修改限频） |
+| M2-8 | i18n（zh-CN / en-US）、`/settings/profile`（~~handle 修改限频~~，L3-13 后为显示名与公开 ID） |
 | M2-9 | 检索评估基线：从查询日志标注首批评估集，记录 nDCG@5 / 命中率基线 |
 
 **验收**：Playwright 冒烟通过；匿名访问 `/r/{id}` 的 HTML 中不含步骤 / 证据 / 适用条件 / 环境；禁止名单 UA 被 403；自托管 Compose 从零启动到 agent 写入成功。

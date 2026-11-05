@@ -165,11 +165,11 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle?lang=en-US")
+                .uri("/settings/profile?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", ORIGIN)
                 .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from("handle=alice"))
+                .body(Body::from("display_name=Alice"))
                 .unwrap(),
         )
         .await
@@ -181,12 +181,12 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle?lang=en-US")
+                .uri("/settings/profile?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", "http://evil.example")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(format!(
-                    "_csrf={}&handle=alice",
+                    "_csrf={}&display_name=Alice",
                     session.csrf_token
                 )))
                 .unwrap(),
@@ -199,12 +199,12 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/settings/handle?lang=en-US")
+                .uri("/settings/profile?lang=en-US")
                 .header("cookie", &cookie)
                 .header("origin", ORIGIN)
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(format!(
-                    "_csrf={}&handle=Alice_01",
+                    "_csrf={}&display_name=Alice",
                     session.csrf_token
                 )))
                 .unwrap(),
@@ -213,19 +213,21 @@ async fn csrf_requires_token_and_same_origin(pool: PgPool) {
         .unwrap();
     assert!(ok.status().is_redirection());
     assert_eq!(
-        account::users::current_handle(&ctx, &user.id)
+        account::users::current_display_name(&ctx, &user.id)
             .await
             .unwrap(),
-        "alice_01"
+        "Alice"
     );
 }
 
 #[sqlx::test(migrations = false)]
-async fn session_cookie_renders_handle_page(pool: PgPool) {
+async fn handle_route_is_gone(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
     let (_user, session) = user_and_session(&ctx, "page").await;
-    let response = ma3_web::router(ctx)
+    let app = ma3_web::router(ctx);
+    let get = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/settings/handle?lang=en-US")
@@ -235,11 +237,21 @@ async fn session_cookie_renders_handle_page(pool: PgPool) {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    let html = String::from_utf8(bytes.to_vec()).unwrap();
-    assert!(html.contains("Choose a handle"));
-    assert!(html.contains(&session.csrf_token));
+    assert_eq!(get.status(), StatusCode::NOT_FOUND);
+
+    let post = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/settings/handle")
+                .header("origin", ORIGIN)
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("handle=alice"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(post.status(), StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrations = false)]

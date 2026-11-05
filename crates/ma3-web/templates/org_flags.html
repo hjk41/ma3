@@ -43,7 +43,7 @@
                 <a href="/r/{{ flag.record_id }}">{{ flag.record_title }}</a>
                 <span class="pill pill-plain pill-{{ flag.record_status }}">{{ flag.record_status }}</span>
               </td>
-              <td>@{{ flag.reporter }}</td>
+              <td>{{ flag.reporter }} <span class="tag tag-mono">{{ flag.reporter_public_id }}</span></td>
               <td>{{ flag.reason }}</td>
               <td>{{ flag.note }}</td>
               <td>{{ flag.created }}</td>

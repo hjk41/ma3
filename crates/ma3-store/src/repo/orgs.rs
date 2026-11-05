@@ -35,7 +35,7 @@ pub struct UserOrgRow {
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct MemberRow {
     pub user_id: String,
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
     pub role: String,
     pub joined_at: DateTime<Utc>,
@@ -267,7 +267,7 @@ pub async fn insert_member(
 pub async fn list_members(pool: &PgPool, org_id: &str) -> Result<Vec<MemberRow>> {
     sqlx::query_as::<_, MemberRow>(
         r#"
-        SELECT m.user_id, u.handle::text AS handle, u.display_name, m.role, m.joined_at,
+        SELECT m.user_id, u.public_id, u.display_name, m.role, m.joined_at,
                (SELECT count(*) FROM records r
                 JOIN spaces s ON s.id = r.space_id
                 WHERE s.owner_org_id = m.org_id AND r.author_id = m.user_id
@@ -442,7 +442,7 @@ pub async fn recent_records(
 ) -> Result<Vec<OrgRecordRow>> {
     sqlx::query_as::<_, OrgRecordRow>(
         r#"
-        SELECT r.id, r.title, r.summary, r.status, u.handle::text AS author, r.created_at
+        SELECT r.id, r.title, r.summary, r.status, u.display_name AS author, r.created_at
         FROM records r
         JOIN users u ON u.id = r.author_id
         WHERE r.space_id = $1

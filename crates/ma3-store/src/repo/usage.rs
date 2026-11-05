@@ -44,7 +44,8 @@ pub struct TopRecord {
 /// A member's contribution count.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Contributor {
-    pub handle: String,
+    pub public_id: String,
+    pub display_name: String,
     pub count: i64,
 }
 
@@ -335,7 +336,7 @@ pub async fn contributors(
 ) -> Result<Vec<Contributor>> {
     sqlx::query_as::<_, Contributor>(
         r#"
-        SELECT u.handle::text AS handle,
+        SELECT u.public_id, u.display_name,
                (SELECT count(*) FROM records r
                 JOIN spaces s ON s.id = r.space_id
                 WHERE s.owner_org_id = $1 AND r.author_id = u.id
@@ -348,7 +349,7 @@ pub async fn contributors(
         FROM org_members m
         JOIN users u ON u.id = m.user_id
         WHERE m.org_id = $1
-        ORDER BY count DESC, u.handle
+        ORDER BY count DESC, u.public_id
         LIMIT $3
         "#,
     )

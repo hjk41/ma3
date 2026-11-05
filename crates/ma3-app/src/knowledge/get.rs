@@ -78,7 +78,7 @@ pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<Record
     let counts = attestations::counts(&ctx.pool, id).await?;
     let recent = attestations::recent(&ctx.pool, id, 20).await?;
     let mine = attestations::mine(&ctx.pool, id, who.user_id()).await?;
-    let author = records::author_handle(&ctx.pool, &record.author_id)
+    let author = records::author_name(&ctx.pool, &record.author_id)
         .await?
         .unwrap_or_else(|| "deleted-user".to_owned());
 
@@ -118,7 +118,7 @@ pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<Record
         .into_iter()
         .map(|row| {
             Ok(RecentAttestationView {
-                user: row.handle,
+                user: row.display_name,
                 verdict: row
                     .verdict
                     .parse::<Verdict>()

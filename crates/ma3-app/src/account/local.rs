@@ -3,7 +3,7 @@
 use argon2::Argon2;
 use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use ma3_core::validate::{normalize_handle, validate_handle};
+use ma3_core::validate::{normalize_username, validate_username};
 use ma3_store::repo::users;
 
 use crate::context::{AppCtx, Mode};
@@ -47,8 +47,8 @@ pub async fn create_local_user(
     }
     let _ = is_admin;
 
-    let username = normalize_handle(username);
-    validate_handle(&username).map_err(|error| AppError::Validation(vec![error]))?;
+    let username = normalize_username(username);
+    validate_username(&username).map_err(|error| AppError::Validation(vec![error]))?;
     if password.is_empty() {
         return Err(AppError::Validation(vec![
             ma3_core::validate::FieldError::new("password", "must not be empty"),
@@ -67,10 +67,11 @@ pub async fn create_local_user(
         "" => username.clone(),
         value => value.to_owned(),
     };
+    let public_id = new_id("u_");
 
-    users::insert(&ctx.pool, &user_id, &username, &display_name, None, now)
+    users::insert(&ctx.pool, &user_id, &public_id, &display_name, None, now)
         .await
-        .map_err(|error| conflict_on_unique(error, "username or handle is already taken"))?;
+        .map_err(|error| conflict_on_unique(error, "username is already taken"))?;
     users::insert_identity(&ctx.pool, "local", &username, &user_id, now).await?;
     let hash = hash_password(password)?;
     users::set_local_password(&ctx.pool, &user_id, &hash, now).await?;
@@ -85,7 +86,7 @@ pub async fn verify_local_login(
     username: &str,
     password: &str,
 ) -> AppResult<Option<LoginOutcome>> {
-    let username = normalize_handle(username);
+    let username = normalize_username(username);
     let Some(user) = users::find_by_identity(&ctx.pool, "local", &username).await? else {
         return Ok(None);
     };
@@ -96,8 +97,5 @@ pub async fn verify_local_login(
         return Ok(None);
     }
     ensure_personal_space(&ctx.pool, &user.id, &new_id("sp_")).await?;
-    Ok(Some(LoginOutcome {
-        needs_handle: user.handle.starts_with("u-"),
-        user,
-    }))
+    Ok(Some(LoginOutcome { user }))
 }

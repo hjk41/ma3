@@ -15,7 +15,8 @@ use super::orgs::require_admin;
 #[derive(Debug, Clone)]
 pub struct AdminUser {
     pub id: String,
-    pub handle: String,
+    pub public_id: String,
+    pub display_name: String,
     pub email: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_active_at: DateTime<Utc>,
@@ -30,7 +31,8 @@ pub struct AdminUser {
 fn to_user(row: users::AdminUserRow) -> AdminUser {
     AdminUser {
         id: row.id,
-        handle: row.handle,
+        public_id: row.public_id,
+        display_name: row.display_name,
         email: row.email,
         created_at: row.created_at,
         last_active_at: row.last_active_at,
@@ -43,7 +45,8 @@ fn to_user(row: users::AdminUserRow) -> AdminUser {
     }
 }
 
-/// Search users by handle, email or id, with their abuse-signal badges.
+/// Search users by display name, email, internal id or public id, with their
+/// abuse-signal badges.
 pub async fn search_users(
     ctx: &AppCtx,
     actor: &RequestActor,

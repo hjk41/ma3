@@ -154,7 +154,7 @@ pub async fn list_page(
 
 #[derive(Debug, Clone)]
 struct AdminMemberView {
-    handle: String,
+    public_id: String,
     display_name: String,
     role: String,
     records: i64,
@@ -253,7 +253,7 @@ async fn render_detail(
             .members
             .iter()
             .map(|member| AdminMemberView {
-                handle: member.handle.clone(),
+                public_id: member.public_id.clone(),
                 display_name: member.display_name.clone(),
                 role: member.role.clone(),
                 records: member.records,

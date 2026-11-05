@@ -10,7 +10,7 @@ use ma3_app::adapters::OidcProvider;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
 use ma3_app::ports::{ExternalIdentity, FixedClock, IdentityProvider};
-use ma3_store::repo::{spaces, users};
+use ma3_store::repo::spaces;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -45,8 +45,9 @@ async fn signup_creates_user_identity_and_personal_space(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(first.user.id, "user:oidc:abc");
-    assert!(first.needs_handle);
-    assert!(first.user.handle.starts_with("u-"));
+    assert!(first.user.public_id.starts_with("u_"));
+    assert_eq!(first.user.public_id.len(), 14);
+    assert_eq!(first.user.display_name, "Alice");
 
     assert_eq!(count(&ctx.pool, "SELECT count(*) FROM users").await, 1);
     assert_eq!(count(&ctx.pool, "SELECT count(*) FROM identities").await, 1);
@@ -76,34 +77,34 @@ async fn signup_creates_user_identity_and_personal_space(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn handle_rules_are_case_insensitive_and_rate_limited(pool: PgPool) {
+async fn signup_display_name_never_falls_back_to_email_or_subject(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
 
-    let alice = account::login_or_signup(&ctx, identity("alice", "Alice"))
+    let named = account::login_or_signup(&ctx, identity("named", "  Alice  "))
         .await
         .unwrap();
-    account::set_handle(&ctx, &alice.user.id, "Alice_01")
-        .await
-        .unwrap();
-    let user = users::find_by_id(&ctx.pool, &alice.user.id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(user.handle, "alice_01");
+    assert_eq!(named.user.display_name, "Alice");
+    assert!(named.user.public_id.starts_with("u_"));
+    assert_ne!(named.user.public_id, "named");
+    assert_ne!(named.user.display_name, "named@example.com");
 
-    let error = account::set_handle(&ctx, &alice.user.id, "alice_02")
-        .await
-        .unwrap_err();
-    assert!(matches!(error, AppError::RateLimited { .. }));
+    let mut unnamed = identity("unnamed", "");
+    unnamed.name = None;
+    unnamed.email = Some("private@example.com".to_owned());
+    let fallback = account::login_or_signup(&ctx, unnamed).await.unwrap();
+    assert_eq!(fallback.user.display_name, fallback.user.public_id);
+    assert_ne!(fallback.user.display_name, "private@example.com");
+    assert_ne!(fallback.user.display_name, "unnamed");
 
-    let bob = account::login_or_signup(&ctx, identity("bob", "Bob"))
-        .await
-        .unwrap();
-    let error = account::set_handle(&ctx, &bob.user.id, "ALICE_01")
-        .await
-        .unwrap_err();
-    assert!(matches!(error, AppError::Conflict(_)));
+    let public_ids: Vec<String> =
+        sqlx::query_scalar("SELECT public_id FROM users ORDER BY public_id")
+            .fetch_all(&ctx.pool)
+            .await
+            .unwrap();
+    assert_eq!(public_ids.len(), 2);
+    assert_ne!(public_ids[0], public_ids[1]);
+    assert!(public_ids.iter().all(|id| id.starts_with("u_")));
 }
 
 #[sqlx::test(migrations = false)]

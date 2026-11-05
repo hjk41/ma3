@@ -130,7 +130,8 @@
             {% for person in org.value.contributors %}
               <li class="list-item">
                 <div class="list-main">
-                  <span class="strong">{{ person.handle }}</span>
+                  <span class="strong">{{ person.display_name }}</span>
+                  <span class="tag tag-mono">{{ person.public_id }}</span>
                 </div>
                 <div class="list-side">
                   <span>× {{ person.count }}</span>

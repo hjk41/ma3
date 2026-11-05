@@ -220,10 +220,10 @@ async fn anonymous_commons_page_is_trimmed_and_indexable(pool: PgPool) {
         assert!(!body.contains(secret), "public HTML leaked {secret}");
     }
 
-    let handle = account::users::current_handle(&ctx, &author.id)
+    let display_name = account::users::current_display_name(&ctx, &author.id)
         .await
         .unwrap();
-    assert!(body.contains(&handle), "author handle missing");
+    assert!(body.contains(&display_name), "author display name missing");
 }
 
 #[sqlx::test(migrations = false)]

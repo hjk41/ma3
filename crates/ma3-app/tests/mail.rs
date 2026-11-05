@@ -146,8 +146,8 @@ impl Mailer for CaptureMailer {
 async fn seed_org(pool: &PgPool, ctx: &AppCtx) -> String {
     ma3_store::migrate(pool).await.unwrap();
     sqlx::query(
-        "INSERT INTO users (id, handle, display_name, email, locale) \
-         VALUES ('user:owner','owner','Owner','owner@example.com','zh-CN')",
+        "INSERT INTO users (id, public_id, display_name, email, locale) \
+         VALUES ('user:owner','u_owner000000','Owner','owner@example.com','zh-CN')",
     )
     .execute(pool)
     .await
@@ -195,8 +195,8 @@ async fn notify_renders_owner_locale_and_skips_missing_emails(pool: PgPool) {
     let ctx = fixed_ctx(pool.clone());
     let org_id = seed_org(&pool, &ctx).await;
     sqlx::query(
-        "INSERT INTO users (id, handle, display_name, locale) \
-         VALUES ('user:noemail','noemail','No Email','en-US')",
+        "INSERT INTO users (id, public_id, display_name, locale) \
+         VALUES ('user:noemail','u_noemail0000','No Email','en-US')",
     )
     .execute(&pool)
     .await

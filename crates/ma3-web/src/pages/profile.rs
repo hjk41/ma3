@@ -3,7 +3,7 @@
 use askama::Template;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
@@ -55,7 +55,7 @@ struct ProfilePage {
     verified: bool,
     email_sent: bool,
     error: String,
-    handle: String,
+    public_id: String,
     display_name: String,
     email: String,
     has_email: bool,
@@ -142,7 +142,7 @@ async fn render(
         verified,
         email_sent,
         error,
-        handle: details.handle,
+        public_id: details.public_id,
         display_name: details.display_name,
         email: details.email.unwrap_or_default(),
         has_email,
@@ -213,18 +213,6 @@ pub async fn save(
         }
         redirect = true;
     }
-    let mut rate_limited: Option<u64> = None;
-    if let Some(handle) = form_value(&form, "handle") {
-        match account::set_handle(&ctx, actor.user_id(), handle).await {
-            Ok(()) => redirect = true,
-            Err(AppError::RateLimited { retry_after_secs }) => {
-                rate_limited = Some(retry_after_secs);
-            }
-            Err(error) => {
-                return render_error(&ctx, &actor, &headers, lang, error).await;
-            }
-        }
-    }
     if let Some(locale) = form_value(&form, "locale") {
         if let Err(error) = account::set_locale(&ctx, actor.user_id(), locale).await {
             return render_error(&ctx, &actor, &headers, lang, error).await;
@@ -243,20 +231,6 @@ pub async fn save(
         }
         email_sent = true;
         redirect = true;
-    }
-
-    if let Some(retry_after_secs) = rate_limited {
-        let base = page_base(&ctx, &headers, lang, Some(&actor)).await;
-        let message = base.t.t("auth.handle_rate_limited");
-        let mut response = (
-            StatusCode::TOO_MANY_REQUESTS,
-            render(&ctx, &actor, &headers, lang, false, false, false, message).await,
-        )
-            .into_response();
-        if let Ok(value) = HeaderValue::from_str(&retry_after_secs.to_string()) {
-            response.headers_mut().insert("retry-after", value);
-        }
-        return response;
     }
 
     if email_sent {

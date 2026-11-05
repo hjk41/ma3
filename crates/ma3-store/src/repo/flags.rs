@@ -71,6 +71,7 @@ pub struct OrgFlagRow {
     pub record_title: String,
     pub record_status: String,
     pub reporter: String,
+    pub reporter_public_id: String,
     pub reason: String,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -78,7 +79,7 @@ pub struct OrgFlagRow {
 
 const ORG_FLAG_COLUMNS: &str = r#"
     f.id, f.record_id, r.title AS record_title, r.status AS record_status,
-    u.handle::text AS reporter, f.reason, f.note, f.created_at
+    u.display_name AS reporter, u.public_id AS reporter_public_id, f.reason, f.note, f.created_at
 "#;
 
 /// Open flags on records in the org's space, oldest first.
@@ -130,6 +131,7 @@ pub struct CommonsFlagRow {
     pub record_status: String,
     pub hidden_reason: Option<String>,
     pub reporter: String,
+    pub reporter_public_id: String,
     pub reason: String,
     pub note: Option<String>,
     pub flag_status: String,
@@ -139,7 +141,7 @@ pub struct CommonsFlagRow {
 
 const COMMONS_FLAG_COLUMNS: &str = r#"
     f.id, f.record_id, r.title AS record_title, r.status AS record_status,
-    r.hidden_reason, u.handle::text AS reporter, f.reason, f.note,
+    r.hidden_reason, u.display_name AS reporter, u.public_id AS reporter_public_id, f.reason, f.note,
     f.status AS flag_status, f.handled_at, f.created_at
 "#;
 

@@ -28,6 +28,7 @@ struct FlagView {
     record_status: String,
     flag_status: String,
     reporter: String,
+    reporter_public_id: String,
     reason: String,
     note: String,
     hidden_reason: String,
@@ -72,6 +73,7 @@ async fn render_page(
             record_status: row.record_status.clone(),
             flag_status: row.flag_status.clone(),
             reporter: row.reporter,
+            reporter_public_id: row.reporter_public_id,
             reason: base
                 .t
                 .t(&format!("record.flag_reasons.{}", row.reason))

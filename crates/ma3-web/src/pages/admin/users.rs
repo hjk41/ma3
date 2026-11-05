@@ -25,7 +25,8 @@ pub struct UsersQuery {
 #[derive(Debug, Clone)]
 struct UserView {
     id: String,
-    handle: String,
+    public_id: String,
+    display_name: String,
     email: String,
     created: String,
     last_active: String,
@@ -70,7 +71,8 @@ async fn render_page(
         .into_iter()
         .map(|row| UserView {
             id: row.id,
-            handle: row.handle,
+            public_id: row.public_id,
+            display_name: row.display_name,
             email: row.email.unwrap_or_default(),
             created: format_time(Some(row.created_at), ""),
             last_active: format_time(Some(row.last_active_at), ""),

@@ -75,7 +75,7 @@ pub async fn records_batch(
 ) -> Result<Vec<RecordExportRow>> {
     sqlx::query_as::<_, RecordExportRow>(
         r#"
-        SELECT r.id, r.space_id, r.author_id, u.handle::text AS author,
+        SELECT r.id, r.space_id, r.author_id, u.display_name AS author,
                r.credential_id, r.client, r.status, (r.status = 'hidden') AS hidden,
                r.title, r.summary, r.outcome, r.applicable_if, r.not_applicable_if,
                r.steps, r.evidence, r.tags, r.target_product, r.target_component,
@@ -144,7 +144,7 @@ pub async fn attestations_batch(
     };
     sqlx::query_as::<_, AttestationExportRow>(
         r#"
-        SELECT a.record_id, a.user_id, u.handle::text AS author, a.verdict, a.note,
+        SELECT a.record_id, a.user_id, u.display_name AS author, a.verdict, a.note,
                a.environment, a.evidence, a.created_at, a.updated_at
         FROM attestations a
         JOIN records r ON r.id = a.record_id

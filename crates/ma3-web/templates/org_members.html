@@ -51,10 +51,10 @@
             <tr>
               <td>
                 <div class="flex">
-                  <span class="avatar avatar-sm">{{ base.initial_of(member.handle) }}</span>
+                  <span class="avatar avatar-sm">{{ base.initial_of(member.display_name) }}</span>
                   <div class="flex-1">
                     <span class="strong">{{ member.display_name }}</span>
-                    <span class="muted small">@{{ member.handle }}</span>
+                    <span class="tag tag-mono">{{ member.public_id }}</span>
                     {% if member.is_self %}<span class="pill pill-plain">{{ base.t.t("orgs.you") }}</span>{% endif %}
                   </div>
                 </div>

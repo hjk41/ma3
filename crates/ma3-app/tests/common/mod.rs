@@ -58,18 +58,19 @@ impl Env {
         &self.ctx.pool
     }
 
-    pub async fn user(&self, id: &str, handle: &str) -> RequestActor {
+    pub async fn user(&self, id: &str, display_name: &str) -> RequestActor {
+        let public_id = ma3_app::ids::new_id("u_");
         sqlx::query(
-            "INSERT INTO users (id, handle, display_name) VALUES ($1, $2, $3) \
+            "INSERT INTO users (id, public_id, display_name) VALUES ($1, $2, $3) \
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(id)
-        .bind(handle)
-        .bind(handle)
+        .bind(&public_id)
+        .bind(display_name)
         .execute(self.pool())
         .await
         .unwrap();
-        let space_id = format!("sp_{handle}");
+        let space_id = format!("sp_{display_name}");
         spaces::ensure_personal_space(self.pool(), id, &space_id)
             .await
             .unwrap();

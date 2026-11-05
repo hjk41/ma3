@@ -70,7 +70,7 @@ crates/
 ├── ma3-app/                # 用例服务（MCP 与网页共用）
 │   ├── ports.rs            #   trait Embedder / PaymentProvider / Mailer / IdentityProvider / Clock
 │   ├── knowledge/          #   search, get, write, attest, manage, share, export
-│   ├── account/            #   signup/login, handle, keys, oauth grants, sessions
+│   ├── account/            #   signup/login, profile, keys, oauth grants, sessions
 │   ├── org/                #   orgs, members, invites
 │   ├── billing/            #   checkout, portal, webhook reconcile, seat sync, entitlement
 │   ├── moderation/         #   flags 处理
@@ -189,11 +189,10 @@ SET search_path = ma3v2;
 -- ── 身份 ──────────────────────────────────────────────
 CREATE TABLE users (
   id                 text PRIMARY KEY,              -- 'user:<sub>'（沿用 v1 规则）
-  handle             citext NOT NULL UNIQUE CHECK (handle ~ '^[a-z0-9][a-z0-9_-]{1,38}$'),
-  display_name       text NOT NULL,
+  public_id          text NOT NULL UNIQUE,         -- 'u_…'，不可变的公开 ID（L3-13；迁移 0009 新增并删除原 handle / handle_changed_at）
+  display_name       text NOT NULL,                -- 公开署名，不唯一
   email              text,
   locale             text NOT NULL DEFAULT 'zh-CN',
-  handle_changed_at  timestamptz,
   banned_at          timestamptz,
   created_at         timestamptz NOT NULL DEFAULT now()
 );
@@ -607,7 +606,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
     "status": "published|pending",
     "attestations": {"confirm": 3, "refute": 0, "author_reviewed": true, "mine": "confirm|refute|null"},
     "links": {"superseded_by": ["vk_…"], "derived_from": ["vk_…"]},
-    "author": "handle", "published_at": "…"
+    "author": "<显示名>", "published_at": "…"
   }],
   "notice": "string | null"          // 例如 embedding 不可用时的降级说明
 }
@@ -622,7 +621,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 {
   "links_out": [{"kind": "...", "target_id": "...", "title": "...|null(deleted)"}],
   "links_in":  [{"kind": "...", "source_id": "...", "title": "..."}],
-  "attestations": {"confirm": n, "refute": n, "recent": [{"user": "handle", "verdict": "...", "note": "...", "environment": {...}, "at": "..."}]},
+  "attestations": {"confirm": n, "refute": n, "recent": [{"user": "<显示名>", "verdict": "...", "note": "...", "environment": {...}, "at": "..."}]},
   "mine": {"verdict": "...", "note": "..."} | null
 }
 ```
@@ -692,7 +691,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 // input: {}
 // output
 {
-  "user": {"handle": "…", "display_name": "…"},
+  "user": {"public_id": "u_…", "display_name": "…"},
   "credential": {"type": "oauth|api_key", "read_only": false, "spaces": "all|[…]", "expires_at": "…|null"},
   "default_write_space": {"name": "…", "handle": "personal|<org slug>|null",
                           "source": "credential|user|fallback"},
@@ -824,7 +823,7 @@ final   = rel_eff + q
 
 | 模式 | 方式 |
 |---|---|
-| SaaS | Authing OIDC（授权码 + PKCE）。首次登录：创建 `users` + `identities` + 个人空间，进入 handle 设置（handle 设置是注册流程的一步，不是独立页面）（L3-1、L5-5） |
+| SaaS | Authing OIDC（授权码 + PKCE）。首次登录：创建 `users`（生成公开 ID，显示名取身份提供方名字）+ `identities` + 个人空间，直接进入首页，无额外设置步骤（L3-1、L3-13） |
 | 自托管 | 本地账号（argon2id）；可选通用 OIDC（L3-2） |
 
 会话：`HttpOnly; Secure; SameSite=Lax` cookie，服务端 `sessions` 表；所有表单提交校验 CSRF token 与 Origin。

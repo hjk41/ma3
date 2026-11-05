@@ -104,9 +104,9 @@
       {% for member in members %}
         <li class="list-item">
           <div class="list-main">
-            <span class="strong">@{{ member.handle }}</span>
+            <span class="strong">{{ member.display_name }}</span>
             <div class="list-meta">
-              <span>{{ member.display_name }}</span>
+              <span class="tag tag-mono">{{ member.public_id }}</span>
               <span>{{ member.role }}</span>
               <span>{{ member.records }}</span>
             </div>

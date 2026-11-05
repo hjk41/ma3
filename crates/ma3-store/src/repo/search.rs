@@ -23,7 +23,7 @@ pub struct SummaryRow {
     pub space_kind: String,
     pub space_name: String,
     pub author_id: String,
-    pub author_handle: String,
+    pub author_name: String,
     pub status: String,
     pub title: String,
     pub summary: String,
@@ -194,7 +194,7 @@ pub async fn summaries(
                    WHEN 'personal' THEN 'personal'
                    ELSE o.name
                END, 'organization') AS "space_name!",
-               r.author_id AS "author_id!", u.handle::text AS "author_handle!",
+               r.author_id AS "author_id!", u.display_name AS "author_name!",
                r.status AS "status!", r.title AS "title!", r.summary AS "summary!",
                r.outcome AS "outcome!", r.tags AS "tags!",
                r.published_at, r.created_at AS "created_at!"

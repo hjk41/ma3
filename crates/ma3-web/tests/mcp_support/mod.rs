@@ -34,11 +34,11 @@ pub async fn setup(pool: PgPool) -> TestEnv {
     .with_embedder(Arc::new(FakeEmbedder::new()));
     let user_id = "user:mcp-tester".to_owned();
     sqlx::query(
-        "INSERT INTO users (id, handle, display_name) VALUES ($1, $2, $3) \
+        "INSERT INTO users (id, public_id, display_name) VALUES ($1, $2, $3) \
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(&user_id)
-    .bind("mcp_tester")
+    .bind("u_mcptester01")
     .bind("MCP Tester")
     .execute(&ctx.pool)
     .await

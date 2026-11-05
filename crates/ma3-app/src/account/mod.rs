@@ -1,4 +1,4 @@
-//! Account use cases: signup/login, handle, keys, OAuth grants, sessions.
+//! Account use cases: signup/login, profile, keys, OAuth grants, sessions.
 
 pub mod email;
 pub mod grants;
@@ -21,8 +21,8 @@ pub use sessions::{
     revoke_session,
 };
 pub use users::{
-    LoginOutcome, ProfileDetails, default_space_id, details, login_or_signup, on_joined_org,
-    pending_default_space_notice, profile, set_default_space, set_display_name, set_handle,
+    LoginOutcome, ProfileDetails, current_display_name, default_space_id, details, login_or_signup,
+    on_joined_org, pending_default_space_notice, profile, set_default_space, set_display_name,
     set_locale,
 };
 

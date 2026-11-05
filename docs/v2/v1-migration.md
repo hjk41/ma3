@@ -42,7 +42,7 @@
 | `principals`（kind=user） | `users`：`id` 沿用；`display_name` 沿用 |
 | `principals.sso_user` | `identities(provider='authing', subject=sso_user)` |
 | `local_accounts` | `identities(provider='local')` + `local_passwords`（生产为 0 行） |
-| handle | `display_name` 小写后若匹配 `^[a-z0-9][a-z0-9_-]{1,38}$` 则直接使用；否则（如中文名）生成 `u-<6 位 hex>`，首次登录提示修改（L3-8 允许修改） |
+| handle | `display_name` 小写后若匹配 `^[a-z0-9][a-z0-9_-]{1,38}$` 则直接使用；否则（如中文名）生成 `u-<6 位 hex>`，首次登录提示修改（L3-8 允许修改）。**L3-13 后**：不再生成 handle，改为生成公开 ID `u_…`，`handle` 列已在迁移 0009 删除 |
 
 ### 3.2 空间与组织
 

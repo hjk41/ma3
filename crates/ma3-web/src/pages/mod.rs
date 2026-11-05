@@ -101,45 +101,6 @@ pub async fn render_login(
     })
 }
 
-/// Handle setup page.
-#[derive(Template)]
-#[template(path = "handle.html")]
-struct HandlePage {
-    base: PageBase,
-    handle: String,
-    next: String,
-    temporary: bool,
-    updated: bool,
-    error: String,
-}
-
-/// Render the handle form. `error_key` is an i18n key, if any.
-#[allow(clippy::too_many_arguments)]
-pub async fn render_handle(
-    ctx: &AppCtx,
-    headers: &axum::http::HeaderMap,
-    lang: Option<&str>,
-    actor: &ma3_app::actor::RequestActor,
-    handle: &str,
-    next: &str,
-    temporary: bool,
-    updated: bool,
-    error_key: Option<&str>,
-) -> Response {
-    let base = page_base(ctx, headers, lang, Some(actor)).await;
-    let error = error_key
-        .map(|key| base.t.t(key).to_owned())
-        .unwrap_or_default();
-    render(&HandlePage {
-        base,
-        handle: handle.to_owned(),
-        next: next.to_owned(),
-        temporary,
-        updated,
-        error,
-    })
-}
-
 /// Build the page router. It is merged into `ma3_web::router`.
 pub fn router() -> Router<AppCtx> {
     Router::new()

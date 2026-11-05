@@ -40,7 +40,7 @@ pub struct PlanCounts {
 #[derive(Debug, Clone)]
 pub struct PlannedUser {
     pub id: String,
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
     pub created_at: DateTime<Utc>,
 }

@@ -200,7 +200,8 @@ struct ValueRecordView {
 }
 
 struct ValueContributorView {
-    handle: String,
+    public_id: String,
+    display_name: String,
     count: i64,
 }
 
@@ -319,7 +320,8 @@ pub async fn overview(
                 .contributors
                 .into_iter()
                 .map(|row| ValueContributorView {
-                    handle: row.handle,
+                    public_id: row.public_id,
+                    display_name: row.display_name,
                     count: row.count,
                 })
                 .collect(),
@@ -353,7 +355,7 @@ pub async fn overview(
 #[derive(Debug, Clone)]
 struct MemberRowView {
     user_id: String,
-    handle: String,
+    public_id: String,
     display_name: String,
     role_code: String,
     role_label: String,
@@ -416,7 +418,7 @@ async fn render_members(
         .map(|member| MemberRowView {
             is_self: member.user_id == actor.user_id(),
             user_id: member.user_id,
-            handle: member.handle,
+            public_id: member.public_id,
             display_name: member.display_name,
             role_code: member.role.as_str().to_owned(),
             role_label: role_label(&base, member.role),

@@ -42,7 +42,7 @@
                 <span class="pill pill-plain pill-{{ flag.record_status }}">{{ flag.record_status }}</span>
                 {% if flag.hidden_reason != "" %}<br><span class="muted small">{{ flag.hidden_reason }}</span>{% endif %}
               </td>
-              <td>@{{ flag.reporter }}</td>
+              <td>{{ flag.reporter }} <span class="tag tag-mono">{{ flag.reporter_public_id }}</span></td>
               <td>{{ flag.reason }}</td>
               <td>{{ flag.note }}</td>
               <td><span class="tag">{{ flag.flag_status }}</span></td>

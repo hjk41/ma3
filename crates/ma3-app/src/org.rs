@@ -60,7 +60,7 @@ pub struct OrgNav {
 #[derive(Debug, Clone)]
 pub struct MemberView {
     pub user_id: String,
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
     pub role: OrgRole,
     pub joined_at: DateTime<Utc>,
@@ -75,6 +75,7 @@ pub struct OrgFlagView {
     pub record_title: String,
     pub record_status: String,
     pub reporter: String,
+    pub reporter_public_id: String,
     pub reason: String,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -317,7 +318,7 @@ pub async fn list_members(
     let mut out = Vec::new();
     for MemberRow {
         user_id,
-        handle,
+        public_id,
         display_name,
         role,
         joined_at,
@@ -326,7 +327,7 @@ pub async fn list_members(
     {
         out.push(MemberView {
             user_id,
-            handle,
+            public_id,
             display_name,
             role: role_from_str(&role)?,
             joined_at,
@@ -441,6 +442,7 @@ pub async fn list_org_flags(
             record_title: row.record_title,
             record_status: row.record_status,
             reporter: row.reporter,
+            reporter_public_id: row.reporter_public_id,
             reason: row.reason,
             note: row.note,
             created_at: row.created_at,

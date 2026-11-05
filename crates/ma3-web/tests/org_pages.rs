@@ -154,7 +154,7 @@ async fn write_org_record(ctx: &AppCtx, member: &UserRow, slug: &str, title: &st
 async fn org_page_access_matrix_and_navigation(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
-    let (_owner, owner_session, _member, member_session, _created) = setup_org(&ctx).await;
+    let (owner, owner_session, member, member_session, _created) = setup_org(&ctx).await;
     let (outsider, outsider_session) = user_and_session(&ctx, "org-outsider").await;
     let _ = outsider;
     let app = ma3_web::router(ctx.clone());
@@ -197,6 +197,19 @@ async fn org_page_access_matrix_and_navigation(pool: PgPool) {
     )
     .await;
     assert_eq!(members.status(), StatusCode::OK);
+    let members_body = text(members).await;
+    for user in [&owner, &member] {
+        assert!(
+            members_body.contains(&user.display_name),
+            "display name missing: {}",
+            user.display_name
+        );
+        assert!(
+            members_body.contains(&user.public_id),
+            "public id missing: {}",
+            user.public_id
+        );
+    }
 
     let flags_member = send(
         &app,

@@ -18,8 +18,7 @@ use serde_json::{Map, Value, json};
 use crate::ids::{new_id, random_hex};
 
 use super::mapping::{
-    V1_EMBEDDING_MODEL, handle_candidate, map_outcome, record_content, slug_candidate,
-    truncate_title,
+    V1_EMBEDDING_MODEL, map_outcome, record_content, slug_candidate, truncate_title,
 };
 use super::source::V1Data;
 
@@ -69,29 +68,28 @@ pub fn build(data: &V1Data, now: DateTime<Utc>) -> Result<Plan> {
         }
     }
 
-    let mut used_handles = HashSet::new();
+    let mut used_public_ids = HashSet::new();
     let mut users = Vec::new();
     for user in &data.users {
-        let mut handle =
-            handle_candidate(&user.display_name).unwrap_or_else(|| format!("u-{}", random_hex(6)));
-        while !used_handles.insert(handle.clone()) {
-            handle = format!("u-{}", random_hex(6));
+        let mut public_id = new_id("u_");
+        while !used_public_ids.insert(public_id.clone()) {
+            public_id = new_id("u_");
         }
         users.push(PlannedUser {
             id: user.id.clone(),
-            handle,
+            public_id,
             display_name: user.display_name.clone(),
             created_at: user.created_at,
         });
     }
     for id in &missing_users {
-        let mut handle = format!("deleted-{}", random_hex(6));
-        while !used_handles.insert(handle.clone()) {
-            handle = format!("deleted-{}", random_hex(6));
+        let mut public_id = new_id("u_");
+        while !used_public_ids.insert(public_id.clone()) {
+            public_id = new_id("u_");
         }
         users.push(PlannedUser {
             id: id.clone(),
-            handle,
+            public_id,
             display_name: "deleted user".to_owned(),
             created_at: now,
         });

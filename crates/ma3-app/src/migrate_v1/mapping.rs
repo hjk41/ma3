@@ -254,14 +254,6 @@ pub fn attestation_note(
     }
 }
 
-/// Normalize a v1 display name into a v2 handle candidate.
-pub fn handle_candidate(display_name: &str) -> Option<String> {
-    let normalized = display_name.trim().to_lowercase();
-    ma3_core::validate::validate_handle(&normalized)
-        .ok()
-        .map(|()| normalized)
-}
-
 /// Slugify a v1 organization name.
 pub fn slug_candidate(name: &str) -> Option<String> {
     let mut slug = String::new();
@@ -372,9 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn handles_and_slugs() {
-        assert_eq!(handle_candidate("Alice_01").as_deref(), Some("alice_01"));
-        assert_eq!(handle_candidate("张三"), None);
+    fn slugs() {
         assert_eq!(slug_candidate("Houdu Team").as_deref(), Some("houdu-team"));
         assert_eq!(slug_candidate("张三"), None);
     }

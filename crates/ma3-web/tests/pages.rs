@@ -207,48 +207,24 @@ async fn selfhost_login_page_is_templated(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn handle_page_renders_and_saves(pool: PgPool) {
+async fn local_login_no_longer_redirects_to_a_handle_page(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
-    let ctx = fixed_ctx(pool);
-    let (_user, session) = user_and_session(&ctx, "handle-page").await;
-    let app = ma3_web::router(ctx.clone());
-    let cookie = cookie(&session);
-
-    let response = send(
-        &app,
-        "GET",
-        "/settings/handle?lang=en-US",
-        Some(&cookie),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = text(response).await;
-    assert!(body.contains("Choose a handle"));
-    assert!(body.contains("name=\"_csrf\""));
+    let mut config = AppConfig::for_tests();
+    config.mode = Mode::SelfHost;
+    let ctx = fixed_ctx(pool).with_config(config);
+    account::create_local_user(&ctx, "alice", "hunter2", "Alice", false)
+        .await
+        .unwrap();
+    let app = ma3_web::router(ctx);
 
     let body = form_body(&[
-        ("_csrf", &session.csrf_token),
-        ("handle", "chosen-handle"),
-        ("next", "/"),
+        ("username", "alice"),
+        ("password", "hunter2"),
+        ("next", "/home"),
     ]);
-    let response = send(
-        &app,
-        "POST",
-        "/settings/handle",
-        Some(&cookie),
-        None,
-        Some(body),
-    )
-    .await;
+    let response = send(&app, "POST", "/auth/local", None, None, Some(body)).await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        account::users::current_handle(&ctx, &_user.id)
-            .await
-            .unwrap(),
-        "chosen-handle"
-    );
+    assert_eq!(response.headers().get("location").unwrap(), "/home");
 }
 
 #[sqlx::test(migrations = false)]

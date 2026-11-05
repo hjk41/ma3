@@ -73,6 +73,11 @@ async fn agent_loop_search_write_attest_get_dedupe(pool: PgPool) {
         .as_array()
         .unwrap();
     assert!(results.iter().any(|hit| hit["id"] == record_id));
+    let hit = results
+        .iter()
+        .find(|hit| hit["id"] == record_id)
+        .expect("written record in search results");
+    assert_eq!(hit["author"], "MCP Tester");
     assert!(content_text(&found).contains(&record_id));
 
     let attested = tools_call(
@@ -103,6 +108,14 @@ async fn agent_loop_search_write_attest_get_dedupe(pool: PgPool) {
     assert_eq!(
         fetched["result"]["structuredContent"]["attestations"]["confirm"],
         1
+    );
+    assert_eq!(
+        fetched["result"]["structuredContent"]["author"],
+        "MCP Tester"
+    );
+    assert_eq!(
+        fetched["result"]["structuredContent"]["attestations"]["recent"][0]["user"],
+        "MCP Tester"
     );
     assert!(content_text(&fetched).contains(TITLE));
 
@@ -247,8 +260,16 @@ async fn renamed_read_only_and_whoami(pool: PgPool) {
     let whoami = tools_call(env.app, &env.key, Some(&session), "ma3_whoami", json!({})).await;
     let whoami = whoami.body.unwrap();
     assert_eq!(
-        whoami["result"]["structuredContent"]["user"]["handle"],
-        "mcp_tester"
+        whoami["result"]["structuredContent"]["user"]["public_id"],
+        "u_mcptester01"
+    );
+    assert_eq!(
+        whoami["result"]["structuredContent"]["user"]["display_name"],
+        "MCP Tester"
+    );
+    assert!(
+        whoami["result"]["structuredContent"]["user"]["handle"].is_null(),
+        "user handle must be gone"
     );
     assert_eq!(
         whoami["result"]["structuredContent"]["credential"]["type"],
@@ -262,7 +283,7 @@ async fn renamed_read_only_and_whoami(pool: PgPool) {
         whoami["result"]["structuredContent"]["server"]["embedding"],
         "ok"
     );
-    assert!(content_text(&whoami).contains("@mcp_tester"));
+    assert!(content_text(&whoami).contains("MCP Tester"));
 }
 
 #[sqlx::test(migrations = false)]

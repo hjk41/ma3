@@ -451,7 +451,7 @@ async fn run_search(
                 superseded_by,
                 derived_from,
             },
-            author: summary.author_handle.clone(),
+            author: summary.author_name.clone(),
             published_at: summary.published_at,
         });
     }

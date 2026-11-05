@@ -59,7 +59,7 @@ pub async fn public_record(ctx: &AppCtx, id: &str) -> AppResult<PublicRecordView
         .outcome
         .parse::<Outcome>()
         .map_err(|error| AppError::Internal(anyhow::anyhow!("bad outcome: {error}")))?;
-    let author = records::author_handle(&ctx.pool, &record.author_id)
+    let author = records::author_name(&ctx.pool, &record.author_id)
         .await?
         .unwrap_or_else(|| "deleted-user".to_owned());
     let counts = attestations::counts(&ctx.pool, id).await?;

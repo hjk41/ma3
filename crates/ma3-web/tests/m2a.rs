@@ -240,12 +240,12 @@ async fn home_shows_records_pending_attestations_reputation_and_last_used(pool: 
     assert!(body.contains("Home pending record"), "{body}");
     assert!(body.contains(&format!("/r/{pending}/publish")), "{body}");
     assert!(body.contains("Home attested record"), "{body}");
-    let witness_handle: String = sqlx::query_scalar("SELECT handle::text FROM users WHERE id = $1")
+    let witness_name: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
         .bind(&witness.id)
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
-    assert!(body.contains(&witness_handle), "{body}");
+    assert!(body.contains(&witness_name), "{body}");
     assert!(body.contains("Reputation"), "{body}");
     assert!(body.contains("Home key"), "{body}");
     assert!(body.contains("2026-11-04 12:00 UTC"), "{body}");
@@ -466,7 +466,7 @@ async fn me_records_paginates_and_home_folds_long_lists(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn profile_updates_handle_rate_limit_and_locale(pool: PgPool) {
+async fn profile_updates_display_name_public_id_and_locale(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
     let ctx = fixed_ctx(pool);
     let (user, session) = user_and_session(&ctx, "profile-update").await;
@@ -496,10 +496,21 @@ async fn profile_updates_handle_rate_limit_and_locale(pool: PgPool) {
         .unwrap();
     assert_eq!(name, "New Display");
 
-    let first = form_body(&[
+    let page = send(&app, "GET", "/settings/profile", Some(&cookie), None, None).await;
+    let html = text(page).await;
+    let public_id: String = sqlx::query_scalar("SELECT public_id FROM users WHERE id = $1")
+        .bind(&user.id)
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap();
+    assert!(html.contains(&public_id), "{html}");
+    assert!(!html.contains("/settings/handle"), "{html}");
+
+    // A display name is not unique and can be changed again immediately.
+    let renamed = form_body(&[
         ("_csrf", csrf),
         ("lang", "en-US"),
-        ("handle", "first-handle"),
+        ("display_name", "Another Display"),
     ]);
     let response = send(
         &app,
@@ -507,40 +518,15 @@ async fn profile_updates_handle_rate_limit_and_locale(pool: PgPool) {
         "/settings/profile",
         Some(&cookie),
         None,
-        Some(first),
+        Some(renamed),
     )
     .await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(
-        account::users::current_handle(&ctx, &user.id)
+        account::users::current_display_name(&ctx, &user.id)
             .await
             .unwrap(),
-        "first-handle"
-    );
-
-    let second = form_body(&[
-        ("_csrf", csrf),
-        ("lang", "en-US"),
-        ("handle", "second-handle"),
-    ]);
-    let response = send(
-        &app,
-        "POST",
-        "/settings/profile",
-        Some(&cookie),
-        None,
-        Some(second),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(response.headers().contains_key("retry-after"));
-    let body = text(response).await;
-    assert!(body.contains("30 days"), "{body}");
-    assert_eq!(
-        account::users::current_handle(&ctx, &user.id)
-            .await
-            .unwrap(),
-        "first-handle"
+        "Another Display"
     );
 
     let locale = form_body(&[("_csrf", csrf), ("lang", "en-US"), ("locale", "en-US")]);

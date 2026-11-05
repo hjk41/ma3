@@ -40,7 +40,7 @@ pub struct AdminOrg {
 /// A member shown on the admin detail page.
 #[derive(Debug, Clone)]
 pub struct AdminMember {
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
     pub role: String,
     pub records: i64,
@@ -140,7 +140,7 @@ pub async fn org_detail(
         .await?
         .into_iter()
         .map(|row| AdminMember {
-            handle: row.handle,
+            public_id: row.public_id,
             display_name: row.display_name,
             role: row.role,
             records: row.records,

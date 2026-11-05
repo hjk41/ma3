@@ -20,7 +20,7 @@ pub struct PageBase {
     pub t: I18n,
     pub lang: &'static str,
     pub csrf: String,
-    pub handle: String,
+    pub display_name: String,
     pub logged_in: bool,
     pub is_admin: bool,
     pub banned: bool,
@@ -39,7 +39,7 @@ impl PageBase {
             t: I18n::load(locale),
             lang: locale.code(),
             csrf: String::new(),
-            handle: String::new(),
+            display_name: String::new(),
             logged_in: false,
             is_admin: false,
             banned: false,
@@ -52,7 +52,7 @@ impl PageBase {
 
     /// Avatar letter for the signed-in user.
     pub fn initial(&self) -> String {
-        self.initial_of(&self.handle)
+        self.initial_of(&self.display_name)
     }
 
     /// First visible character of `name`, upper-cased, for avatar and space icons.
@@ -120,7 +120,7 @@ pub async fn page_base(
     base.logged_in = true;
     base.is_admin = ctx.config.is_platform_admin(actor.user_id());
     base.banned = actor.actor.banned;
-    base.handle = account::users::current_handle(ctx, actor.user_id())
+    base.display_name = account::users::current_display_name(ctx, actor.user_id())
         .await
         .unwrap_or_default();
     base.csrf = session_csrf(ctx, headers).await;

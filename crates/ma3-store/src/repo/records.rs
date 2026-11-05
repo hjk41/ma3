@@ -186,15 +186,15 @@ pub async fn get_in_tx(conn: &mut PgConnection, id: &str) -> Result<Option<Recor
     Ok(row)
 }
 
-/// The author's handle (used in views).
-pub async fn author_handle(pool: &PgPool, user_id: &str) -> Result<Option<String>> {
-    let handle = sqlx::query_scalar!(
-        "SELECT handle::text AS \"handle!\" FROM users WHERE id = $1",
+/// The author's public display name (used in views).
+pub async fn author_name(pool: &PgPool, user_id: &str) -> Result<Option<String>> {
+    let name = sqlx::query_scalar!(
+        "SELECT display_name AS \"display_name!\" FROM users WHERE id = $1",
         user_id,
     )
     .fetch_optional(pool)
     .await?;
-    Ok(handle)
+    Ok(name)
 }
 
 /// Number of records in a space, excluding hidden ones (quota accounting).

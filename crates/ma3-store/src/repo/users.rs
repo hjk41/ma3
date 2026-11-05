@@ -9,20 +9,19 @@ use crate::Result;
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct UserRow {
     pub id: String,
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
     pub email: Option<String>,
     pub locale: String,
     pub default_space_id: Option<String>,
     pub default_space_notice_pending: bool,
-    pub handle_changed_at: Option<DateTime<Utc>>,
     pub banned_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
 const USER_COLUMNS: &str = r#"
-    id, handle::text AS handle, display_name, email, locale, default_space_id,
-    default_space_notice_pending, handle_changed_at, banned_at, created_at
+    id, public_id, display_name, email, locale, default_space_id,
+    default_space_notice_pending, banned_at, created_at
 "#;
 
 /// Find a user by id.
@@ -40,9 +39,9 @@ pub async fn find_by_identity(
     provider: &str,
     subject: &str,
 ) -> Result<Option<UserRow>> {
-    let sql = "SELECT u.id, u.handle::text AS handle, u.display_name, u.email, u.locale, \
+    let sql = "SELECT u.id, u.public_id, u.display_name, u.email, u.locale, \
                u.default_space_id, u.default_space_notice_pending, \
-               u.handle_changed_at, u.banned_at, u.created_at \
+               u.banned_at, u.created_at \
                FROM users u JOIN identities i ON i.user_id = u.id \
                WHERE i.provider = $1 AND i.subject = $2";
     sqlx::query_as::<_, UserRow>(sql)
@@ -52,35 +51,26 @@ pub async fn find_by_identity(
         .await
 }
 
-/// Find a user by handle (case-insensitive because `handle` is `citext`).
-pub async fn find_by_handle(pool: &PgPool, handle: &str) -> Result<Option<UserRow>> {
-    let sql = format!("SELECT {USER_COLUMNS} FROM users WHERE handle = $1::citext");
-    sqlx::query_as::<_, UserRow>(&sql)
-        .bind(handle)
-        .fetch_optional(pool)
-        .await
-}
-
-/// Insert a user. Fails on a duplicate id or handle.
+/// Insert a user. Fails on a duplicate id or public id.
 pub async fn insert(
     pool: &PgPool,
     id: &str,
-    handle: &str,
+    public_id: &str,
     display_name: &str,
     email: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<UserRow> {
     sqlx::query_as::<_, UserRow>(
         r#"
-        INSERT INTO users (id, handle, display_name, email, created_at)
-        VALUES ($1, $2::citext, $3, $4, $5)
-        RETURNING id, handle::text AS handle, display_name, email, locale,
+        INSERT INTO users (id, public_id, display_name, email, created_at)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id, public_id, display_name, email, locale,
                   default_space_id, default_space_notice_pending,
-                  handle_changed_at, banned_at, created_at
+                  banned_at, created_at
         "#,
     )
     .bind(id)
-    .bind(handle)
+    .bind(public_id)
     .bind(display_name)
     .bind(email)
     .bind(now)
@@ -149,23 +139,6 @@ pub async fn default_space_id(pool: &PgPool, user_id: &str) -> Result<Option<Str
         .map(Option::flatten)
 }
 
-/// Change a user's handle and record when it happened.
-pub async fn set_handle(
-    pool: &PgPool,
-    user_id: &str,
-    handle: &str,
-    now: DateTime<Utc>,
-) -> Result<bool> {
-    let result =
-        sqlx::query("UPDATE users SET handle = $2::citext, handle_changed_at = $3 WHERE id = $1")
-            .bind(user_id)
-            .bind(handle)
-            .bind(now)
-            .execute(pool)
-            .await?;
-    Ok(result.rows_affected() == 1)
-}
-
 /// Change a user's display name.
 pub async fn set_display_name(pool: &PgPool, user_id: &str, display_name: &str) -> Result<bool> {
     let result = sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
@@ -228,7 +201,8 @@ pub async fn set_banned(
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct AdminUserRow {
     pub id: String,
-    pub handle: String,
+    pub public_id: String,
+    pub display_name: String,
     pub email: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_active_at: DateTime<Utc>,
@@ -238,7 +212,7 @@ pub struct AdminUserRow {
 }
 
 const ADMIN_USER_COLUMNS: &str = r#"
-    u.id, u.handle::text AS handle, u.email, u.created_at,
+    u.id, u.public_id, u.display_name, u.email, u.created_at,
     GREATEST(
         u.created_at,
         COALESCE((SELECT max(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id), u.created_at),
@@ -252,7 +226,8 @@ const ADMIN_USER_COLUMNS: &str = r#"
     u.banned_at
 "#;
 
-/// Search users by handle, email or id. An empty query lists the newest users.
+/// Search users by display name, email, internal id or public id. An empty
+/// query lists the newest users.
 pub async fn admin_search(pool: &PgPool, query: &str) -> Result<Vec<AdminUserRow>> {
     let pattern = format!("%{}%", query.trim());
     sqlx::query_as::<_, AdminUserRow>(&format!(
@@ -260,9 +235,10 @@ pub async fn admin_search(pool: &PgPool, query: &str) -> Result<Vec<AdminUserRow
         SELECT {ADMIN_USER_COLUMNS}
         FROM users u
         WHERE $1 = '%%'
-           OR u.handle::text ILIKE $1
+           OR u.display_name ILIKE $1
            OR COALESCE(u.email, '') ILIKE $1
            OR u.id = $2
+           OR u.public_id ILIKE $1
         ORDER BY u.created_at DESC, u.id
         LIMIT 100
         "#

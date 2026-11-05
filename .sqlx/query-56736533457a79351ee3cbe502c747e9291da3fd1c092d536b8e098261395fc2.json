@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT handle::text AS \"handle!\" FROM users WHERE id = $1",
+  "query": "SELECT display_name AS \"display_name!\" FROM users WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "handle!",
+        "name": "display_name!",
         "type_info": "Text"
       }
     ],
@@ -15,8 +15,8 @@
       ]
     },
     "nullable": [
-      null
+      false
     ]
   },
-  "hash": "647aa57ae469fb95f52092c527191c5aa8b3e3e2ab3a9067598965562f26b95d"
+  "hash": "56736533457a79351ee3cbe502c747e9291da3fd1c092d536b8e098261395fc2"
 }

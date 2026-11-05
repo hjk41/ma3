@@ -29,23 +29,22 @@
         <div class="field">
           <label for="profile-display-name">{{ base.t.t("profile.display_name") }}</label>
           <input id="profile-display-name" name="display_name" value="{{ display_name }}" maxlength="100">
+          <p class="help">{{ base.t.t("profile.display_name_public_help") }}</p>
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">{{ base.t.t("common.save") }}</button>
         </div>
       </form>
-      <form method="post" action="/settings/profile" class="form">
-        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-        <input type="hidden" name="lang" value="{{ base.lang }}">
-        <div class="field">
-          <label for="profile-handle">{{ base.t.t("auth.handle_label") }}</label>
-          <input id="profile-handle" name="handle" value="{{ handle }}" maxlength="39">
-          <p class="help">{{ base.t.t("profile.handle_help") }}</p>
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">{{ base.t.t("auth.handle_save") }}</button>
-        </div>
-      </form>
+      <dl class="kv">
+        <dt>{{ base.t.t("profile.public_id") }}</dt>
+        <dd>
+          <div class="copy-row">
+            <code>{{ public_id }}</code>
+            <button type="button" class="btn btn-sm" data-copy="{{ public_id }}">{{ base.t.t("common.copy") }}</button>
+          </div>
+          <p class="help">{{ base.t.t("profile.public_id_help") }}</p>
+        </dd>
+      </dl>
     </div>
   </section>
 

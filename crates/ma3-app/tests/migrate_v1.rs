@@ -118,26 +118,30 @@ async fn migrates_the_fixture_end_to_end(pool: PgPool) {
     assert_eq!(report.counts.attestation_events, 8);
     assert_eq!(report.api_keys.migrated, 1);
 
-    // Users, handles and the tombstone.
-    let alice_handle: String =
-        sqlx::query_scalar("SELECT handle FROM users WHERE id = 'user:alice'")
+    // Users, public ids and the tombstone.
+    let alice_public_id: String =
+        sqlx::query_scalar("SELECT public_id FROM users WHERE id = 'user:alice'")
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(alice_handle, "alice_01");
-    let zhang: (String, String) =
-        sqlx::query_as("SELECT handle, display_name FROM users WHERE id = 'user:zhang'")
+    assert!(alice_public_id.starts_with("u_"));
+    let (zhang_public_id, zhang_name): (String, String) =
+        sqlx::query_as("SELECT public_id, display_name FROM users WHERE id = 'user:zhang'")
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(zhang.1, "张三");
-    assert!(zhang.0.starts_with("u-"), "generated handle: {}", zhang.0);
-    let (ghost_handle, ghost_name): (String, String) =
-        sqlx::query_as("SELECT handle, display_name FROM users WHERE id = 'user:ghost'")
+    assert_eq!(zhang_name, "张三");
+    assert!(
+        zhang_public_id.starts_with("u_"),
+        "generated public id: {}",
+        zhang_public_id
+    );
+    let (ghost_public_id, ghost_name): (String, String) =
+        sqlx::query_as("SELECT public_id, display_name FROM users WHERE id = 'user:ghost'")
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert!(ghost_handle.starts_with("deleted-"));
+    assert!(ghost_public_id.starts_with("u_"));
     assert_eq!(ghost_name, "deleted user");
     let identities = count(
         &pool,

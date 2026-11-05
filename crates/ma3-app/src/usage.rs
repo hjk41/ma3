@@ -24,7 +24,8 @@ pub struct ReusedRecord {
 /// A member and their contribution count.
 #[derive(Debug, Clone)]
 pub struct Contributor {
-    pub handle: String,
+    pub public_id: String,
+    pub display_name: String,
     pub count: i64,
 }
 
@@ -76,7 +77,8 @@ pub async fn team_value(ctx: &AppCtx, who: &RequestActor, slug: &str) -> AppResu
         .into_iter()
         .filter(|row| row.count > 0)
         .map(|row| Contributor {
-            handle: row.handle,
+            public_id: row.public_id,
+            display_name: row.display_name,
             count: row.count,
         })
         .collect();

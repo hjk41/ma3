@@ -20,11 +20,11 @@ pub struct AttestationRow {
     pub updated_at: DateTime<Utc>,
 }
 
-/// A recent attestation with the attester's handle.
+/// A recent attestation with the attester's display name.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct RecentAttestation {
     pub user_id: String,
-    pub handle: String,
+    pub display_name: String,
     pub verdict: String,
     pub note: Option<String>,
     pub environment: Value,
@@ -163,7 +163,7 @@ pub async fn recent(pool: &PgPool, record_id: &str, limit: i64) -> Result<Vec<Re
     let rows = sqlx::query_as!(
         RecentAttestation,
         r#"
-        SELECT a.user_id AS "user_id!", u.handle::text AS "handle!", a.verdict AS "verdict!", a.note, a.environment, a.created_at AS "created_at!"
+        SELECT a.user_id AS "user_id!", u.display_name AS "display_name!", a.verdict AS "verdict!", a.note, a.environment, a.created_at AS "created_at!"
         FROM attestations a
         JOIN users u ON u.id = a.user_id
         WHERE a.record_id = $1
@@ -221,7 +221,7 @@ pub async fn received_by_author(
     sqlx::query_as::<_, ReceivedRow>(
         r#"
         SELECT a.record_id, r.title AS record_title, a.verdict,
-               u.handle::text AS attester, a.updated_at AS created_at
+               u.display_name AS attester, a.updated_at AS created_at
         FROM attestations a
         JOIN records r ON r.id = a.record_id
         JOIN spaces s ON s.id = r.space_id

@@ -69,11 +69,11 @@ pub async fn import(
 ) -> Result<ApiKeyResult> {
     for user in &plan.users {
         sqlx::query(
-            "INSERT INTO users (id, handle, display_name, created_at) \
+            "INSERT INTO users (id, public_id, display_name, created_at) \
              VALUES ($1, $2, $3, $4)",
         )
         .bind(&user.id)
-        .bind(&user.handle)
+        .bind(&user.public_id)
         .bind(&user.display_name)
         .bind(user.created_at)
         .execute(&mut *conn)

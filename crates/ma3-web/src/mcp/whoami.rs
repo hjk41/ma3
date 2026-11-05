@@ -22,14 +22,14 @@ pub struct WhoamiCredential {
     #[serde(rename = "type")]
     pub kind: String,
     pub read_only: bool,
-    /// `"all"` or the handles this credential is restricted to.
+    /// `"all"` or the space handles this credential is restricted to.
     pub spaces: Value,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WhoamiUser {
-    pub handle: String,
+    pub public_id: String,
     pub display_name: String,
 }
 
@@ -118,11 +118,11 @@ fn credential_kind(credential: &Credential) -> &'static str {
 /// Build the `ma3_whoami` response for the authenticated caller.
 pub async fn build(ctx: &AppCtx, who: &ma3_app::actor::RequestActor) -> AppResult<WhoamiResponse> {
     let usage = knowledge::usage(ctx, who).await?;
-    let (handle, display_name) = account::profile(ctx, who.user_id())
+    let (public_id, display_name) = account::profile(ctx, who.user_id())
         .await
         .unwrap_or_else(|_| ("unknown".to_owned(), "unknown".to_owned()));
     let user = WhoamiUser {
-        handle,
+        public_id,
         display_name,
     };
 
@@ -201,9 +201,9 @@ pub fn text(response: &WhoamiResponse) -> String {
         })
         .collect::<Vec<_>>();
     let mut line = format!(
-        "@{} ({}) · credential={}{} · writable spaces: {}",
-        response.user.handle,
+        "{} ({}) · credential={}{} · writable spaces: {}",
         response.user.display_name,
+        response.user.public_id,
         response.credential.kind,
         if response.credential.read_only {
             " (read-only)"

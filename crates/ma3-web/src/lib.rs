@@ -26,10 +26,6 @@ pub fn router(ctx: AppCtx) -> Router {
             get(auth::local_form).post(auth::local_submit),
         )
         .route("/auth/logout", post(auth::logout))
-        .route(
-            "/settings/handle",
-            get(auth::handle_form).post(auth::handle_submit),
-        )
         .route("/metrics", get(middleware::metrics::endpoint))
         .merge(oauth::router())
         .merge(mcp::router())

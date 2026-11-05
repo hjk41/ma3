@@ -99,7 +99,8 @@ async fn check_constraints_reject_invalid_rows(pool: PgPool) {
     ma3_store::migrate(&pool).await.unwrap();
 
     sqlx::query(
-        "INSERT INTO users (id, handle, display_name) VALUES ('user:test', 'tester', 'Tester')",
+        "INSERT INTO users (id, public_id, display_name) \
+         VALUES ('user:test', 'u_test0000000', 'Tester')",
     )
     .execute(&pool)
     .await
@@ -336,10 +337,13 @@ async fn default_space_migration_backfills_existing_api_keys(pool: PgPool) {
         .await
         .unwrap();
 
-    sqlx::query("INSERT INTO users (id, handle, display_name) VALUES ('user:old', 'old', 'Old')")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, public_id, display_name) \
+         VALUES ('user:old', 'u_old00000000', 'Old')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO spaces (id, kind, owner_user_id) VALUES ('sp_old', 'personal', 'user:old')",
     )
@@ -406,4 +410,81 @@ async fn claim_kinds_skips_unknown_job_kinds(pool: PgPool) {
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].kind, "only_new_release_knows");
     assert_eq!(all[0].attempts, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn public_id_migration_backfills_unique_ids_and_resets_leaky_display_names(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    // Recreate the pre-0009 shape so the migration file itself can run.
+    sqlx::query(
+        "ALTER TABLE users DROP COLUMN public_id, \
+         ADD COLUMN handle citext NOT NULL UNIQUE, ADD COLUMN handle_changed_at timestamptz",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (id, handle, display_name) in [
+        ("user:email", "emailuser", "person@example.com"),
+        ("user:subject", "subjectuser", "subject-123"),
+        ("user:local", "localuser", "localuser"),
+    ] {
+        sqlx::query("INSERT INTO users (id, handle, display_name) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(handle)
+            .bind(display_name)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO identities (provider, subject, user_id) \
+         VALUES ('authing', 'subject-123', 'user:subject')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO identities (provider, subject, user_id) \
+         VALUES ('local', 'localuser', 'user:local')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::raw_sql(include_str!("../migrations/0009_public_id.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT id, public_id, display_name FROM users ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 3);
+    for (_, public_id, _) in &rows {
+        assert!(public_id.starts_with("u_"), "public id: {public_id}");
+        assert_eq!(public_id.len(), 14);
+    }
+    let handle_columns: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = 'ma3v2' AND table_name = 'users' AND column_name LIKE 'handle%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(handle_columns, 0, "handle columns are dropped");
+    let ids: HashSet<&String> = rows.iter().map(|row| &row.1).collect();
+    assert_eq!(ids.len(), 3, "public ids are unique");
+
+    let by_id: std::collections::HashMap<&str, (&str, &str)> = rows
+        .iter()
+        .map(|(id, public_id, display_name)| {
+            (id.as_str(), (public_id.as_str(), display_name.as_str()))
+        })
+        .collect();
+    assert_eq!(by_id["user:email"].1, by_id["user:email"].0);
+    assert_eq!(by_id["user:subject"].1, by_id["user:subject"].0);
+    assert_eq!(by_id["user:local"].1, "localuser");
 }

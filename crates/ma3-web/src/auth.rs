@@ -1,16 +1,13 @@
-//! Browser login, local accounts and handle setup.
+//! Browser login and local accounts.
 
+use crate::pages::render_login;
 use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ma3_app::account::{self, LoginOutcome};
-use ma3_app::actor::Credential;
 use ma3_app::context::{AppCtx, Mode};
-use ma3_app::error::AppError;
-
-use crate::pages::{render_handle, render_login};
 use rand::RngCore;
 use serde::Deserialize;
 
@@ -57,18 +54,12 @@ fn set_session(response_target: &str, ctx: &AppCtx, session_id: &str) -> Respons
     )
 }
 
-fn authenticated_session(actor: &ma3_app::actor::RequestActor) -> bool {
-    matches!(actor.credential, Credential::Session { .. })
-}
-
 #[derive(Debug, Deserialize)]
 pub struct NextQuery {
     #[serde(default)]
     pub next: Option<String>,
     #[serde(default)]
     pub lang: Option<String>,
-    #[serde(default)]
-    pub updated: Option<String>,
 }
 
 /// `GET /auth/login` — redirect to the configured IdP (or the local form).
@@ -200,11 +191,7 @@ pub async fn callback(
         }
     };
 
-    let target = if outcome.needs_handle {
-        format!("/settings/handle?next={}", encode(&login_state.next))
-    } else {
-        login_state.next
-    };
+    let target = login_state.next;
     redirect_with_cookies(
         &target,
         vec![
@@ -290,12 +277,7 @@ pub async fn local_submit(
                 .into_response();
         }
     };
-    let target = if outcome.needs_handle {
-        format!("/settings/handle?next={}", encode(&next))
-    } else {
-        next
-    };
-    set_session(&target, &ctx, &session.session_id)
+    set_session(&next, &ctx, &session.session_id)
 }
 
 /// `POST /auth/logout` — revoke the session and clear the cookie.
@@ -304,121 +286,4 @@ pub async fn logout(State(ctx): State<AppCtx>, headers: HeaderMap, _auth: AuthCo
         let _ = account::sessions::revoke_session(&ctx, &session_id).await;
     }
     redirect_with_cookies("/", vec![cookies::cleared_session_cookie(&ctx)])
-}
-
-/// `GET /settings/handle` — minimal handle form.
-pub async fn handle_form(
-    State(ctx): State<AppCtx>,
-    headers: HeaderMap,
-    Query(query): Query<NextQuery>,
-    auth: AuthContext,
-) -> Response {
-    let Some(actor) = auth.0 else {
-        let next = format!("/settings/handle?next={}", encode("/"));
-        return Redirect::to(&format!("/auth/login?next={}", encode(&next))).into_response();
-    };
-    if !authenticated_session(&actor) {
-        return (StatusCode::FORBIDDEN, "open this page in a browser session").into_response();
-    }
-    let next = cookies::safe_next(query.next.as_deref());
-    let handle = account::users::current_handle(&ctx, actor.user_id())
-        .await
-        .unwrap_or_default();
-    let temporary = handle.starts_with("u-");
-    let updated = query.updated.as_deref() == Some("1");
-    render_handle(
-        &ctx,
-        &headers,
-        query.lang.as_deref(),
-        &actor,
-        &handle,
-        &next,
-        temporary,
-        updated,
-        None,
-    )
-    .await
-}
-
-#[derive(Debug, Deserialize)]
-pub struct HandleForm {
-    pub handle: String,
-    #[serde(default)]
-    pub next: Option<String>,
-    #[serde(default)]
-    pub lang: Option<String>,
-    #[serde(default, rename = "_csrf")]
-    pub csrf: String,
-}
-
-/// `POST /settings/handle` — validate, rate-limit and save a handle.
-pub async fn handle_submit(
-    State(ctx): State<AppCtx>,
-    headers: HeaderMap,
-    auth: AuthContext,
-    Form(form): Form<HandleForm>,
-) -> Response {
-    let Some(actor) = auth.0 else {
-        return Redirect::to("/auth/login?next=%2Fsettings%2Fhandle").into_response();
-    };
-    if !authenticated_session(&actor) {
-        return (StatusCode::FORBIDDEN, "open this page in a browser session").into_response();
-    }
-    let next = cookies::safe_next(form.next.as_deref());
-    let current = account::users::current_handle(&ctx, actor.user_id())
-        .await
-        .unwrap_or_default();
-    let temporary = current.starts_with("u-");
-
-    match account::set_handle(&ctx, actor.user_id(), &form.handle).await {
-        Ok(()) => {
-            let target = if next == "/" {
-                "/settings/handle?updated=1".to_owned()
-            } else {
-                next
-            };
-            Redirect::to(&target).into_response()
-        }
-        Err(AppError::RateLimited { retry_after_secs }) => {
-            let mut response = (
-                StatusCode::TOO_MANY_REQUESTS,
-                render_handle(
-                    &ctx,
-                    &headers,
-                    form.lang.as_deref(),
-                    &actor,
-                    &form.handle,
-                    &next,
-                    temporary,
-                    false,
-                    Some("auth.handle_rate_limited"),
-                )
-                .await,
-            )
-                .into_response();
-            if let Ok(value) = HeaderValue::from_str(&retry_after_secs.to_string()) {
-                response.headers_mut().insert("retry-after", value);
-            }
-            response
-        }
-        Err(error) => {
-            let key = format!("error.{}", error.code());
-            (
-                StatusCode::BAD_REQUEST,
-                render_handle(
-                    &ctx,
-                    &headers,
-                    form.lang.as_deref(),
-                    &actor,
-                    &form.handle,
-                    &next,
-                    temporary,
-                    false,
-                    Some(&key),
-                )
-                .await,
-            )
-                .into_response()
-        }
-    }
 }

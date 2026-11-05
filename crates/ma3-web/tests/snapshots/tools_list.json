@@ -1541,7 +1541,7 @@
                 "type": "boolean"
               },
               "spaces": {
-                "description": "`\"all\"` or the handles this credential is restricted to."
+                "description": "`\"all\"` or the space handles this credential is restricted to."
               },
               "type": {
                 "description": "`api_key`, `oauth` or `session`.",
@@ -1618,12 +1618,12 @@
               "display_name": {
                 "type": "string"
               },
-              "handle": {
+              "public_id": {
                 "type": "string"
               }
             },
             "required": [
-              "handle",
+              "public_id",
               "display_name"
             ],
             "type": "object"

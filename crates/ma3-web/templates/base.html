@@ -48,7 +48,7 @@
       <div class="sb-foot">
         <span class="avatar">{{ base.initial() }}</span>
         <div class="who">
-          <b>@{{ base.handle }}</b>
+          <b>{{ base.display_name }}</b>
           <span class="locale">
             <a href="?lang=en-US"{% if base.lang == "en-US" %} aria-current="true"{% endif %}>{{ base.t.t("locale.en") }}</a>
             <span aria-hidden="true">/</span>

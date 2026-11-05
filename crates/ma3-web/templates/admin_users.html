@@ -37,7 +37,7 @@
       <table class="table">
         <thead>
           <tr>
-            <th>{{ base.t.t("admin.handle") }}</th>
+            <th>{{ base.t.t("admin.public_id") }}</th>
             <th>{{ base.t.t("admin.email") }}</th>
             <th>{{ base.t.t("admin.created") }}</th>
             <th>{{ base.t.t("admin.last_active") }}</th>
@@ -53,8 +53,11 @@
             <tr>
               <td>
                 <div class="flex">
-                  <span class="avatar avatar-sm">{{ base.initial_of(user.handle) }}</span>
-                  <span class="strong">@{{ user.handle }}</span>
+                  <span class="avatar avatar-sm">{{ base.initial_of(user.display_name) }}</span>
+                  <div class="flex-1">
+                    <span class="strong">{{ user.display_name }}</span>
+                    <span class="tag tag-mono">{{ user.public_id }}</span>
+                  </div>
                 </div>
               </td>
               <td>{{ user.email }}</td>

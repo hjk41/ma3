@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT a.user_id AS \"user_id!\", u.handle::text AS \"handle!\", a.verdict AS \"verdict!\", a.note, a.environment, a.created_at AS \"created_at!\"\n        FROM attestations a\n        JOIN users u ON u.id = a.user_id\n        WHERE a.record_id = $1\n        ORDER BY a.updated_at DESC, a.user_id\n        LIMIT $2\n        ",
+  "query": "\n        SELECT a.user_id AS \"user_id!\", u.display_name AS \"display_name!\", a.verdict AS \"verdict!\", a.note, a.environment, a.created_at AS \"created_at!\"\n        FROM attestations a\n        JOIN users u ON u.id = a.user_id\n        WHERE a.record_id = $1\n        ORDER BY a.updated_at DESC, a.user_id\n        LIMIT $2\n        ",
   "describe": {
     "columns": [
       {
@@ -10,7 +10,7 @@
       },
       {
         "ordinal": 1,
-        "name": "handle!",
+        "name": "display_name!",
         "type_info": "Text"
       },
       {
@@ -42,12 +42,12 @@
     },
     "nullable": [
       false,
-      null,
+      false,
       false,
       true,
       false,
       false
     ]
   },
-  "hash": "a1d56a2036fb82bcff6ac33482df65db3f7c411a9e27dc58a056e307b496399a"
+  "hash": "b322d2f7455c60e1704481700e8b438988b7f180b4b5e100673c9059c5214516"
 }

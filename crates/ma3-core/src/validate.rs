@@ -40,8 +40,8 @@ pub const MAX_LINKS: usize = 20;
 /// Maximum length of a target product name.
 pub const MAX_TARGET_PRODUCT_CHARS: usize = 100;
 
-static HANDLE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9_-]{1,38}$").expect("valid handle regex"));
+static USERNAME_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9_-]{1,38}$").expect("valid username regex"));
 static ORG_SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]{1,38}$").expect("valid slug regex"));
 
@@ -304,18 +304,18 @@ pub fn search_text(content: &ValidatedContent) -> String {
     lines.join("\n")
 }
 
-/// Trim surrounding whitespace and lowercase a handle.
-pub fn normalize_handle(handle: &str) -> String {
-    handle.trim().to_lowercase()
+/// Trim surrounding whitespace and lowercase a local login username.
+pub fn normalize_username(username: &str) -> String {
+    username.trim().to_lowercase()
 }
 
-/// Validate a handle exactly as stored (`^[a-z0-9][a-z0-9_-]{1,38}$`).
-pub fn validate_handle(handle: &str) -> Result<(), FieldError> {
-    if HANDLE_RE.is_match(handle) {
+/// Validate a local login username (`^[a-z0-9][a-z0-9_-]{1,38}$`).
+pub fn validate_username(username: &str) -> Result<(), FieldError> {
+    if USERNAME_RE.is_match(username) {
         Ok(())
     } else {
         Err(FieldError::new(
-            "handle",
+            "username",
             "must match ^[a-z0-9][a-z0-9_-]{1,38}$",
         ))
     }
@@ -667,15 +667,15 @@ mod tests {
     }
 
     #[test]
-    fn handle_and_slug_rules() {
-        assert_eq!(normalize_handle("  Alice_01 "), "alice_01");
-        assert!(validate_handle("alice_01").is_ok());
-        assert!(validate_handle("a1").is_ok());
-        assert!(validate_handle("a").is_err());
-        assert!(validate_handle("Alice").is_err());
-        assert!(validate_handle("1alice").is_ok());
-        assert!(validate_handle(&"x".repeat(39)).is_ok());
-        assert!(validate_handle(&"x".repeat(40)).is_err());
+    fn username_and_slug_rules() {
+        assert_eq!(normalize_username("  Alice_01 "), "alice_01");
+        assert!(validate_username("alice_01").is_ok());
+        assert!(validate_username("a1").is_ok());
+        assert!(validate_username("a").is_err());
+        assert!(validate_username("Alice").is_err());
+        assert!(validate_username("1alice").is_ok());
+        assert!(validate_username(&"x".repeat(39)).is_ok());
+        assert!(validate_username(&"x".repeat(40)).is_err());
         assert!(validate_org_slug("acme-team").is_ok());
         assert!(validate_org_slug("acme_team").is_err());
         assert!(validate_org_slug("Acme").is_err());

@@ -165,7 +165,9 @@ async fn rollup_counts_searches_hits_writes_and_attestations(pool: PgPool) {
         value
             .contributors
             .iter()
-            .any(|person| person.handle == "member1" && person.count == 2)
+            .any(|person| person.display_name == "member1"
+                && person.public_id.starts_with("u_")
+                && person.count == 2)
     );
 }
 
