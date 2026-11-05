@@ -1,0 +1,20 @@
+# Template unit for one blue/green slot. Install at
+# /etc/systemd/system/ma3@.service; the instance is the loopback port.
+# `bluegreen.sh deploy` writes slot_<port>_* state before restarting the unit.
+[Unit]
+Description=ma3 blue/green slot on port %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=RUN_DIR=/opt/ma3_deploy
+ExecStart=/opt/ma3_deploy/bin/run-slot.sh %i
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=30
+User=root
+
+[Install]
+WantedBy=multi-user.target
