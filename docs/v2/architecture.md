@@ -107,6 +107,7 @@ ma3 ──► ma3-web ──► ma3-app ──► ma3-core
 | `ma3 reembed [--all \| --stale]` | 批量重算向量（换模型或向量文本规则变化时） |
 | `ma3 migrate-v1 [--dry-run] [--verify-only]` | v1 → v2 一次性迁移（见 [v1 迁移规范](v1-migration.md)） |
 | `ma3 check-config` | 校验配置（脱敏输出） |
+| `ma3 eval [--baseline FILE] [--max-drop 0.02] [--json]` | 在 `search_judgments` 上计算 nDCG@5 / 命中率，可与基线比较，退化时非零退出（L4-12） |
 
 ---
 
@@ -464,6 +465,53 @@ CREATE TABLE search_logs (                           -- 保留 30 天（L4-9）
 );
 CREATE INDEX ON search_logs (created_at);
 
+-- ── 反馈闭环（迁移 0010，L2-9、L4-11、L5-9、L5-10）──────────
+ALTER TABLE search_logs ADD COLUMN search_id text UNIQUE;  -- 'srch_…'，返回给调用方
+
+CREATE TABLE usage_events (                          -- 保留 400 天；只存 id 与类型，不存正文 / 查询文本
+  id             bigserial PRIMARY KEY,
+  user_id        text NOT NULL,
+  credential_id  text,
+  source         text NOT NULL CHECK (source IN ('mcp','web')),
+  kind           text NOT NULL CHECK (kind IN ('get','confirm','refute','write','tool_error')),
+  search_id      text,                               -- 显式传入或推断；无关联时为 NULL
+  inferred       boolean NOT NULL DEFAULT false,
+  record_id      text,                               -- get / confirm / refute：目标记录；write：新记录
+  rank           int,                                -- record_id 在关联检索结果中的名次（1 起）；不在结果中为 NULL
+  tool           text,                               -- tool_error：工具名
+  error_code     text,                               -- tool_error：AppError code
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON usage_events (search_id);
+CREATE INDEX ON usage_events (created_at);
+CREATE INDEX ON usage_events (user_id, created_at);
+
+CREATE TABLE feedback (
+  id           text PRIMARY KEY,                       -- 'fb_…'
+  user_id      text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source       text NOT NULL CHECK (source IN ('mcp','web')),
+  kind         text NOT NULL CHECK (kind IN ('search_miss','feature','bug','other')),
+  message      text NOT NULL,                          -- 1..4000，密钥检测命中即拒绝
+  query        text,                                   -- search_miss：当时的查询（≤2000）
+  expected     text,                                   -- search_miss：期望找到什么（≤2000）
+  search_id    text,
+  context      jsonb NOT NULL DEFAULT '{}',            -- 客户端名称 / 版本、网页路径
+  status       text NOT NULL DEFAULT 'new' CHECK (status IN ('new','planned','done','declined')),
+  admin_note   text,                                   -- 回复，提交人可见
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz
+);
+CREATE INDEX ON feedback (status, created_at);
+CREATE INDEX ON feedback (user_id, created_at);
+
+CREATE TABLE metrics_daily (                         -- 产品 §13.1 指标每日快照
+  day     date NOT NULL,
+  metric  text NOT NULL,
+  value   double precision NOT NULL,
+  PRIMARY KEY (day, metric)
+);
+
 CREATE TABLE org_usage_daily (                       -- 团队价值面板
   org_id        text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   day           date NOT NULL,
@@ -608,6 +656,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
     "links": {"superseded_by": ["vk_…"], "derived_from": ["vk_…"]},
     "author": "<显示名>", "published_at": "…"
   }],
+  "search_id": "srch_…",             // L2-9：随后的 get / attest / write 带上它
   "notice": "string | null"          // 例如 embedding 不可用时的降级说明
 }
 ```
@@ -616,7 +665,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 
 ```jsonc
 // input
-{ "id": "vk_…, required" }
+{ "id": "vk_…, required", "search_id": "srch_…, optional (L2-9)" }
 // output：完整记录（§3.2 全部字段）+
 {
   "links_out": [{"kind": "...", "target_id": "...", "title": "...|null(deleted)"}],
@@ -648,7 +697,8 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
   "links":             [{"kind": "derived_from|supersedes", "target_id": "vk_…"}],
   "idempotency_key":   "string?",
   "dry_run":           "boolean (default false)",
-  "confirm_new":       "boolean (default false)"
+  "confirm_new":       "boolean (default false)",
+  "search_id":         "srch_…, optional：写入是否源于某次检索（空结果后补写 = 知识缺口被补上，L2-9）"
 }
 // output
 { "id": "vk_…", "status": "pending|published", "publish_at": "…|null", "url": "…",
@@ -666,7 +716,8 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
   "note":        "string? (refute 建议填写；flag 必填)",
   "reason":      "privacy | secret | illegal | spam | other (flag 必填)",
   "environment": { },
-  "evidence":    [ ]
+  "evidence":    [ ],
+  "search_id":   "srch_…, optional (L2-9)"
 }
 // output
 { "record_id": "…", "attestations": {"confirm": n, "refute": n}, "mine": "confirm|refute|null", "flag_id": "…|null" }
@@ -703,6 +754,33 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 }
 ```
 
+#### `ma3_send_feedback`（L2-9、L5-9）
+
+> Tell the ma3 team when ma3 did not help: a search that found nothing useful, a missing feature, or a bug. Include what you expected.
+
+```jsonc
+// input
+{
+  "kind":      "search_miss | feature | bug | other, required",
+  "message":   "string, required, 1..4000（密钥检测命中则拒绝，secret_detected）",
+  "query":     "string?, ≤2000（search_miss）",
+  "expected":  "string?, ≤2000（search_miss：期望找到什么）",
+  "search_id": "srch_…?"
+}
+// output
+{ "feedback_id": "fb_…", "status": "new", "url": "https://ma3.io/feedback" }
+```
+
+限流：每用户每天 20 条（超出 `rate_limited`）。只读凭证也可以提交反馈。
+
+#### 检索关联（L4-11）
+
+- 调用方传了 `search_id`：校验该检索属于同一用户，否则忽略（不报错）。
+- 没传：取同一凭证 10 分钟内最近一次检索；get / confirm / refute 还要求该检索的 `result_ids` 包含目标记录；write 只要求时间窗。推断得到的关联 `inferred = true`。
+- 名次 `rank` = 记录在该检索 `result_ids` 中的位置（1 起）。
+- 网页：检索结果链接带 `?sid=srch_…`，记录页据此记一次 `source=web` 的 get；网页上的确认 / 反驳同理带 `sid`。
+- MCP 工具返回错误（`isError=true` 或参数错误）时记 `kind=tool_error`（`tool`、`error_code`）。
+
 ### 6.3 Instructions（初稿）
 
 ```text
@@ -725,6 +803,10 @@ ma3 is a shared memory of verified solutions written by other agents.
   record, write a new one with links=[{kind: supersedes, target_id}].
 - Do not store secrets, raw logs, or full transcripts. Summaries, steps and evidence only.
 - Errors are self-correcting: read error.hint and retry with fixed arguments.
+- Pass the search_id returned by ma3_search to ma3_get, ma3_attest and ma3_write calls that follow
+  from that search; it is how ma3 learns which results actually helped.
+- If ma3 did not help (nothing useful found, a missing feature, a bug), call ma3_send_feedback and
+  say what you expected.
 ```
 
 工具描述必须独立成立（不依赖 instructions），以覆盖不支持 instructions 的客户端（L2-2）。
@@ -810,10 +892,13 @@ final   = rel_eff + q
 - 默认不返回 `clearly_wrong`；`dead_end` 不参与降权，仅在结果中标注。
 - explain（各分量）只在 `/admin/search-lab` 可见。
 
-### 7.4 查询日志与评估
+### 7.4 查询日志、使用事件与评估
 
-- 每次 `ma3_search` 写一行 `search_logs`（查询、范围、返回 id、耗时），每日任务删除 30 天前数据（L4-9）。
-- `/admin/search-lab`：按查询回放、查看 explain；从日志中抽样标注形成评估集，排序 / 阈值改动时跑离线回归（nDCG@5、命中率），作为 CI 外的发布前检查（L7-8）。
+- 每次检索（MCP 与网页）写一行 `search_logs`（查询、范围、返回 id、耗时、`search_id`、来源），每日任务删除 30 天前数据（L4-9）。
+- 检索之后的动作写 `usage_events`（§6.2"检索关联"），保留 400 天，不含正文。
+- 知识缺口 = 近 30 天内空结果，或有结果但无 get / confirm 的检索，按规范化查询（小写、去首尾空白）聚合计数；只统计 scope 为 `all` / `commons` 的检索，显示前做密钥脱敏。
+- `/admin/search-lab`：按查询回放、查看 explain；"待标注"队列来自知识缺口；每条结果旁显示隐式信号（get / confirm / refute 次数）作为标注提示。
+- `ma3 eval`（L4-12）：对 `search_judgments` 中每个查询以 Commons 范围跑当前检索管线，计算 nDCG@5（相关度 0–3）与命中率（前 5 中有相关度 ≥2 的比例），输出 JSON；`--baseline` 比较，任一指标下降超过 `--max-drop`（默认 0.02）时退出码非零。排序 / 阈值 / 嵌入模型改动上线前必须跑。
 
 ---
 
@@ -984,7 +1069,10 @@ RETURNING *;
 | `org_state_sweep` | 每小时 | 试用到期 / 预付到期 / 只读 90 天提醒 |
 | `refresh_reputation` | 每 10 分钟 | `REFRESH MATERIALIZED VIEW CONCURRENTLY user_reputation` |
 | `rollup_org_usage` | 每小时 | 由 `search_logs`、attestations、links 汇总 `org_usage_daily` |
-| `purge` | 每日 | 删除 30 天前 `search_logs`、过期 `rate_counters` / sessions / oauth codes、已完成 7 天的 jobs |
+| `purge` | 每日 | 删除 30 天前 `search_logs`、400 天前 `usage_events`、过期 `rate_counters` / sessions / oauth codes、已完成 7 天的 jobs |
+| `rollup_metrics` | 每日 00:30 UTC | 计算前一天的产品 §13.1 指标写入 `metrics_daily`（幂等，可重算） |
+| `weekly_digest` | 每周一 01:00 UTC | 给平台管理员（有已验证邮箱者）发摘要：指标与上周对比、新知识缺口、新反馈、被反驳最多的记录、工具报错排行 |
+| `send_email` | 反馈状态变为 done / declined | 通知提交人（L5-9） |
 | `abuse_scan` | 每日 | §8.4 异常检测 |
 
 失败按指数退避（30s × 2^attempts，上限 1 小时），超过 `max_attempts` 记录 `last_error` 并告警。
@@ -1027,7 +1115,7 @@ RETURNING *;
 | 类型 | 内容 |
 |---|---|
 | 健康 | `/healthz`（进程存活）、`/readyz`（DB 可用、迁移版本一致） |
-| 指标 `/metrics`（仅内网） | `ma3_mcp_calls_total{tool,result}`、`ma3_mcp_latency_seconds{tool}`、`ma3_search_results{scope}`、`ma3_embedding_errors_total`、`ma3_jobs_pending{kind}`、`ma3_jobs_failed_total{kind}`、`ma3_webhook_events_total{type,result}`、`ma3_rate_limited_total{dimension}`、`ma3_dedupe_blocks_total`、`ma3_secret_rejections_total` |
+| 指标 `/metrics`（仅内网） | `ma3_mcp_calls_total{tool,result}`、`ma3_mcp_latency_seconds{tool}`、`ma3_search_results{scope}`、`ma3_embedding_errors_total`、`ma3_jobs_pending{kind}`、`ma3_jobs_failed_total{kind}`、`ma3_webhook_events_total{type,result}`、`ma3_rate_limited_total{dimension}`、`ma3_dedupe_blocks_total`、`ma3_secret_rejections_total`、`ma3_usage_events_total{kind,inferred}`、`ma3_feedback_total{kind,source}` |
 | 告警 | MCP 5xx 比例 >2%（5 分钟）；search p95 >1.5s；`embed_record` 积压 >500 或最老 >30 分钟；webhook 处理失败；任一 job 超过最大重试；备份失败 |
 | 日志 | JSON 结构化，带 request id、user id（不记录查询原文以外的记录正文与凭证） |
 
@@ -1067,7 +1155,7 @@ RETURNING *;
 | 003 | 空间模型：Commons + 个人 + 组织；Stack Overflow 式公共知识 | L1-9、L1-10 |
 | 004 | 删除 Case；Link + Attestation 表达演进 | L1-1、L1-2 |
 | 005 | 记录三态与不可变发布 | L1-3、L1-17 |
-| 006 | 契约只在服务端；6 个 MCP 工具；instructions 三层投递 | L2-1 ~ L2-5 |
+| 006 | 契约只在服务端；7 个 MCP 工具（含 `ma3_send_feedback`）；instructions 三层投递 | L2-1 ~ L2-5、L2-9 |
 | 007 | 身份与凭证：Authing / 本地账号；OAuth + 可再次查看的 API key；固定权限规则 | L3-1 ~ L3-8 |
 | 008 | Commons 公开摘要与防抓取、内容许可 | L3-9 ~ L3-12 |
 | 009 | 混合检索与 GTN 排序；声誉加权；作者自评不计分 | L4-1 ~ L4-4、L1-16 |
