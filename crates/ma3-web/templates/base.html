@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
-  <link rel="icon" href="/static/brand.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.svg?v=relay-1" type="image/svg+xml">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   <link rel="stylesheet" href="/static/theme.css">
   <script src="/static/htmx.min.js" defer></script>
@@ -16,7 +16,7 @@
   <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true" tabindex="-1">
   <div class="shell">
     <aside class="sidebar" aria-label="{{ base.t.t("nav.main") }}">
-      <a class="sb-brand" href="/home"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+      <a class="sb-brand" href="/home"><img src="/static/brand.svg?v=relay-1" alt="">{{ base.t.t("app.name") }}</a>
       <form class="sb-search" method="get" action="/search" role="search">
         <span aria-hidden="true">⌕</span>
         <input type="hidden" name="lang" value="{{ base.lang }}">
@@ -66,7 +66,7 @@
     <main class="main">
       <div class="mobilebar">
         <label for="nav-toggle" aria-label="{{ base.t.t("nav.menu") }}">☰</label>
-        <a class="brand" href="/home"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+        <a class="brand" href="/home"><img src="/static/brand.svg?v=relay-1" alt="">{{ base.t.t("app.name") }}</a>
       </div>
       {% if base.banned %}
         <div class="alert alert-error mt-16" role="alert">{{ base.t.t("auth.account_suspended") }}</div>
@@ -77,7 +77,7 @@
 {% else %}
 <body class="site">
   <header class="site-nav">
-    <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}"><img src="/static/brand.svg" alt="">{{ base.t.t("app.name") }}</a>
+    <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}"><img src="/static/brand.svg?v=relay-1" alt="">{{ base.t.t("app.name") }}</a>
     <nav aria-label="{{ base.t.t("nav.main") }}">
       <a href="/connect">{{ base.t.t("nav.connect") }}</a>
       <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>

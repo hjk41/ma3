@@ -256,6 +256,7 @@ async fn static_asset(Path(path): Path<String>) -> Response {
             include_str!("../../static/billing.js"),
         ),
         "brand.svg" => ("image/svg+xml", include_str!("../../static/brand.svg")),
+        "favicon.svg" => ("image/svg+xml", include_str!("../../static/favicon.svg")),
         _ => return (StatusCode::NOT_FOUND, "not found").into_response(),
     };
     (
