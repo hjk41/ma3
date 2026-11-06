@@ -473,8 +473,8 @@ CREATE TABLE usage_events (                          -- 保留 400 天；只存 
   user_id        text NOT NULL,
   credential_id  text,
   source         text NOT NULL CHECK (source IN ('mcp','web')),
-  kind           text NOT NULL CHECK (kind IN ('get','confirm','refute','write','tool_error')),
-  search_id      text,                               -- 显式传入或推断；无关联时为 NULL
+  kind           text NOT NULL CHECK (kind IN ('search','get','confirm','refute','write','tool_error')),
+  search_id      text,                               -- search：本次检索；其余：显式传入或推断，无关联时为 NULL
   inferred       boolean NOT NULL DEFAULT false,
   record_id      text,                               -- get / confirm / refute：目标记录；write：新记录
   rank           int,                                -- record_id 在关联检索结果中的名次（1 起）；不在结果中为 NULL
@@ -895,7 +895,7 @@ final   = rel_eff + q
 ### 7.4 查询日志、使用事件与评估
 
 - 每次检索（MCP 与网页）写一行 `search_logs`（查询、范围、返回 id、耗时、`search_id`、来源），每日任务删除 30 天前数据（L4-9）。
-- 检索之后的动作写 `usage_events`（§6.2"检索关联"），保留 400 天，不含正文。
+- 每次检索同时写一条 `usage_events(kind=search)`（只有 id，用于 400 天内的活跃、留存统计）；检索之后的动作写 `usage_events`（§6.2"检索关联"），不含正文。
 - 知识缺口 = 近 30 天内空结果，或有结果但无 get / confirm 的检索，按规范化查询（小写、去首尾空白）聚合计数；只统计 scope 为 `all` / `commons` 的检索，显示前做密钥脱敏。
 - `/admin/search-lab`：按查询回放、查看 explain；"待标注"队列来自知识缺口；每条结果旁显示隐式信号（get / confirm / refute 次数）作为标注提示。
 - `ma3 eval`（L4-12）：对 `search_judgments` 中每个查询以 Commons 范围跑当前检索管线，计算 nDCG@5（相关度 0–3）与命中率（前 5 中有相关度 ≥2 的比例），输出 JSON；`--baseline` 比较，任一指标下降超过 `--max-drop`（默认 0.02）时退出码非零。排序 / 阈值 / 嵌入模型改动上线前必须跑。
