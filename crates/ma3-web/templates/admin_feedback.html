@@ -68,6 +68,7 @@
             </dl>
           </div>
           <div class="list-side">
+            <p class="small"><a href="/admin/search-lab?feedback={{ item.id }}#issues">{{ base.t.t("admin.lab_issue_create") }}</a></p>
             <form method="post" action="/admin/feedback/{{ item.id }}" class="form">
               <input type="hidden" name="_csrf" value="{{ base.csrf }}">
               <input type="hidden" name="lang" value="{{ base.lang }}">

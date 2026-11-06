@@ -95,9 +95,25 @@ pub async fn knowledge_gaps(
     to: DateTime<Utc>,
     limit: i64,
 ) -> AppResult<Vec<Gap>> {
-    Ok(repo::knowledge_gaps(&ctx.pool, since, to, limit)
-        .await?
-        .into_iter()
+    Ok(gaps_to_view(
+        repo::knowledge_gaps(&ctx.pool, since, to, limit).await?,
+    ))
+}
+
+/// Commons-only knowledge gaps safe for the shared labeling queue.
+pub async fn knowledge_gaps_commons(
+    ctx: &AppCtx,
+    since: DateTime<Utc>,
+    to: DateTime<Utc>,
+    limit: i64,
+) -> AppResult<Vec<Gap>> {
+    Ok(gaps_to_view(
+        repo::knowledge_gaps_commons(&ctx.pool, since, to, limit).await?,
+    ))
+}
+
+fn gaps_to_view(rows: Vec<ma3_store::repo::insights::GapRow>) -> Vec<Gap> {
+    rows.into_iter()
         .map(|row| {
             let (query, _) = secrets::redact(&row.query);
             Gap {
@@ -107,7 +123,7 @@ pub async fn knowledge_gaps(
                 last_seen: row.last_seen,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// A most-refuted Commons record.

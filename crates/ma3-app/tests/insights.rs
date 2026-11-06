@@ -23,7 +23,7 @@ async fn insert_search(
     sqlx::query(
         "INSERT INTO search_logs \
          (user_id, credential_id, query, scope, result_ids, latency_ms, search_id, source, created_at) \
-         VALUES ($1, $2, 'metric fixture', 'all', $3, 5, $4, $5, $6)",
+         VALUES ($1, $2, 'metric fixture', 'commons', $3, 5, $4, $5, $6)",
     )
     .bind(user_id)
     .bind(credential_id)

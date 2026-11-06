@@ -477,11 +477,44 @@ a.pager-page:hover { background: var(--sub); color: var(--fg); text-decoration: 
 .table td .cell-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .card > .table:first-child th:first-child { border-top-left-radius: var(--radius); }
 
+/* Search-lab diagnostics: keep channel/state words on one line inside the
+   existing horizontal scroller instead of squeezing them into one-character
+   columns on mobile. */
+.lab-diagnostic th, .lab-diagnostic td { white-space: nowrap; }
+.lab-diagnostic th:first-child, .lab-diagnostic td:first-child { min-width: 8rem; }
+.lab-diagnostic td.t-title { min-width: 16rem; white-space: normal; }
+
+/* Per-hit grading needs a usable grade selector and a wrapping action cell.
+   The table still scrolls horizontally inside its card rather than expanding
+   the page. */
+.lab-diagnostic td.lab-grading-cell { min-width: 22rem; white-space: normal; }
+.lab-grading { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lab-grading select { width: auto; min-width: 9rem; flex: 0 0 auto; }
+.lab-grading input[name="reason"] {
+  width: auto; min-width: 12rem; flex: 1 1 12rem;
+}
+.lab-grading button { flex: 0 0 auto; }
+
+/* Saved labels keep dates and reasons readable on narrow screens; the card's
+   table-wrap provides the bounded horizontal scroller. */
+.lab-labels th, .lab-labels td { white-space: normal; }
+.lab-labels th:first-child, .lab-labels td:first-child { min-width: 12rem; }
+.lab-labels th:nth-child(2), .lab-labels td:nth-child(2) { min-width: 3.5rem; white-space: nowrap; }
+.lab-labels th:nth-child(3), .lab-labels td:nth-child(3) { min-width: 14rem; }
+.lab-labels th:nth-child(4), .lab-labels td:nth-child(4) { white-space: nowrap; min-width: 8rem; }
+
 /* Definition grid (key → value) */
 .kv { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 8px 18px; margin: 0; font-size: 13.5px; }
 .kv dt { color: var(--mute); }
 .kv dd { margin: 0; min-width: 0; word-break: break-word; }
 .kv-tight { gap: 4px 14px; font-size: 13px; }
+.kv.lab-report-metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lab-report-metadata > div { min-width: 0; }
+.lab-report-metadata .tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .kv.lab-report-metadata { grid-template-columns: minmax(0, 1fr); }
+  #report-detail, #report-comparison, #issues { scroll-margin-top: 64px; }
+}
 
 /* ── forms ──────────────────────────────────────────────── */
 input, select, textarea { font: inherit; color: inherit; }
@@ -855,4 +888,5 @@ progress.progress-acc::-moz-progress-bar { background: var(--acc); }
   .record-head h1 { font-size: 21px; }
   .inline-form { flex-wrap: wrap; }
   .inline-form input:not([type="checkbox"]):not([type="hidden"]) { min-width: 0; flex: 1; }
+  .lab-grading input[name="reason"] { min-width: 12rem; }
 }

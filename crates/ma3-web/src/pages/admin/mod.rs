@@ -13,7 +13,10 @@ pub use feedback::{page as feedback_page, update as update_feedback};
 pub use flags::{dismiss_flag, hide_flag, list_page as flags_page, restore_flag};
 pub use insights::page as insights_page;
 pub use orgs::{detail_page, list_page, save_manual, save_trial};
-pub use search_lab::{judge, page as search_lab_page};
+pub use search_lab::{
+    compare, delete_label, evaluate, experiment, issue, judge, page as search_lab_page, save_case,
+    save_label,
+};
 pub use users::{ban, list_page as users_page, unban};
 
 use axum::http::{HeaderMap, StatusCode};

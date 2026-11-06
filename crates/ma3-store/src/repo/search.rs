@@ -91,6 +91,11 @@ pub async fn vector_channel(
 }
 
 /// Trigram channel using the `<%` word-similarity operator.
+///
+/// `sql_floor` is the absolute threshold used by the `<%` prefilter. The caller
+/// must set it to the experiment's absolute trigram floor; otherwise a lower
+/// application threshold would be tested against a silently higher SQL floor.
+#[allow(clippy::too_many_arguments)]
 pub async fn trigram_channel(
     pool: &PgPool,
     query: &str,
@@ -98,6 +103,7 @@ pub async fn trigram_channel(
     viewer_id: &str,
     tags: Option<&[String]>,
     target_product: Option<&str>,
+    sql_floor: f64,
     limit: i64,
 ) -> Result<Vec<ScoredId>> {
     let mut tx = pool.begin().await?;
@@ -106,7 +112,8 @@ pub async fn trigram_channel(
     sqlx::query("SELECT word_similarity('a', 'a')")
         .execute(&mut *tx)
         .await?;
-    sqlx::query("SET LOCAL pg_trgm.word_similarity_threshold = 0.30")
+    sqlx::query("SELECT set_config('pg_trgm.word_similarity_threshold', $1, true)")
+        .bind(format!("{sql_floor}"))
         .execute(&mut *tx)
         .await?;
 
@@ -135,6 +142,78 @@ pub async fn trigram_channel(
 
     tx.commit().await?;
     Ok(rows)
+}
+
+/// Exact vector cosine score for one already-authorized record.
+///
+/// The search lab calls this with the query embedding that the run actually
+/// used; it never asks the provider for a second embedding.
+pub async fn record_vector_score(
+    pool: &PgPool,
+    record_id: &str,
+    query: &[f32],
+) -> Result<Option<f64>> {
+    let vector = pgvector::Vector::from(query.to_vec());
+    sqlx::query_scalar::<_, f64>(
+        "SELECT (1 - (embedding <=> $1))::float8 FROM records \
+         WHERE id = $2 AND embedding IS NOT NULL",
+    )
+    .bind(vector)
+    .bind(record_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Exact trigram word similarity for one already-authorized record.
+///
+/// This ignores the SQL threshold so the diagnostic can distinguish "below the
+/// floor" from "not returned by the bounded channel query".
+pub async fn record_trigram_score(
+    pool: &PgPool,
+    record_id: &str,
+    query: &str,
+) -> Result<Option<f64>> {
+    sqlx::query_scalar::<_, f64>(
+        "SELECT word_similarity($1, search_text)::float8 FROM records WHERE id = $2",
+    )
+    .bind(query)
+    .bind(record_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Identifier tokens that matched each of `ids`, for diagnostic traces.
+///
+/// Callers pass the already-bounded identifier candidates, so this does not
+/// change which records normal search admits.
+pub async fn identifier_tokens_for(
+    pool: &PgPool,
+    ids: &[String],
+    tokens: &[String],
+) -> Result<std::collections::HashMap<String, Vec<String>>> {
+    if ids.is_empty() || tokens.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows = sqlx::query_as::<_, (String, String)>(
+        r#"
+        SELECT r.id, tok
+        FROM records r
+        CROSS JOIN LATERAL unnest($2::text[]) AS tok
+        WHERE r.id = ANY($1)
+          AND r.search_text ILIKE '%' || tok || '%'
+        ORDER BY r.id, tok
+        "#,
+    )
+    .bind(ids)
+    .bind(tokens)
+    .fetch_all(pool)
+    .await?;
+    let mut matches: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    for (id, token) in rows {
+        matches.entry(id).or_default().push(token);
+    }
+    Ok(matches)
 }
 
 /// Identifier channel: case-insensitive substring match on any token.
@@ -171,6 +250,47 @@ pub async fn identifier_channel(
         tokens,
         limit,
     )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Load summary rows that are still visible to the viewer at metadata load time.
+///
+/// Diagnostic traces use this instead of [`summaries`] so a record whose status
+/// changed after its channel query cannot become visible only in trace output.
+pub async fn summaries_visible(
+    pool: &PgPool,
+    ids: &[String],
+    readable_space_ids: &[String],
+    viewer_id: &str,
+) -> Result<Vec<SummaryRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query_as::<_, SummaryRow>(
+        r#"
+        SELECT r.id AS id, r.space_id AS space_id, s.kind AS space_kind,
+               COALESCE(CASE s.kind
+                   WHEN 'commons' THEN 'Commons'
+                   WHEN 'personal' THEN 'personal'
+                   ELSE o.name
+               END, 'organization') AS space_name,
+               r.author_id AS author_id, u.display_name AS author_name,
+               r.status AS status, r.title AS title, r.summary AS summary,
+               r.outcome AS outcome, r.tags AS tags,
+               r.published_at, r.created_at
+        FROM records r
+        JOIN spaces s ON s.id = r.space_id
+        LEFT JOIN orgs o ON o.id = s.owner_org_id
+        JOIN users u ON u.id = r.author_id
+        WHERE r.id = ANY($1) AND r.space_id = ANY($2)
+          AND (r.status = 'published' OR (r.status = 'pending' AND r.author_id = $3))
+        "#,
+    )
+    .bind(ids)
+    .bind(readable_space_ids)
+    .bind(viewer_id)
     .fetch_all(pool)
     .await?;
     Ok(rows)

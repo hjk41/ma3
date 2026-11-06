@@ -22,8 +22,9 @@ use crate::spaces::{self, ResolvedSpace};
 use super::common;
 use super::events;
 use super::types::{
-    HitLinks, Scope, SearchAttestations, SearchExplanation, SearchHit, SearchOptions,
-    SearchOutcome, SearchParams, SearchResponse, SearchSource, SpaceRef,
+    ChannelCandidateTrace, ChannelState, ChannelTrace, HitLinks, RankedCandidateTrace,
+    RemovalReason, Scope, SearchAttestations, SearchExplanation, SearchHit, SearchOptions,
+    SearchOutcome, SearchParams, SearchResponse, SearchSource, SearchTrace, SpaceRef, TraceChannel,
 };
 
 const CHANNEL_LIMIT: i64 = 100;
@@ -32,6 +33,19 @@ const EMBED_TIMEOUT: Duration = Duration::from_secs(3);
 
 static IDENTIFIER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[A-Za-z0-9_.-]{4,}").expect("valid identifier regex"));
+
+/// How a diagnostic run should obtain its query embedding.
+#[derive(Debug, Clone)]
+pub(crate) enum QueryEmbedding {
+    /// Ask the configured provider (ordinary search behavior).
+    Fresh,
+    /// Reuse both the vector and its availability state, including the original
+    /// timeout/error distinction. A missing vector must never trigger a retry.
+    Reuse {
+        vector: Option<Vec<f32>>,
+        state: ChannelState,
+    },
+}
 
 /// Search readable spaces (MCP origin).
 pub async fn search(
@@ -53,7 +67,9 @@ pub async fn search_with_source(
         source,
         ..SearchOptions::default()
     };
-    Ok(run_search(ctx, who, params, options).await?.response)
+    Ok(run_search(ctx, who, params, options, QueryEmbedding::Fresh)
+        .await?
+        .response)
 }
 
 /// Search and return the ranking breakdown used by `/admin/search-lab`.
@@ -66,7 +82,19 @@ pub async fn search_with_options(
     params: SearchParams,
     options: SearchOptions,
 ) -> AppResult<SearchOutcome> {
-    run_search(ctx, who, params, options).await
+    run_search(ctx, who, params, options, QueryEmbedding::Fresh).await
+}
+
+/// Like [`search_with_options`], but controls whether the query embedding is
+/// computed or reused from a baseline run.
+pub(crate) async fn search_with_embedding(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    params: SearchParams,
+    options: SearchOptions,
+    query_embedding: QueryEmbedding,
+) -> AppResult<SearchOutcome> {
+    run_search(ctx, who, params, options, query_embedding).await
 }
 
 async fn run_search(
@@ -74,15 +102,17 @@ async fn run_search(
     who: &RequestActor,
     params: SearchParams,
     options: SearchOptions,
+    query_embedding: QueryEmbedding,
 ) -> AppResult<SearchOutcome> {
     who.ensure_active()?;
     let started = Instant::now();
     let search_id = ids::new_id("srch_");
     validate_query(&params.query)?;
+    options.retrieval.validate().map_err(AppError::Validation)?;
+    let retrieval = options.retrieval;
     let limit = params.limit.clamp(1, MAX_LIMIT) as usize;
 
-    let mut readable = spaces::readable_spaces(ctx, who).await?;
-    readable = filter_spaces(readable, params.scope, params.space.as_deref())?;
+    let readable = selected_spaces(ctx, who, params.scope, params.space.as_deref()).await?;
     let space_ids: Vec<String> = readable
         .iter()
         .map(|space| space.ctx.id.to_string())
@@ -98,32 +128,74 @@ async fn run_search(
 
     let mut notice: Option<String> = None;
 
-    // Query embedding; failure degrades to lexical + identifiers.
-    let mut query_vector = None;
-    match &ctx.embedder {
-        Some(embedder) => {
-            match tokio::time::timeout(EMBED_TIMEOUT, embedder.embed_query(&params.query)).await {
-                Ok(Ok(vector)) => query_vector = Some(vector),
-                _ => {
-                    notice = Some(
-                        "embedding unavailable; results use keyword and identifier matching only"
-                            .to_owned(),
-                    );
-                }
-            }
-        }
-        None => {
+    // Query embedding; failure degrades to lexical + identifiers. A caller that
+    // supplies a baseline result never re-queries the provider, even when the
+    // baseline was degraded, so comparisons cannot silently diverge.
+    let reused_state = match &query_embedding {
+        QueryEmbedding::Fresh => None,
+        QueryEmbedding::Reuse { state, .. } => Some(*state),
+    };
+    let mut query_vector = match query_embedding {
+        QueryEmbedding::Reuse { vector, .. } if retrieval.vector_enabled => vector,
+        _ => None,
+    };
+    let mut vector_state = if !retrieval.vector_enabled {
+        ChannelState::Disabled
+    } else if let Some(state) = reused_state {
+        if matches!(state, ChannelState::Error | ChannelState::Timeout) {
+            notice = Some(
+                "embedding unavailable; results use keyword and identifier matching only"
+                    .to_owned(),
+            );
+        } else if state == ChannelState::Unconfigured {
             notice = Some(
                 "embedding not configured; results use keyword and identifier matching only"
                     .to_owned(),
             );
         }
+        state
+    } else if ctx.embedder.is_some() {
+        ChannelState::Available
+    } else {
+        ChannelState::Unconfigured
+    };
+    if retrieval.vector_enabled && reused_state.is_none() {
+        match &ctx.embedder {
+            Some(embedder) => {
+                match tokio::time::timeout(EMBED_TIMEOUT, embedder.embed_query(&params.query)).await
+                {
+                    Ok(Ok(vector)) => query_vector = Some(vector),
+                    Ok(Err(_)) => {
+                        vector_state = ChannelState::Error;
+                        notice = Some(
+                            "embedding unavailable; results use keyword and identifier matching only"
+                                .to_owned(),
+                        );
+                    }
+                    Err(_) => {
+                        vector_state = ChannelState::Timeout;
+                        notice = Some(
+                            "embedding unavailable; results use keyword and identifier matching only"
+                                .to_owned(),
+                        );
+                    }
+                }
+            }
+            None => {
+                notice = Some(
+                    "embedding not configured; results use keyword and identifier matching only"
+                        .to_owned(),
+                );
+            }
+        }
     }
 
     let mut vector_ids = Vec::new();
     let mut vector_scores: HashMap<String, f64> = HashMap::new();
+    let mut vector_rows = Vec::new();
+    let mut vector_threshold = None;
     if let Some(vector) = &query_vector {
-        let rows = search_repo::vector_channel(
+        vector_rows = search_repo::vector_channel(
             &ctx.pool,
             vector,
             &space_ids,
@@ -135,52 +207,76 @@ async fn run_search(
         .await?;
         // Absolute + relative gate: an unrelated corpus scores ~0.4 against any
         // query, so a fixed low floor let noise fill every result list.
-        let best = rows.iter().map(|row| row.score).fold(0.0_f64, f64::max);
-        let threshold = ranking::vector_threshold(best);
-        for row in rows.into_iter().filter(|row| row.score >= threshold) {
+        let best = vector_rows
+            .iter()
+            .map(|row| row.score)
+            .fold(0.0_f64, f64::max);
+        let threshold = retrieval.vector_threshold(best);
+        vector_threshold = Some(threshold);
+        for row in vector_rows.iter().filter(|row| row.score >= threshold) {
             vector_scores.insert(row.id.clone(), row.score);
-            vector_ids.push(row.id);
+            vector_ids.push(row.id.clone());
         }
     }
 
-    let trigram_rows = search_repo::trigram_channel(
-        &ctx.pool,
-        &params.query,
-        &space_ids,
-        who.user_id(),
-        tags_opt,
-        target,
-        CHANNEL_LIMIT,
-    )
-    .await?;
+    let (trigram_rows, trigram_state, trigram_min) = if retrieval.trigram_enabled {
+        let rows = search_repo::trigram_channel(
+            &ctx.pool,
+            &params.query,
+            &space_ids,
+            who.user_id(),
+            tags_opt,
+            target,
+            retrieval.trigram_floor,
+            CHANNEL_LIMIT,
+        )
+        .await?;
+        let best_trigram = rows.iter().map(|row| row.score).fold(0.0_f64, f64::max);
+        (
+            rows,
+            ChannelState::Available,
+            Some(retrieval.trigram_threshold(best_trigram)),
+        )
+    } else {
+        (Vec::new(), ChannelState::Disabled, None)
+    };
     let mut keyword_scores: HashMap<String, f64> = HashMap::new();
     let mut trigram_ids: Vec<String> = Vec::new();
-    let best_trigram = trigram_rows
-        .iter()
-        .map(|row| row.score)
-        .fold(0.0_f64, f64::max);
-    let trigram_min = ranking::trigram_threshold(best_trigram);
     for row in trigram_rows
-        .into_iter()
-        .filter(|row| row.score >= trigram_min)
+        .iter()
+        .filter(|row| trigram_min.is_some_and(|threshold| row.score >= threshold))
     {
         keyword_scores.insert(row.id.clone(), row.score);
-        trigram_ids.push(row.id);
+        trigram_ids.push(row.id.clone());
     }
 
     let tokens = identifier_tokens(&params.query);
-    let identifier_rows = search_repo::identifier_channel(
-        &ctx.pool,
-        &tokens,
-        &space_ids,
-        who.user_id(),
-        tags_opt,
-        target,
-        CHANNEL_LIMIT,
-    )
-    .await?;
-    let identifier_hits: HashSet<RecordId> =
-        identifier_rows.into_iter().map(RecordId::new).collect();
+    let identifier_state = if !retrieval.identifier_enabled || tokens.is_empty() {
+        ChannelState::Disabled
+    } else {
+        ChannelState::Available
+    };
+    let identifier_rows = if retrieval.identifier_enabled {
+        search_repo::identifier_channel(
+            &ctx.pool,
+            &tokens,
+            &space_ids,
+            who.user_id(),
+            tags_opt,
+            target,
+            CHANNEL_LIMIT,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    let identifier_hits: HashSet<RecordId> = identifier_rows.iter().map(RecordId::new).collect();
+
+    let identifier_tokens = if options.trace && !identifier_rows.is_empty() && !tokens.is_empty() {
+        search_repo::identifier_tokens_for(&ctx.pool, &identifier_rows, &tokens).await?
+    } else {
+        HashMap::new()
+    };
 
     let channels = vec![
         vector_ids
@@ -193,6 +289,28 @@ async fn run_search(
             .collect::<Vec<_>>(),
     ];
     let fused = ranking::rrf_fuse(&channels, &identifier_hits);
+
+    // Trace mode resolves metadata for every raw candidate (including
+    // below-threshold rows), restricted to the same readable spaces as search.
+    let trace_summaries = if options.trace {
+        let mut candidate_ids: Vec<String> = vector_rows
+            .iter()
+            .map(|row| row.id.clone())
+            .chain(trigram_rows.iter().map(|row| row.id.clone()))
+            .chain(identifier_rows.iter().cloned())
+            .collect();
+        candidate_ids.sort();
+        candidate_ids.dedup();
+        let rows =
+            search_repo::summaries_visible(&ctx.pool, &candidate_ids, &space_ids, who.user_id())
+                .await?;
+        rows.into_iter()
+            .map(|row| (row.id.clone(), row))
+            .collect::<HashMap<_, _>>()
+    } else {
+        HashMap::new()
+    };
+
     if fused.is_empty() {
         if options.record_log {
             log_search(
@@ -207,7 +325,25 @@ async fn run_search(
             .await?;
             events::record_search(ctx, who, &search_id, options.source.as_str()).await;
         }
-        crate::metrics::search_result_count(params.scope.as_str(), 0);
+        if options.record_metrics {
+            crate::metrics::search_result_count(params.scope.as_str(), 0);
+        }
+        let trace = options.trace.then(|| SearchTrace {
+            channels: build_channel_traces(
+                vector_state,
+                &vector_rows,
+                vector_threshold,
+                trigram_state,
+                &trigram_rows,
+                trigram_min,
+                identifier_state,
+                &identifier_rows,
+                &identifier_tokens,
+                &trace_summaries,
+            ),
+            ranked: Vec::new(),
+            final_count: 0,
+        });
         let notice = notice.or_else(|| {
             Some(
                 "no sufficiently relevant records; try other keywords, or solve it and record the \
@@ -222,24 +358,35 @@ async fn run_search(
                 notice,
             },
             explanations: Vec::new(),
+            trace,
+            query_vector,
         });
     }
 
     let fused_ids: Vec<String> = fused.iter().map(|(id, _)| id.to_string()).collect();
-    let summaries = search_repo::summaries(&ctx.pool, &fused_ids, &space_ids).await?;
-    let summary_by_id: HashMap<String, search_repo::SummaryRow> = summaries
-        .into_iter()
-        .map(|row| (row.id.clone(), row))
-        .collect();
+    let summary_by_id: HashMap<String, search_repo::SummaryRow> = if options.trace {
+        trace_summaries
+    } else {
+        search_repo::summaries(&ctx.pool, &fused_ids, &space_ids)
+            .await?
+            .into_iter()
+            .map(|row| (row.id.clone(), row))
+            .collect()
+    };
 
+    let fused_by_id: HashMap<String, f64> = fused
+        .into_iter()
+        .map(|(id, score)| (id.to_string(), score))
+        .collect();
     let attestation_rows = attestations::for_records(&ctx.pool, &fused_ids).await?;
     let mut attester_ids: Vec<String> = attestation_rows
         .iter()
         .map(|row| row.user_id.clone())
         .collect();
-    let author_ids: Vec<String> = summary_by_id
-        .values()
-        .map(|row| row.author_id.clone())
+    let author_ids: Vec<String> = fused_by_id
+        .keys()
+        .filter_map(|id| summary_by_id.get(id))
+        .map(|summary| summary.author_id.clone())
         .collect();
     attester_ids.extend(author_ids.iter().cloned());
     attester_ids.sort();
@@ -250,12 +397,11 @@ async fn run_search(
         .into_iter()
         .collect();
 
-    let fused_by_id: HashMap<String, f64> = fused
-        .into_iter()
-        .map(|(id, score)| (id.to_string(), score))
-        .collect();
-    let mut inputs = Vec::with_capacity(summary_by_id.len());
-    for (id, summary) in &summary_by_id {
+    let mut inputs = Vec::with_capacity(fused_by_id.len());
+    for (id, relevance) in &fused_by_id {
+        let Some(summary) = summary_by_id.get(id) else {
+            continue;
+        };
         let kind = summary
             .space_kind
             .parse::<SpaceKind>()
@@ -280,7 +426,7 @@ async fn run_search(
         }
         inputs.push(RankInput {
             record_id: RecordId::new(id.clone()),
-            relevance: fused_by_id.get(id).copied().unwrap_or(0.0),
+            relevance: *relevance,
             weighted_up,
             weighted_down,
             superseded: superseded.contains(id),
@@ -293,10 +439,11 @@ async fn run_search(
         });
     }
 
-    let ranked = ranking::rank(&inputs, &RankingConfig::default());
-    let mut ranked: Vec<_> = ranked
-        .into_iter()
+    let ranked_all = ranking::rank(&inputs, &RankingConfig::default());
+    let mut ranked: Vec<_> = ranked_all
+        .iter()
         .filter(|result| !result.clearly_wrong)
+        .cloned()
         .collect();
 
     let mut commons_kept = 0i64;
@@ -351,6 +498,54 @@ async fn run_search(
         .iter()
         .map(|result| result.record_id.to_string())
         .collect();
+    let trace = options.trace.then(|| {
+        let final_ranks: HashMap<&str, usize> = ranked
+            .iter()
+            .enumerate()
+            .map(|(index, result)| (result.record_id.as_str(), index + 1))
+            .collect();
+        let ranked_trace = ranked_all
+            .iter()
+            .filter_map(|result| {
+                let id = result.record_id.as_str();
+                let summary = summary_by_id.get(id)?;
+                let rank = final_ranks.get(id).copied();
+                let removal = if result.clearly_wrong {
+                    Some(RemovalReason::ClearlyWrong)
+                } else if rank.is_none() {
+                    Some(RemovalReason::BeyondLimit)
+                } else {
+                    None
+                };
+                Some(RankedCandidateTrace {
+                    record_id: id.to_owned(),
+                    title: summary.title.clone(),
+                    space: summary.space_name.clone(),
+                    status: summary.status.clone(),
+                    rrf: result.relevance,
+                    final_score: result.final_score,
+                    rank,
+                    removal,
+                })
+            })
+            .collect();
+        SearchTrace {
+            channels: build_channel_traces(
+                vector_state,
+                &vector_rows,
+                vector_threshold,
+                trigram_state,
+                &trigram_rows,
+                trigram_min,
+                identifier_state,
+                &identifier_rows,
+                &identifier_tokens,
+                &summary_by_id,
+            ),
+            ranked: ranked_trace,
+            final_count: ranked.len(),
+        }
+    });
     if options.record_log {
         log_search(
             ctx,
@@ -464,7 +659,9 @@ async fn run_search(
         });
     }
 
-    crate::metrics::search_result_count(params.scope.as_str(), results.len());
+    if options.record_metrics {
+        crate::metrics::search_result_count(params.scope.as_str(), results.len());
+    }
     Ok(SearchOutcome {
         response: SearchResponse {
             results,
@@ -472,7 +669,95 @@ async fn run_search(
             notice,
         },
         explanations,
+        trace,
+        query_vector,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_channel_traces(
+    vector_state: ChannelState,
+    vector_rows: &[search_repo::ScoredId],
+    vector_threshold: Option<f64>,
+    trigram_state: ChannelState,
+    trigram_rows: &[search_repo::ScoredId],
+    trigram_threshold: Option<f64>,
+    identifier_state: ChannelState,
+    identifier_rows: &[String],
+    identifier_tokens: &HashMap<String, Vec<String>>,
+    summaries: &HashMap<String, search_repo::SummaryRow>,
+) -> Vec<ChannelTrace> {
+    let scored_candidates = |rows: &[search_repo::ScoredId], threshold: Option<f64>| {
+        rows.iter()
+            .filter_map(|row| {
+                let summary = summaries.get(&row.id)?;
+                Some(ChannelCandidateTrace {
+                    record_id: row.id.clone(),
+                    title: summary.title.clone(),
+                    space: summary.space_name.clone(),
+                    status: summary.status.clone(),
+                    score: Some(row.score),
+                    admitted: threshold.is_some_and(|value| row.score >= value),
+                    tokens: Vec::new(),
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let vector_candidates = scored_candidates(vector_rows, vector_threshold);
+    let trigram_candidates = scored_candidates(trigram_rows, trigram_threshold);
+    let identifier_candidates = identifier_rows
+        .iter()
+        .filter_map(|id| {
+            let summary = summaries.get(id)?;
+            Some(ChannelCandidateTrace {
+                record_id: id.clone(),
+                title: summary.title.clone(),
+                space: summary.space_name.clone(),
+                status: summary.status.clone(),
+                score: None,
+                admitted: true,
+                tokens: identifier_tokens.get(id).cloned().unwrap_or_default(),
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let channel = |channel: TraceChannel,
+                   state: ChannelState,
+                   threshold: Option<f64>,
+                   candidates: Vec<ChannelCandidateTrace>| {
+        let admitted = candidates.iter().filter(|row| row.admitted).count();
+        ChannelTrace {
+            channel,
+            state,
+            threshold,
+            limit: CHANNEL_LIMIT as usize,
+            returned: candidates.len(),
+            admitted,
+            candidates,
+        }
+    };
+
+    vec![
+        channel(
+            TraceChannel::Vector,
+            vector_state,
+            vector_threshold,
+            vector_candidates,
+        ),
+        channel(
+            TraceChannel::Trigram,
+            trigram_state,
+            trigram_threshold,
+            trigram_candidates,
+        ),
+        channel(
+            TraceChannel::Identifier,
+            identifier_state,
+            None,
+            identifier_candidates,
+        ),
+    ]
 }
 
 fn validate_query(query: &str) -> AppResult<()> {
@@ -486,7 +771,7 @@ fn validate_query(query: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn normalize_tags(tags: &[String]) -> Vec<String> {
+pub(crate) fn normalize_tags(tags: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(tags.len());
     for tag in tags {
         let normalized = tag.trim().to_lowercase();
@@ -495,6 +780,20 @@ fn normalize_tags(tags: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Spaces selected by a search scope, derived from the actor's readable spaces.
+///
+/// `/admin/search-lab` uses the same helper so its scope choices and record
+/// inspection cannot drift from normal search.
+pub(crate) async fn selected_spaces(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    scope: Scope,
+    handle: Option<&str>,
+) -> AppResult<Vec<ResolvedSpace>> {
+    let readable = spaces::readable_spaces(ctx, who).await?;
+    filter_spaces(readable, scope, handle)
 }
 
 fn filter_spaces(
@@ -522,7 +821,7 @@ fn filter_spaces(
     Ok(filtered)
 }
 
-fn identifier_tokens(query: &str) -> Vec<String> {
+pub(crate) fn identifier_tokens(query: &str) -> Vec<String> {
     let mut out = Vec::new();
     for matched in IDENTIFIER_RE.find_iter(query) {
         let token = matched.as_str();

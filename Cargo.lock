@@ -1411,6 +1411,7 @@ dependencies = [
  "clap",
  "hex",
  "ma3-app",
+ "ma3-core",
  "ma3-store",
  "ma3-web",
  "serde",

@@ -222,8 +222,30 @@ pub async fn activity_counts(pool: &PgPool, to: DateTime<Utc>) -> Result<Activit
     .await
 }
 
-/// Top normalized Commons/all queries with empty or ineffective results.
+/// Top normalized Commons queries with empty or ineffective results.
+///
+/// Raw query text is shared with operator insights, the weekly digest and the
+/// search-lab queue, so every path is Commons-only (L5-11).
 pub async fn knowledge_gaps(
+    pool: &PgPool,
+    since: DateTime<Utc>,
+    to: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<GapRow>> {
+    knowledge_gaps_filter(pool, since, to, limit).await
+}
+
+/// Alias kept for callers that explicitly request the shared Commons queue.
+pub async fn knowledge_gaps_commons(
+    pool: &PgPool,
+    since: DateTime<Utc>,
+    to: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<GapRow>> {
+    knowledge_gaps_filter(pool, since, to, limit).await
+}
+
+async fn knowledge_gaps_filter(
     pool: &PgPool,
     since: DateTime<Utc>,
     to: DateTime<Utc>,
@@ -238,7 +260,7 @@ pub async fn knowledge_gaps(
                max(l.created_at) AS last_seen
         FROM search_logs l
         WHERE l.created_at >= $1 AND l.created_at < $2
-          AND l.scope IN ('all', 'commons')
+          AND l.scope = 'commons'
           AND lower(trim(l.query)) <> ''
           AND (
               cardinality(l.result_ids) = 0

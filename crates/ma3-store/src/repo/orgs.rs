@@ -158,6 +158,18 @@ pub async fn audit(
     Ok(())
 }
 
+/// Record an administrative audit row inside a transaction.
+pub async fn audit_in_tx(
+    conn: &mut PgConnection,
+    actor_id: &str,
+    action: &str,
+    target: &str,
+    detail: &Value,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    audit_on(conn, actor_id, action, target, detail, now).await
+}
+
 async fn audit_on(
     conn: &mut PgConnection,
     actor_id: &str,

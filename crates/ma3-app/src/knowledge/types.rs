@@ -8,6 +8,8 @@ use ma3_core::model::{
     Evidence, FlagReason, LinkKind, LinkSpec, OrgState, Outcome, RecordContent, RecordStatus,
     SpaceKind, Step, Target, Verdict,
 };
+use ma3_core::ranking;
+use ma3_core::validate::FieldError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -133,17 +135,100 @@ pub struct SearchResponse {
     pub notice: Option<String>,
 }
 
+/// Server-only retrieval settings for one experiment.
+///
+/// The defaults are deliberately exactly the production pipeline constants in
+/// [`ma3_core::ranking`]. MCP never sees this type; only the search lab and
+/// `ma3 eval` opt into a non-default value for one run. Nothing here mutates
+/// global configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RetrievalConfig {
+    pub vector_enabled: bool,
+    pub trigram_enabled: bool,
+    pub identifier_enabled: bool,
+    pub vector_floor: f64,
+    pub vector_relative: f64,
+    pub trigram_floor: f64,
+    pub trigram_relative: f64,
+}
+
+impl Default for RetrievalConfig {
+    fn default() -> Self {
+        Self {
+            vector_enabled: true,
+            trigram_enabled: true,
+            identifier_enabled: true,
+            vector_floor: ranking::VECTOR_FLOOR,
+            vector_relative: ranking::VECTOR_RELATIVE,
+            trigram_floor: ranking::TRIGRAM_FLOOR,
+            trigram_relative: ranking::TRIGRAM_RELATIVE,
+        }
+    }
+}
+
+impl RetrievalConfig {
+    /// Actual vector admission threshold for a query whose best candidate is
+    /// `best`.
+    pub fn vector_threshold(&self, best: f64) -> f64 {
+        self.vector_floor.max(best * self.vector_relative)
+    }
+
+    /// Actual trigram admission threshold for a query whose best candidate is
+    /// `best`.
+    pub fn trigram_threshold(&self, best: f64) -> f64 {
+        self.trigram_floor.max(best * self.trigram_relative)
+    }
+
+    /// Finite values in `[0, 1]`. Absolute and relative thresholds are
+    /// independent: `floor > relative` is a valid fixed-floor-dominant
+    /// experiment, and `relative = 0` intentionally disables the relative
+    /// multiplier. The only unusable configuration is every channel disabled.
+    pub fn validate(&self) -> Result<(), Vec<FieldError>> {
+        let mut errors = Vec::new();
+        for (name, value) in [
+            ("vector_floor", self.vector_floor),
+            ("vector_relative", self.vector_relative),
+            ("trigram_floor", self.trigram_floor),
+            ("trigram_relative", self.trigram_relative),
+        ] {
+            if !value.is_finite() {
+                errors.push(FieldError::new(name, "must be a finite number"));
+            } else if !(0.0..=1.0).contains(&value) {
+                errors.push(FieldError::new(name, "must be between 0 and 1"));
+            }
+        }
+        if !(self.vector_enabled || self.trigram_enabled || self.identifier_enabled) {
+            errors.push(FieldError::new(
+                "channels",
+                "at least one retrieval channel must be enabled",
+            ));
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
 /// Server-only switches for the search use case.
 ///
-/// MCP uses [`SearchOptions::default`], so `explain` never appears on the wire.
+/// MCP uses [`SearchOptions::default`], so none of these fields appear on the
+/// wire.
 #[derive(Debug, Clone, Copy)]
 pub struct SearchOptions {
+    /// Per-run retrieval channels and thresholds (experiments only).
+    pub retrieval: RetrievalConfig,
     /// Return per-hit ranking components (only `/admin/search-lab` asks).
     pub explain: bool,
+    /// Return the bounded channel/ranking trace (only `/admin/search-lab` asks).
+    pub trace: bool,
     /// Write a `search_logs` row.
     pub record_log: bool,
     /// Count returned Commons records against the daily read quota.
     pub consume_quota: bool,
+    /// Observe product search-result metrics (`ma3_search_results`).
+    pub record_metrics: bool,
     /// Where the query came from (query-log `source`).
     pub source: SearchSource,
 }
@@ -151,12 +236,111 @@ pub struct SearchOptions {
 impl Default for SearchOptions {
     fn default() -> Self {
         Self {
+            retrieval: RetrievalConfig::default(),
             explain: false,
+            trace: false,
             record_log: true,
             consume_quota: true,
+            record_metrics: true,
             source: SearchSource::Mcp,
         }
     }
+}
+
+/// Retrieval channel shown in a diagnostic trace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TraceChannel {
+    Vector,
+    Trigram,
+    Identifier,
+}
+
+/// Availability of one retrieval channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelState {
+    Available,
+    /// No embedding provider is configured (vector channel only).
+    Unconfigured,
+    /// The embedding provider did not answer in time.
+    Timeout,
+    /// The embedding provider returned an error.
+    Error,
+    /// The channel was not applicable (for example, no identifier tokens).
+    Disabled,
+}
+
+impl ChannelState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ChannelState::Available => "available",
+            ChannelState::Unconfigured => "unconfigured",
+            ChannelState::Timeout => "timeout",
+            ChannelState::Error => "error",
+            ChannelState::Disabled => "disabled",
+        }
+    }
+}
+
+/// One raw channel candidate, preserved before admission thresholds.
+#[derive(Debug, Clone)]
+pub struct ChannelCandidateTrace {
+    pub record_id: String,
+    pub title: String,
+    pub space: String,
+    pub status: String,
+    pub score: Option<f64>,
+    /// Whether the candidate passed the channel threshold and reached fusion.
+    pub admitted: bool,
+    /// Identifier tokens that matched (identifier channel only).
+    pub tokens: Vec<String>,
+}
+
+/// Bounded trace for one retrieval channel.
+#[derive(Debug, Clone)]
+pub struct ChannelTrace {
+    pub channel: TraceChannel,
+    pub state: ChannelState,
+    /// Actual admission threshold used for this run, when the channel has one.
+    pub threshold: Option<f64>,
+    /// Per-channel row bound requested from the store.
+    pub limit: usize,
+    /// Number of rows returned by the bounded channel query.
+    pub returned: usize,
+    /// Number of those rows admitted to fusion.
+    pub admitted: usize,
+    /// Candidates returned by the channel, before thresholding.
+    pub candidates: Vec<ChannelCandidateTrace>,
+}
+
+/// Why a fused candidate did not reach the response.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemovalReason {
+    /// Removed by the clearly-wrong (superseded / vote) filter.
+    ClearlyWrong,
+    /// Survived ranking but fell beyond the requested result limit.
+    BeyondLimit,
+}
+
+/// One fused/ranked candidate and its final disposition.
+#[derive(Debug, Clone)]
+pub struct RankedCandidateTrace {
+    pub record_id: String,
+    pub title: String,
+    pub space: String,
+    pub status: String,
+    pub rrf: f64,
+    pub final_score: f64,
+    /// 1-based final rank, only when the candidate was returned.
+    pub rank: Option<usize>,
+    pub removal: Option<RemovalReason>,
+}
+
+/// Diagnostic trace for `/admin/search-lab`; never part of an MCP response.
+#[derive(Debug, Clone)]
+pub struct SearchTrace {
+    pub channels: Vec<ChannelTrace>,
+    pub ranked: Vec<RankedCandidateTrace>,
+    pub final_count: usize,
 }
 
 /// One hit's ranking breakdown for `/admin/search-lab`.
@@ -184,11 +368,15 @@ pub struct SearchExplanation {
     pub author_reputation: u32,
 }
 
-/// Search response plus optional explanations.
+/// Search response plus optional server-only diagnostics.
 #[derive(Debug, Clone)]
 pub struct SearchOutcome {
     pub response: SearchResponse,
     pub explanations: Vec<SearchExplanation>,
+    pub trace: Option<SearchTrace>,
+    /// Query embedding actually used by this run. Diagnostic probes must reuse
+    /// it instead of calling the embedding provider again.
+    pub query_vector: Option<Vec<f32>>,
 }
 
 /// Outgoing link on a full record.

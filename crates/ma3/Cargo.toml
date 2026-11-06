@@ -13,6 +13,7 @@ path = "src/main.rs"
 ma3-web = { path = "../ma3-web" }
 ma3-app = { path = "../ma3-app" }
 ma3-store = { path = "../ma3-store" }
+ma3-core = { path = "../ma3-core" }
 anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true

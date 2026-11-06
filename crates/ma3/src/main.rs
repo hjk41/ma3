@@ -32,7 +32,28 @@ enum Command {
         /// Maximum allowed drop of any mean before exiting with code 2.
         #[arg(long, default_value_t = 0.02)]
         max_drop: f64,
-        /// Print the report as JSON.
+        /// Enable the vector channel for this run.
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        vector: bool,
+        /// Enable the trigram channel for this run.
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        trigram: bool,
+        /// Enable the identifier channel for this run.
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        identifier: bool,
+        /// Candidate vector absolute threshold.
+        #[arg(long)]
+        vector_floor: Option<f64>,
+        /// Candidate vector relative threshold.
+        #[arg(long)]
+        vector_relative: Option<f64>,
+        /// Candidate trigram absolute threshold.
+        #[arg(long)]
+        trigram_floor: Option<f64>,
+        /// Candidate trigram relative threshold.
+        #[arg(long)]
+        trigram_relative: Option<f64>,
+        /// Print the report as versioned JSON.
         #[arg(long)]
         json: bool,
     },
@@ -192,10 +213,33 @@ async fn run() -> anyhow::Result<()> {
         Command::Eval {
             baseline,
             max_drop,
+            vector,
+            trigram,
+            identifier,
+            vector_floor,
+            vector_relative,
+            trigram_floor,
+            trigram_relative,
             json,
         } => {
             let config = Config::from_env()?;
-            run_eval(config, baseline, max_drop, json).await
+            let default = ma3_app::knowledge::RetrievalConfig::default();
+            run_eval(
+                config,
+                baseline,
+                max_drop,
+                ma3_app::knowledge::RetrievalConfig {
+                    vector_enabled: vector,
+                    trigram_enabled: trigram,
+                    identifier_enabled: identifier,
+                    vector_floor: vector_floor.unwrap_or(default.vector_floor),
+                    vector_relative: vector_relative.unwrap_or(default.vector_relative),
+                    trigram_floor: trigram_floor.unwrap_or(default.trigram_floor),
+                    trigram_relative: trigram_relative.unwrap_or(default.trigram_relative),
+                },
+                json,
+            )
+            .await
         }
         Command::Reembed { all, stale, batch } => {
             let config = Config::from_env()?;
@@ -215,75 +259,151 @@ async fn run_eval(
     config: Config,
     baseline: Option<std::path::PathBuf>,
     max_drop: f64,
+    retrieval: ma3_app::knowledge::RetrievalConfig,
     json_output: bool,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
-        (0.0..=1.0).contains(&max_drop),
-        "--max-drop must be between 0 and 1"
+        max_drop.is_finite() && (0.0..=1.0).contains(&max_drop),
+        "--max-drop must be a finite number between 0 and 1"
     );
+    retrieval
+        .validate()
+        .map_err(|fields| anyhow::anyhow!("{}", format_fields(&fields)))?;
     let pool = ma3_store::db::connect(&config.database_url, 2).await?;
     let mut ctx = ma3_app::context::AppCtx::new(pool).with_config(config.app_config()?);
     if let Some(embedder) = ma3::server::build_embedder(&config) {
         ctx = ctx.with_embedder(embedder);
     }
-    let report = ma3_app::eval::run(&ctx)
+    let run = ma3_app::eval::run_experiment(&ctx, retrieval)
         .await
-        .map_err(|error| anyhow::anyhow!("{error}"))?;
+        .map_err(|error| anyhow::anyhow!("{}", eval_error(&error)))?;
+    let report = &run.report;
 
     let baseline_report = match &baseline {
         Some(path) => {
             let raw = std::fs::read_to_string(path)
                 .map_err(|error| anyhow::anyhow!("read {}: {error}", path.display()))?;
-            Some(
-                serde_json::from_str::<ma3_app::eval::EvalReport>(&raw)
-                    .map_err(|error| anyhow::anyhow!("parse {}: {error}", path.display()))?,
-            )
+            Some(serde_json::from_str::<ma3_app::eval::EvalRunReport>(&raw).map_err(
+                |error| {
+                    anyhow::anyhow!(
+                        "parse {}: {error}; this is not a versioned report, rebuild the baseline with `ma3 eval --json`",
+                        path.display()
+                    )
+                },
+            )?)
         }
         None => None,
     };
 
+    let metric = |value: Option<f64>| {
+        value
+            .map(|value| format!("{value:.4}"))
+            .unwrap_or_else(|| "-".to_owned())
+    };
+    let flag = |value: Option<bool>| match value {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "-",
+    };
     if json_output {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        println!("{}", serde_json::to_string_pretty(&run)?);
     } else {
+        println!(
+            "format={} generated={} code={} embedder={:?} config={:?}",
+            run.format_version, run.generated_at, run.code_version, run.embedder, run.retrieval
+        );
+        println!(
+            "dataset={} corpus={} stable={} complete={} degraded={}",
+            run.dataset_fingerprint, run.corpus_fingerprint, run.stable, run.complete, run.degraded
+        );
         for row in &report.queries {
             println!(
-                "{}\tnDCG@5={:.4}\thit={}\tjudgments={}",
-                row.query, row.ndcg5, row.hit, row.judgments
+                "{}\texpectation={}\tnDCG@5={}\thit={}\tcoverage={}\tno_match_failure={}\tjudgments={}",
+                row.query,
+                row.expectation,
+                metric(row.ndcg5),
+                flag(row.hit),
+                metric(row.coverage),
+                flag(row.no_match_false_return),
+                row.judgments
             );
         }
         println!(
-            "mean nDCG@5={}\thit rate={}",
-            report
-                .mean_ndcg5
-                .map(|value| format!("{value:.4}"))
-                .unwrap_or_else(|| "-".to_owned()),
-            report
-                .hit_rate
-                .map(|value| format!("{value:.4}"))
-                .unwrap_or_else(|| "-".to_owned())
+            "positive cases={}\tmean nDCG@5={}\thit rate={}\ttop-5 coverage={}",
+            report.positive_cases,
+            metric(report.mean_ndcg5),
+            metric(report.hit_rate),
+            metric(report.top5_coverage)
         );
+        println!(
+            "no-match cases={}\tfalse-return rate={}\tpending cases={}\tneeds review={}",
+            report.no_match_cases,
+            metric(report.no_match_false_return_rate),
+            report.pending_cases,
+            report.needs_review_cases
+        );
+        if report.pending_cases > 0 || report.needs_review_cases > 0 {
+            eprintln!(
+                "warning: {} pending and {} needs-review case(s) were excluded; add labels, explicit expectations, or re-confirm stale records",
+                report.pending_cases, report.needs_review_cases
+            );
+        }
     }
 
     if let Some(baseline_report) = baseline_report {
-        let regressions = ma3_app::eval::regressions(
-            &report,
+        let comparison = ma3_app::eval::compare_runs(
+            &run,
             &baseline_report,
             ma3_app::eval::EvalOptions { max_drop },
         );
-        for regression in &regressions {
-            eprintln!(
-                "regression: {} {:.4} < baseline {:.4} (max drop {:.4})",
-                regression.metric,
-                regression.current.unwrap_or_default(),
-                regression.baseline.unwrap_or_default(),
-                max_drop
-            );
+        for difference in &comparison.expected_differences {
+            eprintln!("expected experiment difference: {difference}");
         }
-        if !regressions.is_empty() {
+        if !comparison.valid {
+            for reason in &comparison.invalid_reasons {
+                eprintln!("invalid comparison: {reason}");
+            }
+            std::process::exit(2);
+        }
+        for regression in &comparison.regressions {
+            let current = regression.current.unwrap_or_default();
+            let baseline = regression.baseline.unwrap_or_default();
+            if regression.higher_is_better {
+                eprintln!(
+                    "regression: {} {:.4} < baseline {:.4} (max drop {:.4})",
+                    regression.metric, current, baseline, max_drop
+                );
+            } else {
+                eprintln!(
+                    "regression: {} {:.4} > baseline {:.4} (max increase {:.4})",
+                    regression.metric, current, baseline, max_drop
+                );
+            }
+        }
+        if !comparison.regressions.is_empty() {
             std::process::exit(2);
         }
     }
     Ok(())
+}
+
+fn format_fields(fields: &[ma3_core::validate::FieldError]) -> String {
+    fields
+        .iter()
+        .map(|field| format!("{}: {}", field.field, field.message))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn eval_error(error: &ma3_app::error::AppError) -> String {
+    match error {
+        ma3_app::error::AppError::Validation(fields) => fields
+            .iter()
+            .map(|field| format!("{}: {}", field.field, field.message))
+            .collect::<Vec<_>>()
+            .join("; "),
+        other => other.to_string(),
+    }
 }
 
 async fn reembed(config: Config, all: bool, batch: usize) -> anyhow::Result<()> {

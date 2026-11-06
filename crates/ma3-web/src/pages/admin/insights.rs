@@ -48,6 +48,7 @@ struct GapView {
     zero: i64,
     last_seen: String,
     href: String,
+    issue_href: String,
 }
 
 #[derive(Debug, Clone)]
@@ -337,6 +338,10 @@ pub async fn page(
         .into_iter()
         .map(|gap| GapView {
             href: format!("/admin/search-lab?q={}", encode_query(&gap.query)),
+            issue_href: format!(
+                "/admin/search-lab?q={}&scope=commons#issues",
+                encode_query(&gap.query)
+            ),
             query: gap.query,
             count: gap.count,
             zero: gap.zero_result_count,

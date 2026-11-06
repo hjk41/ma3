@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{{ base.t.t("admin.search_lab_title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block title %}{{ base.t.t("admin.search_lab_title") }} — {{ base.t.t("app.name") }}
+{% endblock %}
 {% block content %}
 <header class="page-head">
   <h1>{{ base.t.t("admin.search_lab_title") }}</h1>
@@ -22,8 +23,36 @@
         <label class="sr-only" for="admin-search-lab-q">{{ base.t.t("admin.search") }}</label>
         <input id="admin-search-lab-q" name="q" value="{{ query }}" placeholder="{{ base.t.t("admin.search_lab_placeholder") }}">
       </div>
+      <div class="field">
+        <label for="admin-search-lab-scope">{{ base.t.t("admin.lab_scope") }}</label>
+        <select id="admin-search-lab-scope" name="scope">
+          <option value="commons"{% if scope == "commons" %} selected{% endif %}>{{ base.t.t("admin.lab_scope_commons") }}</option>
+          <option value="all"{% if scope == "all" %} selected{% endif %}>{{ base.t.t("admin.lab_scope_all") }}</option>
+          <option value="private"{% if scope == "private" %} selected{% endif %}>{{ base.t.t("admin.lab_scope_private") }}</option>
+          {% for item in spaces %}
+            <option value="{{ item.value }}"{% if item.value == scope %} selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="admin-search-lab-tags">{{ base.t.t("admin.lab_tags") }}</label>
+        <input id="admin-search-lab-tags" name="tags" value="{{ tags }}" placeholder="{{ base.t.t("admin.lab_tags_placeholder") }}">
+      </div>
+      <div class="field">
+        <label for="admin-search-lab-product">{{ base.t.t("admin.lab_product") }}</label>
+        <input id="admin-search-lab-product" name="target_product" value="{{ target_product }}" placeholder="{{ base.t.t("admin.lab_product_placeholder") }}">
+      </div>
+      <div class="field">
+        <label for="admin-search-lab-limit">{{ base.t.t("admin.lab_limit") }}</label>
+        <input id="admin-search-lab-limit" name="limit" type="number" min="1" max="20" value="{{ limit }}">
+      </div>
+      <div class="field field-wide">
+        <label for="admin-search-lab-expected">{{ base.t.t("admin.lab_expected") }}</label>
+        <input id="admin-search-lab-expected" name="expected" value="{{ expected }}" placeholder="{{ base.t.t("admin.lab_expected_placeholder") }}">
+      </div>
       <button type="submit" class="btn btn-sm">{{ base.t.t("admin.search") }}</button>
     </form>
+    <p class="muted small">{{ base.t.t("admin.lab_quota_note") }}</p>
     {% if recent.is_empty() == false %}
       <p class="muted small">{{ base.t.t("admin.replay") }}:
         {% for item in recent %}<a href="{{ item.href }}">{{ item.query }}</a>{% if loop.last == false %} · {% endif %}{% endfor %}
@@ -31,6 +60,498 @@
     {% endif %}
   </div>
 </section>
+
+{% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
+
+{% if has_result %}
+  {% if embedding_notice_key != "" %}
+    <div class="alert alert-warning mt-16">{{ base.t.t(embedding_notice_key) }}</div>
+  {% endif %}
+
+  <section class="card mt-16">
+    <header class="card-head">
+      <h2>{{ base.t.t("admin.lab_pipeline_title") }}</h2>
+      <span class="card-sub">{{ base.t.t("admin.lab_scope_summary") }}: {{ scope_label }}
+        · {{ base.t.t("admin.lab_limit") }} {{ limit }}
+        {% if tags != "" %} · {{ base.t.t("admin.lab_tags") }} {{ tags }}{% endif %}
+        {% if target_product != "" %} · {{ base.t.t("admin.lab_product") }} {{ target_product }}{% endif %}
+      </span>
+    </header>
+    {% if has_trace %}
+      <div class="card-body stack-sm">
+        <p class="muted small">{{ base.t.t("admin.lab_final_count") }}: <strong>{{ trace_final_count }}</strong></p>
+        <p class="muted small">{{ base.t.t("admin.lab_top_n_note") }}</p>
+      </div>
+      {% if channels.is_empty() == false %}
+      <div class="table-wrap">
+        <table class="table lab-diagnostic">
+          <thead>
+            <tr>
+              <th>{{ base.t.t("admin.lab_channel") }}</th>
+              <th>{{ base.t.t("admin.lab_state") }}</th>
+              <th class="num">{{ base.t.t("admin.lab_threshold") }}</th>
+              <th class="num">{{ base.t.t("admin.lab_returned") }}</th>
+              <th class="num">{{ base.t.t("admin.lab_admitted") }}</th>
+              <th class="num">{{ base.t.t("admin.lab_channel_limit") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for channel in channels %}
+              <tr>
+                <td>{{ base.t.t(channel.title_key) }}</td>
+                <td>{{ base.t.t(channel.state_key) }}</td>
+                <td class="num">{{ channel.threshold }}</td>
+                <td class="num">{{ channel.returned }}</td>
+                <td class="num">{{ channel.admitted }}</td>
+                <td class="num">{{ channel.limit }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% for channel in channels %}
+        <details class="disclosure">
+          <summary>{{ base.t.t(channel.title_key) }} · {{ base.t.t(channel.state_key) }}</summary>
+          <div class="disclosure-body">
+            {% if channel.candidates.is_empty() %}
+              <p class="muted small">{{ base.t.t("admin.lab_no_candidates") }}</p>
+            {% else %}
+              <div class="table-wrap">
+                <table class="table lab-diagnostic">
+                  <thead><tr><th>{{ base.t.t("admin.record") }}</th><th>{{ base.t.t("admin.space_kind") }}</th><th>{{ base.t.t("admin.status") }}</th><th class="num">{{ base.t.t("admin.lab_score") }}</th><th>{{ base.t.t("admin.lab_decision") }}</th><th>{{ base.t.t("admin.lab_tokens") }}</th></tr></thead>
+                  <tbody>
+                    {% for candidate in channel.candidates %}
+                      <tr>
+                        <td><a class="t-title" href="/r/{{ candidate.id }}">{{ candidate.title }}</a></td>
+                        <td>{{ candidate.space }}</td>
+                        <td>{{ candidate.status }}</td>
+                        <td class="num">{{ candidate.score }}</td>
+                        <td>{{ base.t.t(candidate.decision_key) }}</td>
+                        <td class="small muted">{{ candidate.tokens }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endif %}
+          </div>
+        </details>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  {% if has_trace && excluded.is_empty() == false %}
+    <section class="card mt-16">
+      <header class="card-head"><h2>{{ base.t.t("admin.lab_excluded_title") }}</h2></header>
+      <div class="table-wrap">
+        <table class="table lab-diagnostic">
+          <thead><tr><th>{{ base.t.t("admin.record") }}</th><th>{{ base.t.t("admin.space_kind") }}</th><th>{{ base.t.t("admin.status") }}</th><th class="num">{{ base.t.t("admin.explain_rrf") }}</th><th class="num">{{ base.t.t("admin.explain_final") }}</th><th>{{ base.t.t("admin.lab_decision") }}</th></tr></thead>
+          <tbody>
+            {% for candidate in excluded %}
+              <tr>
+                <td><a class="t-title" href="/r/{{ candidate.id }}">{{ candidate.title }}</a></td>
+                <td>{{ candidate.space }}</td>
+                <td>{{ candidate.status }}</td>
+                <td class="num">{{ candidate.rrf }}</td>
+                <td class="num">{{ candidate.final_score }}</td>
+                <td>{{ base.t.t(candidate.decision_key) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  {% if has_expected %}
+    <section class="card mt-16">
+      <header class="card-head">
+        <h2>{{ base.t.t("admin.lab_expected_title") }}</h2>
+        <span class="card-sub">{{ expected_view.status }}</span>
+      </header>
+      <div class="card-body stack-sm">
+        <p>
+          <a class="t-title" href="/r/{{ expected_view.record_id }}">{{ expected_view.title }}</a>
+          <span class="muted small">· {{ expected_view.space }} · {{ expected_view.status }}</span>
+        </p>
+        <p><strong>{{ base.t.t("admin.lab_expected_outcome") }}:</strong> {{ base.t.t(expected_view.outcome_key) }}{% if expected_view.rank != "" %} · {{ base.t.t("admin.lab_rank") }} {{ expected_view.rank }}{% endif %}</p>
+        <div class="table-wrap">
+          <table class="table lab-diagnostic">
+            <thead><tr><th>{{ base.t.t("admin.lab_expected_check") }}</th><th>{{ base.t.t("admin.lab_value") }}</th></tr></thead>
+            <tbody>
+              {% for check in expected_view.checks %}
+                <tr><td>{{ base.t.t(check.label_key) }}</td><td class="{% if check.ok %}text-ok{% else %}text-warn{% endif %}">{{ base.t.t(check.value_key) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table class="table lab-diagnostic">
+            <thead><tr><th>{{ base.t.t("admin.lab_channel") }}</th><th>{{ base.t.t("admin.lab_decision") }}</th></tr></thead>
+            <tbody>
+              {% for check in expected_view.channel_checks %}
+                <tr><td>{{ base.t.t(check.label_key) }}</td><td class="{% if check.ok %}text-ok{% else %}text-warn{% endif %}">{{ base.t.t(check.value_key) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if expected_view.identifier_tokens != "" %}
+          <p class="muted small">{{ base.t.t("admin.lab_tokens") }}: {{ expected_view.identifier_tokens }}</p>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="card mt-16">
+    <header class="card-head">
+      <h2>{{ base.t.t("admin.explain_title") }}</h2>
+      {% if labeling_enabled == false %}<span class="card-sub">{{ base.t.t("admin.lab_labeling_commons_only") }}</span>{% endif %}
+    </header>
+    {% if hits.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t(empty_key) }}</span>
+        <span class="small">{{ base.t.t("admin.lab_empty_hint") }}</span>
+      </div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table lab-diagnostic">
+          <thead>
+            <tr>
+              <th>{{ base.t.t("admin.record") }}</th>
+              <th class="num">{{ base.t.t("admin.explain_vector") }}</th>
+              <th class="num">{{ base.t.t("admin.explain_keyword") }}</th>
+              <th class="num">{{ base.t.t("admin.explain_rrf") }}</th>
+              <th>{{ base.t.t("admin.explain_attest") }}</th>
+              <th>{{ base.t.t("admin.explain_q") }}</th>
+              <th class="num">{{ base.t.t("admin.explain_final") }}</th>
+              {% if labeling_enabled %}<th>{{ base.t.t("admin.label_relevance") }}</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for hit in hits %}
+              <tr>
+                <td class="t-title">
+                  <a class="t-title" href="/r/{{ hit.id }}">{{ hit.title }}</a><br>
+                  <span class="muted small">@{{ hit.author }} · {{ hit.space }} · {{ hit.status }}</span> {{ hit.published }}
+                  <div class="small muted">{{ base.t.t("admin.implicit_signals") }}:
+                    <span class="yes">get {{ hit.get_hint }}</span>
+                    <span class="votes"><span class="yes">✓ {{ hit.confirm_hint }}</span> <span class="no">✗ {{ hit.refute_hint }}</span></span>
+                  </div>
+                </td>
+                <td class="num">{{ hit.explanation.vector }}</td>
+                <td class="num">{{ hit.explanation.keyword }}</td>
+                <td class="num">{{ hit.explanation.rrf }}</td>
+                <td>
+                  ↑{{ hit.explanation.weighted_up }} ↓{{ hit.explanation.weighted_down }}
+                  <br><span class="muted small">{{ hit.explanation.label }}</span>
+                  {% if hit.explanation.superseded %}<span class="pill pill-plain pill-bad">{{ base.t.t("admin.superseded") }}</span>{% endif %}
+                  {% if hit.explanation.identifier %}<span class="tag">{{ base.t.t("admin.identifier") }}</span>{% endif %}
+                </td>
+                <td class="small">vote {{ hit.explanation.q_vote }}<br>author {{ hit.explanation.q_author }}<br>private {{ hit.explanation.q_private }}</td>
+                <td class="num">{{ hit.explanation.final_score }}</td>
+                {% if labeling_enabled %}
+                  <td class="lab-grading-cell">
+                    {% if hit.labelable %}
+                      <form method="post" action="/admin/search-lab/judge" class="inline-form lab-grading">
+                        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                        <input type="hidden" name="scope" value="{{ scope }}">
+                        <input type="hidden" name="q" value="{{ query }}">
+                        <input type="hidden" name="query" value="{{ query }}">
+                        <input type="hidden" name="tags" value="{{ tags }}">
+                        <input type="hidden" name="target_product" value="{{ target_product }}">
+                        <input type="hidden" name="limit" value="{{ limit }}">
+                        {% if has_current_case %}<input type="hidden" name="case_id" value="{{ current_case.id }}">{% endif %}
+                        <input type="hidden" name="record_id" value="{{ hit.id }}">
+                        <select name="relevance" aria-label="{{ base.t.t("admin.label_relevance") }}">
+                          <option value=""{% if hit.saved_relevance == "" %} selected{% endif %}>{{ base.t.t("admin.lab_unjudged") }}</option>
+                          <option value="0"{% if hit.saved_relevance == "0" %} selected{% endif %}>0 · {{ base.t.t("admin.lab_relevance_0") }}</option>
+                          <option value="1"{% if hit.saved_relevance == "1" %} selected{% endif %}>1 · {{ base.t.t("admin.lab_relevance_1") }}</option>
+                          <option value="2"{% if hit.saved_relevance == "2" %} selected{% endif %}>2 · {{ base.t.t("admin.lab_relevance_2") }}</option>
+                          <option value="3"{% if hit.saved_relevance == "3" %} selected{% endif %}>3 · {{ base.t.t("admin.lab_relevance_3") }}</option>
+                        </select>
+                        <input name="reason" maxlength="2000" placeholder="{{ base.t.t("admin.lab_reason") }}">
+                        <button type="submit" class="btn btn-sm">{{ base.t.t("common.save") }}</button>
+                      </form>
+                    {% else %}
+                      <span class="muted small">{{ base.t.t("admin.lab_not_labelable") }}</span>
+                    {% endif %}
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+{% endif %}
+
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_eval_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_eval_note") }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    <form method="post" action="/admin/search-lab/evaluate">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      <input type="hidden" name="scope" value="{{ scope }}">
+      <input type="hidden" name="tags" value="{{ tags }}">
+      <input type="hidden" name="target_product" value="{{ target_product }}">
+      <input type="hidden" name="limit" value="{{ limit }}">
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.lab_eval_run") }}</button>
+    </form>
+    {% if has_evaluation %}
+      <div class="kv">
+        <div><dt>{{ base.t.t("admin.lab_eval_positive") }}</dt><dd>{{ evaluation.positive_cases }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_no_match") }}</dt><dd>{{ evaluation.no_match_cases }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_pending") }}</dt><dd>{{ evaluation.pending_cases }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_needs_review") }}</dt><dd>{{ evaluation.needs_review_cases }}</dd></div>
+        <div><dt>nDCG@5</dt><dd>{{ evaluation.mean_ndcg }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_hit") }}</dt><dd>{{ evaluation.hit_rate }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_coverage") }}</dt><dd>{{ evaluation.coverage }}</dd></div>
+        <div><dt>{{ base.t.t("admin.lab_eval_no_match_false") }}</dt><dd>{{ evaluation.no_match_false_rate }}</dd></div>
+      </div>
+      <div class="table-wrap">
+        <table class="table lab-diagnostic">
+          <thead><tr><th>{{ base.t.t("admin.query") }}</th><th>{{ base.t.t("admin.lab_expectation") }}</th><th class="num">nDCG@5</th><th>{{ base.t.t("admin.lab_eval_hit") }}</th><th class="num">{{ base.t.t("admin.lab_eval_coverage") }}</th><th>{{ base.t.t("admin.lab_eval_no_match_false") }}</th><th>{{ base.t.t("admin.lab_eval_results") }}</th></tr></thead>
+          <tbody>
+            {% for row in evaluation_cases %}
+              <tr>
+                <td class="t-title">{{ row.query }}{% if row.critical %} <span class="pill pill-warn">{{ base.t.t("admin.lab_critical") }}</span>{% endif %}<br><span class="muted small">{{ row.case_id }}</span></td>
+                <td>{{ row.expectation_label }}</td>
+                <td class="num">{{ row.ndcg }}</td>
+                <td>{{ row.hit }}</td>
+                <td class="num">{{ row.coverage }}</td>
+                <td>{{ row.no_match_failure }}</td>
+                <td class="small muted">{{ row.results }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if labeling_enabled && (has_current_case || query != "") %}
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_case_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_case_fixed_input") }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    {% if has_current_case == false %}<p class="muted small">{{ base.t.t("admin.lab_case_save_hint") }}</p>{% endif %}
+    {% if has_current_case && current_case.note != "" %}<p class="small"><strong>{{ base.t.t("admin.lab_note") }}:</strong> {{ current_case.note }}</p>{% endif %}
+    <p class="small">
+      <strong>{{ base.t.t("admin.query") }}:</strong> {{ query }}
+      {% if tags != "" %} · <strong>{{ base.t.t("admin.lab_tags") }}:</strong> {{ tags }}{% endif %}
+      {% if target_product != "" %} · <strong>{{ base.t.t("admin.lab_product") }}:</strong> {{ target_product }}{% endif %}
+      · <strong>{{ base.t.t("admin.lab_limit") }}:</strong> {{ limit }}
+    </p>
+    {% if has_current_case && current_case.needs_review %}
+      <div class="alert alert-warning">
+        {{ base.t.t("admin.lab_case_needs_review") }}{% if current_case.review_reason_key != "" %} — {{ base.t.t(current_case.review_reason_key) }}{% endif %}
+      </div>
+    {% endif %}
+    <form method="post" action="/admin/search-lab/case" class="filter-bar">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="query" value="{{ query }}">
+      <input type="hidden" name="scope" value="commons">
+      <input type="hidden" name="tags" value="{{ tags }}">
+      <input type="hidden" name="target_product" value="{{ target_product }}">
+      <input type="hidden" name="limit" value="{{ limit }}">
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_intent") }}</label>
+        <select name="intent">
+          {% for option in intents %}<option value="{{ option.value }}"{% if current_case.intent == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_category") }}</label>
+        <select name="category">
+          {% for option in categories %}<option value="{{ option.value }}"{% if current_case.category == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_expectation") }}</label>
+        <select name="expectation">
+          {% for option in expectations %}<option value="{{ option.value }}"{% if current_case.expectation == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" name="critical" value="1"{% if current_case.critical %} checked{% endif %}> {{ base.t.t("admin.lab_critical") }}</label>
+      <div class="field field-wide">
+        <label>{{ base.t.t("admin.lab_note") }}</label>
+        <input name="note" maxlength="2000" value="{{ current_case.note }}">
+      </div>
+      <button type="submit" class="btn btn-sm">{% if has_current_case %}{{ base.t.t("common.save") }}{% else %}{{ base.t.t("admin.lab_case_save") }}{% endif %}</button>
+    </form>
+  </div>
+  {% if has_current_case %}
+    <div class="table-wrap">
+      <table class="table lab-labels">
+        <thead><tr><th>{{ base.t.t("admin.record") }}</th><th class="num">{{ base.t.t("admin.relevance") }}</th><th>{{ base.t.t("admin.lab_reason") }}</th><th>{{ base.t.t("common.created_at") }}</th><th></th></tr></thead>
+        <tbody>
+          {% for label in current_case.labels %}
+            <tr>
+              <td>{% if label.available %}<a href="/r/{{ label.record_id }}">{{ label.title }}</a>{% else %}<span class="muted">{{ label.title }}</span>{% endif %}{% if label.stale %} <span class="pill pill-bad">{{ base.t.t("admin.lab_stale") }}</span>{% endif %}</td>
+              <td class="num">{{ label.relevance }}</td>
+              <td class="small">{{ label.reason }}</td>
+              <td class="small muted">{{ label.updated }}</td>
+              <td>
+                <form method="post" action="/admin/search-lab/label/delete" class="inline-form">
+                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                  <input type="hidden" name="scope" value="commons">
+                  <input type="hidden" name="q" value="{{ query }}">
+                  <input type="hidden" name="case_id" value="{{ current_case.id }}">
+                  <input type="hidden" name="label_id" value="{{ label.id }}">
+                  <button type="submit" class="btn btn-sm btn-ghost">{{ base.t.t("common.delete") }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if current_case.labels.is_empty() %}<div class="empty"><span class="empty-title">{{ base.t.t("admin.no_judgments") }}</span></div>{% endif %}
+    <div class="card-body stack-sm">
+      <h3>{{ base.t.t("admin.lab_manual_label") }}</h3>
+      <form method="post" action="/admin/search-lab/label" class="filter-bar">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="scope" value="commons">
+        <input type="hidden" name="q" value="{{ query }}">
+        <input type="hidden" name="case_id" value="{{ current_case.id }}">
+        <div class="field field-wide">
+          <label>{{ base.t.t("admin.lab_expected") }}</label>
+          <input name="record" placeholder="{{ base.t.t("admin.lab_expected_placeholder") }}" value="{% if draft_label.case_id == current_case.id %}{{ draft_label.record }}{% endif %}">
+        </div>
+        <div class="field">
+          <label>{{ base.t.t("admin.relevance") }}</label>
+          <select name="relevance" required>
+            <option value=""{% if draft_label.relevance == "" %} selected{% endif %}>{{ base.t.t("admin.lab_unjudged") }}</option>
+            {% for option in relevances %}<option value="{{ option.value }}"{% if draft_label.case_id == current_case.id %}{% if draft_label.relevance == option.value %} selected{% endif %}{% endif %}>{{ option.label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field field-wide">
+          <label>{{ base.t.t("admin.lab_reason") }}</label>
+          <input name="reason" maxlength="2000" value="{% if draft_label.case_id == current_case.id %}{{ draft_label.reason }}{% endif %}">
+        </div>
+        <button type="submit" class="btn btn-sm">{{ base.t.t("admin.lab_add_label") }}</button>
+      </form>
+      <p class="muted small">{{ base.t.t("admin.lab_manual_label_hint") }}</p>
+    </div>
+  {% endif %}
+</section>
+{% else if !labeling_enabled %}
+<section class="card mt-16">
+  <header class="card-head"><h2>{{ base.t.t("admin.lab_case_title") }}</h2></header>
+  <div class="card-body"><p class="muted">{{ base.t.t("admin.lab_labeling_commons_only") }}</p></div>
+</section>
+{% endif %}
+
+{% if labeling_enabled && cases.is_empty() == false %}
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_cases_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_cases_subtitle") }}</span>
+  </header>
+  {% for case in cases %}
+    <details class="disclosure">
+      <summary>{{ case.query }} · {{ case.intent_label }} · {{ case.category_label }} · {{ case.expectation_label }} · {{ case.labels.len() }} {{ base.t.t("admin.judgments") }}{% if case.needs_review %} · {{ base.t.t("admin.lab_needs_review") }}{% endif %}</summary>
+      <div class="disclosure-body stack-sm">
+        <p class="small">
+          {% if case.tags != "" %}<strong>{{ base.t.t("admin.lab_tags") }}:</strong> {{ case.tags }} · {% endif %}
+          {% if case.target_product != "" %}<strong>{{ base.t.t("admin.lab_product") }}:</strong> {{ case.target_product }} · {% endif %}
+          <strong>{{ base.t.t("admin.lab_limit") }}:</strong> {{ case.limit }}
+          · <strong>{{ base.t.t("admin.lab_created_by") }}:</strong> {{ case.created_by }}
+          · {{ case.updated }}
+        </p>
+        {% if case.note != "" %}<p class="small"><strong>{{ base.t.t("admin.lab_note") }}:</strong> {{ case.note }}</p>{% endif %}
+        {% if case.needs_review %}
+          <div class="alert alert-warning">{{ base.t.t("admin.lab_case_needs_review") }}{% if case.review_reason_key != "" %} — {{ base.t.t(case.review_reason_key) }}{% endif %}</div>
+        {% endif %}
+        <form method="post" action="/admin/search-lab/case" class="filter-bar">
+          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+          <input type="hidden" name="query" value="{{ case.query }}">
+          <input type="hidden" name="scope" value="commons">
+          <input type="hidden" name="tags" value="{{ case.tags }}">
+          <input type="hidden" name="target_product" value="{{ case.target_product }}">
+          <input type="hidden" name="limit" value="{{ case.limit }}">
+          <div class="field">
+            <label>{{ base.t.t("admin.lab_intent") }}</label>
+            <select name="intent">
+              {% for option in intents %}<option value="{{ option.value }}"{% if case.intent == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label>{{ base.t.t("admin.lab_category") }}</label>
+            <select name="category">
+              {% for option in categories %}<option value="{{ option.value }}"{% if case.category == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label>{{ base.t.t("admin.lab_expectation") }}</label>
+            <select name="expectation">
+              {% for option in expectations %}<option value="{{ option.value }}"{% if case.expectation == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <label class="check"><input type="checkbox" name="critical" value="1"{% if case.critical %} checked{% endif %}> {{ base.t.t("admin.lab_critical") }}</label>
+          <div class="field field-wide">
+            <label>{{ base.t.t("admin.lab_note") }}</label>
+            <input name="note" maxlength="2000" value="{{ case.note }}">
+          </div>
+          <button type="submit" class="btn btn-sm">{{ base.t.t("common.save") }}</button>
+        </form>
+        <div class="table-wrap">
+          <table class="table lab-labels">
+            <thead><tr><th>{{ base.t.t("admin.record") }}</th><th class="num">{{ base.t.t("admin.relevance") }}</th><th>{{ base.t.t("admin.lab_reason") }}</th><th></th></tr></thead>
+            <tbody>
+              {% for label in case.labels %}
+                <tr>
+                  <td>{% if label.available %}<a href="/r/{{ label.record_id }}">{{ label.title }}</a>{% else %}<span class="muted">{{ label.title }}</span>{% endif %}{% if label.stale %} <span class="pill pill-bad">{{ base.t.t("admin.lab_stale") }}</span>{% endif %}</td>
+                  <td class="num">{{ label.relevance }}</td>
+                  <td class="small">{{ label.reason }}</td>
+                  <td>
+                    <form method="post" action="/admin/search-lab/label/delete" class="inline-form">
+                      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+                      <input type="hidden" name="scope" value="commons">
+                      <input type="hidden" name="case_id" value="{{ case.id }}">
+                      <input type="hidden" name="label_id" value="{{ label.id }}">
+                      <button type="submit" class="btn btn-sm btn-ghost">{{ base.t.t("common.delete") }}</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <form method="post" action="/admin/search-lab/label" class="filter-bar">
+          <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+          <input type="hidden" name="scope" value="commons">
+          <input type="hidden" name="case_id" value="{{ case.id }}">
+          <div class="field field-wide">
+            <label>{{ base.t.t("admin.lab_expected") }}</label>
+            <input name="record" placeholder="{{ base.t.t("admin.lab_expected_placeholder") }}">
+          </div>
+          <div class="field">
+            <label>{{ base.t.t("admin.relevance") }}</label>
+            <select name="relevance" required>
+              <option value="" selected>{{ base.t.t("admin.lab_unjudged") }}</option>
+              {% for option in relevances %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field field-wide">
+            <label>{{ base.t.t("admin.lab_reason") }}</label>
+            <input name="reason" maxlength="2000">
+          </div>
+          <button type="submit" class="btn btn-sm">{{ base.t.t("admin.lab_add_label") }}</button>
+        </form>
+      </div>
+    </details>
+  {% endfor %}
+</section>
+{% endif %}
 
 <section class="card mt-16">
   <header class="card-head">
@@ -53,67 +574,128 @@
   {% endif %}
 </section>
 
-{% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
-{% if notice != "" %}<div class="alert alert-warning mt-16">{{ notice }}</div>{% endif %}
-
-{% if has_result %}
 <section class="card mt-16">
-  <header class="card-head"><h2>{{ base.t.t("admin.explain_title") }}</h2></header>
-  {% if hits.is_empty() %}
-    <div class="empty">
-      <span class="empty-title">{{ base.t.t("admin.no_hits") }}</span>
-    </div>
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_compare_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_compare_note") }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    <p class="muted small">{{ base.t.t("admin.lab_current_config") }}:
+      {{ base.t.t("admin.lab_channel_vector") }} {{ current_retrieval.vector_floor }}/{{ current_retrieval.vector_relative }} ·
+      {{ base.t.t("admin.lab_channel_trigram") }} {{ current_retrieval.trigram_floor }}/{{ current_retrieval.trigram_relative }}
+    </p>
+    <form method="post" action="/admin/search-lab/compare" class="filter-bar">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      <input type="hidden" name="scope" value="{{ scope }}">
+      <input type="hidden" name="tags" value="{{ tags }}">
+      <input type="hidden" name="target_product" value="{{ target_product }}">
+      <input type="hidden" name="limit" value="{{ limit }}">
+      <label class="check"><input type="checkbox" name="vector_enabled" value="1"{% if candidate_retrieval.vector_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_vector") }}</label>
+      <label class="check"><input type="checkbox" name="trigram_enabled" value="1"{% if candidate_retrieval.trigram_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_trigram") }}</label>
+      <label class="check"><input type="checkbox" name="identifier_enabled" value="1"{% if candidate_retrieval.identifier_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_identifier") }}</label>
+      <div class="field"><label>{{ base.t.t("admin.lab_vector_floor") }}</label><input name="vector_floor" value="{{ candidate_retrieval.vector_floor }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_vector_relative") }}</label><input name="vector_relative" value="{{ candidate_retrieval.vector_relative }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_trigram_floor") }}</label><input name="trigram_floor" value="{{ candidate_retrieval.trigram_floor }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_trigram_relative") }}</label><input name="trigram_relative" value="{{ candidate_retrieval.trigram_relative }}"></div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.lab_compare_run") }}</button>
+    </form>
+    {% if has_single_comparison %}
+      <p class="small"><strong>{{ base.t.t("admin.lab_compare_candidate") }}:</strong>
+        {{ base.t.t("admin.lab_channel_vector") }} {% if single_comparison.after.vector_enabled %}{{ base.t.t("admin.lab_state_available") }}{% else %}{{ base.t.t("admin.lab_state_disabled") }}{% endif %} {{ single_comparison.after.vector_floor }}/{{ single_comparison.after.vector_relative }} ·
+        {{ base.t.t("admin.lab_channel_trigram") }} {% if single_comparison.after.trigram_enabled %}{{ base.t.t("admin.lab_state_available") }}{% else %}{{ base.t.t("admin.lab_state_disabled") }}{% endif %} {{ single_comparison.after.trigram_floor }}/{{ single_comparison.after.trigram_relative }}
+      </p>
+      <div class="table-wrap">
+        <table class="table lab-diagnostic">
+          <thead><tr><th>{{ base.t.t("admin.lab_channel") }}</th><th>{{ base.t.t("admin.lab_before") }}</th><th>{{ base.t.t("admin.lab_after") }}</th><th class="num">{{ base.t.t("admin.lab_threshold") }}</th><th class="num">{{ base.t.t("admin.lab_returned") }}</th><th class="num">{{ base.t.t("admin.lab_admitted") }}</th><th>{{ base.t.t("admin.lab_newly_admitted") }}</th><th>{{ base.t.t("admin.lab_no_longer_admitted") }}</th></tr></thead>
+          <tbody>
+            {% for channel in single_comparison.channels %}
+              <tr>
+                <td>{{ base.t.t(channel.title_key) }}</td>
+                <td>{{ base.t.t(channel.before_state) }}</td>
+                <td>{{ base.t.t(channel.after_state) }}</td>
+                <td class="num">{{ channel.before_threshold }} → {{ channel.after_threshold }}</td>
+                <td class="num">{{ channel.before_returned }} → {{ channel.after_returned }}</td>
+                <td class="num">{{ channel.before_admitted }} → {{ channel.after_admitted }}</td>
+                <td class="small">{{ channel.newly_admitted }}</td>
+                <td class="small">{{ channel.no_longer_admitted }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="grid-halves">
+        <div>
+          <h3>{{ base.t.t("admin.lab_entered") }}</h3>
+          {% if single_comparison.entered.is_empty() %}<p class="muted small">—</p>{% else %}
+            <ul class="list">{% for row in single_comparison.entered %}<li>{{ row.title }}{% if row.record_id != "" %} <span class="tag tag-mono">{{ row.record_id }}</span>{% endif %} · {{ row.before }} → {{ row.after }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+        <div>
+          <h3>{{ base.t.t("admin.lab_exited") }}</h3>
+          {% if single_comparison.exited.is_empty() %}<p class="muted small">—</p>{% else %}
+            <ul class="list">{% for row in single_comparison.exited %}<li>{{ row.title }}{% if row.record_id != "" %} <span class="tag tag-mono">{{ row.record_id }}</span>{% endif %} · {{ row.before }} → {{ row.after }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+      </div>
+      <h3>{{ base.t.t("admin.lab_moved") }}</h3>
+      {% if single_comparison.moved.is_empty() %}<p class="muted small">—</p>{% else %}
+        <ul class="list">{% for row in single_comparison.moved %}<li>{{ row.title }}{% if row.record_id != "" %} <span class="tag tag-mono">{{ row.record_id }}</span>{% endif %} · {{ row.before }} → {{ row.after }}</li>{% endfor %}</ul>
+      {% endif %}
+    {% endif %}
+  </div>
+</section>
+
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_experiment_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_experiment_note") }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    <p class="muted small">{{ base.t.t("admin.lab_current_config") }}:
+      {{ base.t.t("admin.lab_channel_vector") }} {{ current_retrieval.vector_floor }}/{{ current_retrieval.vector_relative }} ·
+      {{ base.t.t("admin.lab_channel_trigram") }} {{ current_retrieval.trigram_floor }}/{{ current_retrieval.trigram_relative }}
+    </p>
+    {% if experiment_notice != "" %}<div class="alert alert-warning">{{ experiment_notice }}</div>{% endif %}
+    <form method="post" action="/admin/search-lab/experiment" class="filter-bar">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <label class="check"><input type="checkbox" name="vector_enabled" value="1"{% if candidate_retrieval.vector_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_vector") }}</label>
+      <label class="check"><input type="checkbox" name="trigram_enabled" value="1"{% if candidate_retrieval.trigram_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_trigram") }}</label>
+      <label class="check"><input type="checkbox" name="identifier_enabled" value="1"{% if candidate_retrieval.identifier_enabled %} checked{% endif %}> {{ base.t.t("admin.lab_channel_identifier") }}</label>
+      <div class="field"><label>{{ base.t.t("admin.lab_vector_floor") }}</label><input name="vector_floor" value="{{ candidate_retrieval.vector_floor }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_vector_relative") }}</label><input name="vector_relative" value="{{ candidate_retrieval.vector_relative }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_trigram_floor") }}</label><input name="trigram_floor" value="{{ candidate_retrieval.trigram_floor }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_trigram_relative") }}</label><input name="trigram_relative" value="{{ candidate_retrieval.trigram_relative }}"></div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("admin.lab_experiment_run") }}</button>
+    </form>
+    <p class="muted small">{{ base.t.t("admin.lab_experiment_bounds") }}</p>
+  </div>
+</section>
+
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_reports_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_reports_note") }}</span>
+  </header>
+  {% if reports.is_empty() %}
+    <div class="empty"><span class="empty-title">{{ base.t.t("admin.lab_reports_empty") }}</span></div>
   {% else %}
     <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>{{ base.t.t("admin.record") }}</th>
-            <th class="num">{{ base.t.t("admin.explain_vector") }}</th>
-            <th class="num">{{ base.t.t("admin.explain_keyword") }}</th>
-            <th class="num">{{ base.t.t("admin.explain_rrf") }}</th>
-            <th>{{ base.t.t("admin.explain_attest") }}</th>
-            <th>{{ base.t.t("admin.explain_q") }}</th>
-            <th class="num">{{ base.t.t("admin.explain_final") }}</th>
-            <th>{{ base.t.t("admin.label_relevance") }}</th>
-          </tr>
-        </thead>
+      <table class="table lab-diagnostic">
+        <thead><tr><th>{{ base.t.t("admin.lab_report_id") }}</th><th>{{ base.t.t("admin.created") }}</th><th>{{ base.t.t("admin.lab_role") }}</th><th>{{ base.t.t("admin.lab_code_version") }}</th><th>nDCG@5</th><th>Hit@5</th><th>{{ base.t.t("admin.lab_flags") }}</th><th></th></tr></thead>
         <tbody>
-          {% for hit in hits %}
+          {% for report in reports %}
             <tr>
-              <td>
-                <a class="t-title" href="/r/{{ hit.id }}">{{ hit.title }}</a><br>
-                <span class="muted small">@{{ hit.author }} · {{ hit.space }} · {{ hit.status }}</span> {{ hit.published }}
-                <div class="small muted">{{ base.t.t("admin.implicit_signals") }}:
-                  <span class="yes">get {{ hit.get_hint }}</span>
-                  <span class="votes"><span class="yes">✓ {{ hit.confirm_hint }}</span> <span class="no">✗ {{ hit.refute_hint }}</span></span>
-                </div>
-              </td>
-              <td class="num">{{ hit.explanation.vector }}</td>
-              <td class="num">{{ hit.explanation.keyword }}</td>
-              <td class="num">{{ hit.explanation.rrf }}</td>
-              <td>
-                ↑{{ hit.explanation.weighted_up }} ↓{{ hit.explanation.weighted_down }}
-                <br><span class="muted small">{{ hit.explanation.label }}</span>
-                {% if hit.explanation.superseded %}<span class="pill pill-plain pill-bad">{{ base.t.t("admin.superseded") }}</span>{% endif %}
-                {% if hit.explanation.identifier %}<span class="tag">{{ base.t.t("admin.identifier") }}</span>{% endif %}
-              </td>
-              <td class="small">vote {{ hit.explanation.q_vote }}<br>author {{ hit.explanation.q_author }}<br>private {{ hit.explanation.q_private }}</td>
-              <td class="num">{{ hit.explanation.final_score }}</td>
-              <td>
-                <form method="post" action="/admin/search-lab/judge" class="inline-form">
-                  <input type="hidden" name="_csrf" value="{{ base.csrf }}">
-                  <input type="hidden" name="query" value="{{ query }}">
-                  <input type="hidden" name="record_id" value="{{ hit.id }}">
-                  <select name="relevance">
-                    <option value="0">0</option>
-                    <option value="1">1</option>
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                  </select>
-                  <button type="submit" class="btn btn-sm">{{ base.t.t("common.save") }}</button>
-                </form>
-              </td>
+              <td><span class="tag tag-mono">{{ report.id }}</span></td>
+              <td class="nowrap">{{ report.created }}</td>
+              <td>{{ report.role }}</td>
+              <td class="small">{{ report.code }}</td>
+              <td class="num">{{ report.ndcg }}</td>
+              <td class="num">{{ report.hit }}</td>
+              <td class="small">{{ base.t.t("admin.lab_stable") }}={% if report.stable %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %} · {{ base.t.t("admin.lab_complete") }}={% if report.complete %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %} · {{ base.t.t("admin.lab_degraded") }}={% if report.degraded %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %}</td>
+              <td><a href="{{ report.detail_href }}">{{ base.t.t("admin.lab_report_detail") }}</a>{% if report.compare_href != "" %} · <a href="{{ report.compare_href }}">{{ base.t.t("admin.lab_report_compare") }}</a>{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -121,21 +703,162 @@
     </div>
   {% endif %}
 </section>
+
+{% if has_report_detail %}
+<section class="card mt-16" id="report-detail">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_report_detail") }}</h2>
+    <span class="card-sub"><span class="tag tag-mono">{{ report_detail.id }}</span> · {{ report_detail.created }} · {{ report_detail.role }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    <dl class="kv lab-report-metadata">
+      <div><dt>{{ base.t.t("admin.lab_code_version") }}</dt><dd>{{ report_detail.code }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_embedder") }}</dt><dd>{{ report_detail.embedder }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_dataset_fingerprint") }}</dt><dd><span class="tag tag-mono">{{ report_detail.dataset_fingerprint }}</span></dd></div>
+      <div><dt>{{ base.t.t("admin.lab_corpus_fingerprint") }}</dt><dd><span class="tag tag-mono">{{ report_detail.corpus_fingerprint }}</span></dd></div>
+      <div><dt>{{ base.t.t("admin.lab_stable") }}</dt><dd>{% if report_detail.stable %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_complete") }}</dt><dd>{% if report_detail.complete %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_degraded") }}</dt><dd>{% if report_detail.degraded %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %}</dd></div>
+      <div><dt>nDCG@5</dt><dd>{{ report_detail.ndcg }}</dd></div>
+      <div><dt>Hit@5</dt><dd>{{ report_detail.hit }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_coverage") }}</dt><dd>{{ report_detail.coverage }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_no_match_false") }}</dt><dd>{{ report_detail.no_match_false_rate }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_positive") }}</dt><dd>{{ report_detail.positive_cases }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_no_match") }}</dt><dd>{{ report_detail.no_match_cases }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_pending") }}</dt><dd>{{ report_detail.pending_cases }}</dd></div>
+      <div><dt>{{ base.t.t("admin.lab_eval_needs_review") }}</dt><dd>{{ report_detail.needs_review_cases }}</dd></div>
+    </dl>
+    <p class="small">{{ base.t.t("admin.lab_config") }}:
+      {{ base.t.t("admin.lab_channel_vector") }} {{ report_detail.retrieval.vector_floor }}/{{ report_detail.retrieval.vector_relative }} ·
+      {{ base.t.t("admin.lab_channel_trigram") }} {{ report_detail.retrieval.trigram_floor }}/{{ report_detail.retrieval.trigram_relative }} ·
+      {{ base.t.t("admin.lab_channel_identifier") }} {% if report_detail.retrieval.identifier_enabled %}{{ base.t.t("common.yes") }}{% else %}{{ base.t.t("common.no") }}{% endif %}
+    </p>
+    <p class="muted small">{{ base.t.t("admin.lab_fingerprint_note") }}</p>
+    <div class="table-wrap">
+      <table class="table lab-diagnostic">
+        <thead><tr><th>{{ base.t.t("admin.query") }}</th><th>{{ base.t.t("admin.lab_expectation") }}</th><th>nDCG@5</th><th>Hit@5</th><th>{{ base.t.t("admin.lab_eval_coverage") }}</th><th>{{ base.t.t("admin.lab_eval_no_match_false") }}</th><th>{{ base.t.t("admin.lab_eval_results") }}</th></tr></thead>
+        <tbody>
+          {% for case in report_detail.cases %}
+            <tr>
+              <td class="t-title">{{ case.query }}{% if case.critical %} <span class="pill pill-warn">{{ base.t.t("admin.lab_critical") }}</span>{% endif %}<br><span class="muted small">{{ case.case_id }}</span></td>
+              <td>{{ case.expectation_label }}</td>
+              <td class="num">{{ case.ndcg }}</td>
+              <td>{{ case.hit }}</td>
+              <td class="num">{{ case.coverage }}</td>
+              <td>{{ case.no_match }}</td>
+              <td class="small muted">{{ case.results }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
 {% endif %}
 
-<section class="card mt-16">
-  <header class="card-head"><h2>{{ base.t.t("admin.judgments_title") }}</h2></header>
-  {% if judgments.is_empty() %}
-    <div class="empty">
-      <span class="empty-title">{{ base.t.t("admin.no_judgments") }}</span>
-    </div>
-  {% else %}
+{% if has_report_comparison %}
+<section class="card mt-16" id="report-comparison">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_report_compare") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_compare_between") }} {{ report_comparison.baseline_id }} → {{ report_comparison.current_id }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    {% if report_comparison.valid %}
+      <p class="text-ok">{{ base.t.t("admin.lab_compare_valid") }}</p>
+    {% else %}
+      <div class="alert alert-error"><strong>{{ base.t.t("admin.lab_compare_invalid") }}</strong><ul>{% for reason in report_comparison.invalid_reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if report_comparison.expected_differences.is_empty() == false %}
+      <p class="small"><strong>{{ base.t.t("admin.lab_expected_differences") }}:</strong> {% for difference in report_comparison.expected_differences %}{{ difference }}{% if loop.last == false %}; {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% if report_comparison.regressions.is_empty() == false %}
+      <div class="alert alert-warning"><strong>{{ base.t.t("admin.lab_regressions") }}</strong><ul>{% for row in report_comparison.regressions %}<li>{{ row.metric }}: {{ row.before }} → {{ row.after }}</li>{% endfor %}</ul></div>
+    {% endif %}
     <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>{{ base.t.t("admin.record") }}</th><th class="num">{{ base.t.t("admin.relevance") }}</th><th>{{ base.t.t("common.created_at") }}</th></tr></thead>
+      <table class="table lab-diagnostic">
+        <thead><tr><th>{{ base.t.t("admin.lab_metric") }}</th><th class="num">{{ base.t.t("admin.lab_before") }}</th><th class="num">{{ base.t.t("admin.lab_after") }}</th><th class="num">{{ base.t.t("admin.lab_delta") }}</th></tr></thead>
         <tbody>
-          {% for row in judgments %}
-            <tr><td><a href="/r/{{ row.record_id }}">{{ row.record_id }}</a></td><td class="num">{{ row.relevance }}</td><td>{{ row.updated }}</td></tr>
+          {% for metric in report_comparison.metrics %}
+            <tr><td>{{ metric.metric }}</td><td class="num">{{ metric.before }}</td><td class="num">{{ metric.after }}</td><td class="num">{{ metric.delta }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table class="table lab-diagnostic">
+        <thead><tr><th>{{ base.t.t("admin.query") }}</th><th class="num">{{ base.t.t("admin.lab_delta") }} nDCG@5</th><th>Hit@5</th><th>{{ base.t.t("admin.lab_eval_no_match_false") }}</th><th>{{ base.t.t("admin.lab_entered") }}</th><th>{{ base.t.t("admin.lab_exited") }}</th><th>{{ base.t.t("admin.lab_moved") }}</th><th>{{ base.t.t("admin.lab_change") }}</th></tr></thead>
+        <tbody>
+          {% for row in report_comparison.queries %}
+            <tr>
+              <td class="t-title">{{ row.query }}<br><span class="muted small">{{ row.case_id }}</span></td>
+              <td class="num">{{ row.ndcg }}</td>
+              <td>{{ row.hit }}</td>
+              <td>{{ row.no_match }}</td>
+              <td class="small">{{ row.entered }}</td>
+              <td class="small">{{ row.exited }}</td>
+              <td class="small">{{ row.moved }}</td>
+              <td>{{ base.t.t(row.status_key) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="card mt-16" id="issues">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.lab_issues_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.lab_issues_note") }}</span>
+  </header>
+  <div class="card-body stack-sm">
+    <form method="post" action="/admin/search-lab/issue" class="filter-bar">
+      <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+      <input type="hidden" name="lang" value="{{ base.lang }}">
+      <input type="hidden" name="issue_id" value="{{ issue_draft.id }}">
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_issue_source") }}</label>
+        <select name="source">
+          <option value="manual"{% if issue_draft.source == "manual" %} selected{% endif %}>{{ base.t.t("admin.lab_issue_source_manual") }}</option>
+          <option value="knowledge_gap"{% if issue_draft.source == "knowledge_gap" %} selected{% endif %}>{{ base.t.t("admin.lab_issue_source_gap") }}</option>
+          <option value="feedback"{% if issue_draft.source == "feedback" %} selected{% endif %}>{{ base.t.t("admin.lab_issue_source_feedback") }}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_issue_category") }}</label>
+        <select name="category">{% for option in issue_categories %}<option value="{{ option.value }}"{% if issue_draft.category == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
+      </div>
+      <div class="field">
+        <label>{{ base.t.t("admin.lab_issue_status") }}</label>
+        <select name="status">{% for option in issue_statuses %}<option value="{{ option.value }}"{% if issue_draft.status == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
+      </div>
+      <div class="field field-wide"><label>{{ base.t.t("admin.lab_issue_title") }}</label><input name="title" maxlength="300" value="{{ issue_draft.title }}" required></div>
+      <div class="field field-wide"><label>{{ base.t.t("admin.lab_issue_diagnosis") }}</label><input name="diagnosis" maxlength="4000" value="{{ issue_draft.diagnosis }}"></div>
+      <div class="field field-wide"><label>{{ base.t.t("admin.lab_issue_cases") }}</label><input name="case_ids" value="{{ issue_draft.case_ids }}" placeholder="case_…, case_…"></div>
+      <div class="field field-wide"><label>{{ base.t.t("admin.lab_change_reference") }}</label><input name="change_reference" maxlength="2000" value="{{ issue_draft.change_reference }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_verification_report") }}</label><input name="verification_report_id" value="{{ issue_draft.verification_report_id }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_replacement_record") }}</label><input name="replacement_record_id" value="{{ issue_draft.replacement_record_id }}"></div>
+      <div class="field field-wide"><label>{{ base.t.t("admin.lab_verification_evidence") }}</label><input name="verification_evidence" maxlength="4000" value="{{ issue_draft.verification_evidence }}"></div>
+      <div class="field"><label>{{ base.t.t("admin.lab_feedback_reference") }}</label><input name="feedback_id" value="{{ issue_draft.feedback_id }}"></div>
+      <button type="submit" class="btn btn-sm">{% if issue_draft.id != "" %}{{ base.t.t("common.save") }}{% else %}{{ base.t.t("admin.lab_issue_create") }}{% endif %}</button>
+    </form>
+    <p class="muted small">{{ base.t.t("admin.lab_issue_hint") }}</p>
+  </div>
+  {% if issues.is_empty() == false %}
+    <div class="table-wrap">
+      <table class="table lab-diagnostic">
+        <thead><tr><th>{{ base.t.t("admin.lab_issue_title") }}</th><th>{{ base.t.t("admin.lab_issue_category") }}</th><th>{{ base.t.t("admin.lab_issue_status") }}</th><th>{{ base.t.t("admin.lab_issue_cases") }}</th><th>{{ base.t.t("admin.lab_verification_report") }}</th><th></th></tr></thead>
+        <tbody>
+          {% for issue in issues %}
+            <tr>
+              <td class="t-title">{{ issue.title }}<br><span class="muted small">{{ issue.source }} · {{ issue.updated }}</span></td>
+              <td>{{ issue.category_label }}</td>
+              <td>{{ issue.status_label }}</td>
+              <td class="small">{% for case in issue.cases %}<div>{{ case.id }} · {{ case.query }}{% if case.critical %} <span class="pill pill-warn">{{ base.t.t("admin.lab_critical") }}</span>{% endif %}</div>{% endfor %}</td>
+              <td class="small">{{ issue.verification_report_id }}{% if issue.replacement_record_id != "" %}<br>{{ issue.replacement_record_id }}{% endif %}</td>
+              <td><a href="{{ issue.edit_href }}">{{ base.t.t("common.edit") }}</a></td>
+            </tr>
           {% endfor %}
         </tbody>
       </table>
@@ -143,26 +866,4 @@
   {% endif %}
 </section>
 
-<section class="card mt-16">
-  <header class="card-head"><h2>{{ base.t.t("admin.evaluation_title") }}</h2></header>
-  {% if evaluated %}
-    <div class="card-body">
-      <p>{{ base.t.t("admin.average_ndcg") }}: <strong>{{ average_ndcg }}</strong></p>
-    </div>
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>{{ base.t.t("admin.query") }}</th><th class="num">{{ base.t.t("admin.judgments") }}</th><th class="num">nDCG@5</th></tr></thead>
-        <tbody>
-          {% for row in evaluations %}
-            <tr><td>{{ row.query }}</td><td class="num">{{ row.judgments }}</td><td class="num">{{ row.ndcg }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty">
-      <span class="empty-title">{{ base.t.t("admin.no_judgments") }}</span>
-    </div>
-  {% endif %}
-</section>
 {% endblock %}

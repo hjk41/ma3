@@ -107,7 +107,7 @@ ma3 ──► ma3-web ──► ma3-app ──► ma3-core
 | `ma3 reembed [--all \| --stale]` | 批量重算向量（换模型或向量文本规则变化时） |
 | `ma3 migrate-v1 [--dry-run] [--verify-only]` | v1 → v2 一次性迁移（见 [v1 迁移规范](v1-migration.md)） |
 | `ma3 check-config` | 校验配置（脱敏输出） |
-| `ma3 eval [--baseline FILE] [--max-drop 0.02] [--json]` | 在 `search_judgments` 上计算 nDCG@5 / 命中率，可与基线比较，退化时非零退出（L4-12） |
+| `ma3 eval [--baseline FILE] [--max-drop 0.02] [--json]` | 在 Commons 评测样本及其标注上计算 nDCG@5 / hit@5、覆盖率、负例误返回率；输出带版本与数据指纹的报告，不可比或退化时非零退出（L4-12、L4-13） |
 
 ---
 
@@ -896,9 +896,14 @@ final   = rel_eff + q
 
 - 每次检索（MCP 与网页）写一行 `search_logs`（查询、范围、返回 id、耗时、`search_id`、来源），每日任务删除 30 天前数据（L4-9）。
 - 每次检索同时写一条 `usage_events(kind=search)`（只有 id，用于 400 天内的活跃、留存统计）；检索之后的动作写 `usage_events`（§6.2"检索关联"），不含正文。
-- 知识缺口 = 近 30 天内空结果，或有结果但无 get / confirm 的检索，按规范化查询（小写、去首尾空白）聚合计数；只统计 scope 为 `all` / `commons` 的检索，显示前做密钥脱敏。
-- `/admin/search-lab`：按查询回放、查看 explain；"待标注"队列来自知识缺口；每条结果旁显示隐式信号（get / confirm / refute 次数）作为标注提示。
-- `ma3 eval`（L4-12）：对 `search_judgments` 中每个查询以 Commons 范围跑当前检索管线，计算 nDCG@5（相关度 0–3）与命中率（前 5 中有相关度 ≥2 的比例），输出 JSON；`--baseline` 比较，任一指标下降超过 `--max-drop`（默认 0.02）时退出码非零。排序 / 阈值 / 嵌入模型改动上线前必须跑。
+- 知识缺口 = 近 30 天内空结果，或有结果但无 get / confirm 的检索，按规范化查询（小写、去首尾空白）聚合计数；共享列表只统计 scope 为 `commons` 的检索，显示前做密钥脱敏（L5-11，取代原 `all` / `commons` 范围）。
+- `/admin/search-lab`：在当前用户可读范围诊断查询、查看通道候选和预期记录；共享样本只使用纯 Commons 范围和已发布记录。"待标注"队列来自纯 Commons 知识缺口，get / confirm / refute 次数仅作人工标注参考。
+- 迁移 0011 将旧 `search_judgments` 关联到 `search_lab_cases`；样本身份包含查询、规范化标签 / 产品和结果数，标注按 `(case_id, record_id)` 唯一。旧样本保留 `unreviewed`，不能把全零旧标注误认为明确负例。0012 增加样本备注。
+- 网页与 `ma3 eval` 共用 `ma3-app::eval`。网页整组评测由显式 POST 触发；GET 不自动重跑数据集。正例报告 nDCG@5、hit@5 和 top-5 覆盖率，`no_match` 单独报告误返回率。未完成 / 过期标注和通道故障不能作为自动门禁通过依据。
+- 迁移 0013 增加不可修改的 `search_lab_reports`、诊断事项 `search_lab_issues` 和关联表 `search_lab_issue_cases`。报告保存代码 / 模型 / 实验参数、前后数据指纹、逐样本名次和汇总指标，不保存记录正文；查看历史报告时重新检查公开状态。
+- `ma3 eval --json` 输出版本化报告，`--baseline FILE` 按相同样本、语料和排序依赖比较。默认容差 0.02；正向指标下降、误返回率上升、关键样本失败及不可比数据都导致非零退出。通道开关和 `--vector-floor` / `--vector-relative` / `--trigram-floor` / `--trigram-relative` 只作用于本次运行。旧格式基线需要重新生成。
+
+L4-13 / L5-11 扩展见 [检索实验室设计](search-lab.md)：同管线可选有界追踪、权限内预期记录检查、实验流量隔离、Commons 共享样本、负例和标注覆盖、网页 / CLI 共用评测、版本指纹与不可比门禁、反馈验证关联。诊断私有范围不得写入共享标注 / 报告。
 
 ---
 

@@ -54,6 +54,10 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "record_links",
         "records",
         "search_judgments",
+        "search_lab_cases",
+        "search_lab_issue_cases",
+        "search_lab_issues",
+        "search_lab_reports",
         "search_logs",
         "sessions",
         "spaces",
@@ -527,4 +531,89 @@ async fn usage_event_purge_keeps_four_hundred_days(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(remaining, vec!["user:new"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn search_lab_migration_backfills_old_judgments_conservatively(pool: PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    for sql in [
+        include_str!("../migrations/0001_init.sql"),
+        include_str!("../migrations/0002_idempotency.sql"),
+        include_str!("../migrations/0003_default_space.sql"),
+        include_str!("../migrations/0004_billing.sql"),
+        include_str!("../migrations/0005_billing_security.sql"),
+        include_str!("../migrations/0006_usage.sql"),
+        include_str!("../migrations/0007_email_verification.sql"),
+        include_str!("../migrations/0008_search_judgments.sql"),
+        include_str!("../migrations/0009_public_id.sql"),
+        include_str!("../migrations/0010_feedback_loop.sql"),
+    ] {
+        sqlx::raw_sql(sql).execute(&mut *tx).await.unwrap();
+    }
+
+    sqlx::query(
+        "INSERT INTO users (id, public_id, display_name) \
+         VALUES ('user:legacy', 'u_legacy000000', 'Legacy judge')",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for (id, query, relevance) in [
+        ("judg_legacy_zero", "legacy zero only", 0),
+        ("judg_legacy_positive", "legacy positive", 3),
+    ] {
+        sqlx::query(
+            "INSERT INTO search_judgments \
+             (id, query, record_id, relevance, created_by) \
+             VALUES ($1, $2, 'vk_legacy_record', $3, 'user:legacy')",
+        )
+        .bind(id)
+        .bind(query)
+        .bind(relevance)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    sqlx::raw_sql(include_str!("../migrations/0011_search_lab_cases.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    let cases: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT query, expectation, count(*) OVER (PARTITION BY query) \
+         FROM search_lab_cases ORDER BY query",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        cases,
+        vec![
+            ("legacy positive".to_owned(), "unreviewed".to_owned(), 1),
+            ("legacy zero only".to_owned(), "unreviewed".to_owned(), 1),
+        ],
+        "old queries are imported as unreviewed, never as confirmed no-match"
+    );
+
+    let orphaned: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM search_judgments WHERE case_id IS NULL")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(orphaned, 0, "every old label is attached to a case");
+
+    let duplicate = sqlx::query(
+        "INSERT INTO search_judgments \
+         (id, case_id, query, record_id, relevance, created_by) \
+         SELECT 'judg_duplicate', case_id, query, record_id, 1, created_by \
+         FROM search_judgments WHERE id = 'judg_legacy_zero'",
+    )
+    .execute(&mut *tx)
+    .await;
+    assert!(
+        duplicate.is_err(),
+        "unique (case_id, record_id) must prevent ambiguous labels"
+    );
+    tx.rollback().await.unwrap();
 }

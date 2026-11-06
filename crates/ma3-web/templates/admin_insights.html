@@ -91,7 +91,7 @@
               <td class="num">{{ gap.count }}</td>
               <td class="num">{{ gap.zero }}</td>
               <td class="nowrap">{{ gap.last_seen }}</td>
-              <td><a href="{{ gap.href }}">{{ base.t.t("admin.gaps_label") }}</a></td>
+              <td><a href="{{ gap.href }}">{{ base.t.t("admin.gaps_label") }}</a> · <a href="{{ gap.issue_href }}">{{ base.t.t("admin.lab_issue_create") }}</a></td>
             </tr>
           {% endfor %}
         </tbody>

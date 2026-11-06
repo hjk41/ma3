@@ -331,6 +331,17 @@ struct EmbeddingRow {
     embedding: Option<pgvector::Vector>,
 }
 
+/// Whether a record has a stored embedding, without loading the vector.
+pub async fn has_embedding(pool: &PgPool, id: &str) -> Result<bool> {
+    let has =
+        sqlx::query_scalar::<_, bool>("SELECT embedding IS NOT NULL FROM records WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or(false);
+    Ok(has)
+}
+
 /// The stored embedding vector, if any.
 pub async fn embedding_vector(pool: &PgPool, id: &str) -> Result<Option<Vec<f32>>> {
     let row = sqlx::query_as::<_, EmbeddingRow>("SELECT embedding FROM records WHERE id = $1")
