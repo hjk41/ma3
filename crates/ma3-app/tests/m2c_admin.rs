@@ -99,6 +99,7 @@ async fn commons_flags_hide_and_restore_with_reason(pool: PgPool) {
             reason: Some(FlagReason::Privacy),
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

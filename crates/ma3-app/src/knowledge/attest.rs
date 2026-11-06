@@ -12,6 +12,7 @@ use crate::error::{AppError, AppResult};
 use crate::ids;
 
 use super::common;
+use super::events::{self, FollowupKind};
 use super::types::{AttestParams, AttestResult, AttestVerdict, AttestationCounts};
 
 /// Apply an attestation action.
@@ -26,6 +27,11 @@ pub async fn attest(
     let record_ctx = common::record_ctx(&loaded.record, &loaded.space, has_open_flag)?;
     let now = ctx.clock.now();
     let mut flag_id = None;
+    let followup = match params.verdict {
+        AttestVerdict::Confirm => Some(FollowupKind::Confirm),
+        AttestVerdict::Refute => Some(FollowupKind::Refute),
+        AttestVerdict::Flag | AttestVerdict::Clear => None,
+    };
 
     match params.verdict {
         AttestVerdict::Confirm | AttestVerdict::Refute => {
@@ -115,6 +121,17 @@ pub async fn attest(
             .await?;
             flag_id = Some(id);
         }
+    }
+
+    if let Some(kind) = followup {
+        events::record_followup(
+            ctx,
+            who,
+            kind,
+            params.search_id.as_deref(),
+            Some(&params.record_id),
+        )
+        .await;
     }
 
     let counts = attestations::counts(&ctx.pool, &params.record_id).await?;

@@ -24,6 +24,18 @@ enum Command {
         #[command(subcommand)]
         command: AdminCommand,
     },
+    /// Evaluate retrieval on `search_judgments` (nDCG@5, hit rate).
+    Eval {
+        /// Baseline report (JSON produced by `ma3 eval --json`).
+        #[arg(long)]
+        baseline: Option<std::path::PathBuf>,
+        /// Maximum allowed drop of any mean before exiting with code 2.
+        #[arg(long, default_value_t = 0.02)]
+        max_drop: f64,
+        /// Print the report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Recompute embeddings in bulk.
     Reembed {
         /// Re-embed every record instead of only stale ones.
@@ -177,6 +189,14 @@ async fn run() -> anyhow::Result<()> {
                 admin_create(config, username, password_stdin, display_name).await
             }
         },
+        Command::Eval {
+            baseline,
+            max_drop,
+            json,
+        } => {
+            let config = Config::from_env()?;
+            run_eval(config, baseline, max_drop, json).await
+        }
         Command::Reembed { all, stale, batch } => {
             let config = Config::from_env()?;
             reembed(config, all && !stale, batch).await
@@ -189,6 +209,81 @@ async fn run() -> anyhow::Result<()> {
             json,
         } => run_migrate_v1(dry_run, verify_only, force_rebuild, v1_key_secret_env, json).await,
     }
+}
+
+async fn run_eval(
+    config: Config,
+    baseline: Option<std::path::PathBuf>,
+    max_drop: f64,
+    json_output: bool,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        (0.0..=1.0).contains(&max_drop),
+        "--max-drop must be between 0 and 1"
+    );
+    let pool = ma3_store::db::connect(&config.database_url, 2).await?;
+    let mut ctx = ma3_app::context::AppCtx::new(pool).with_config(config.app_config()?);
+    if let Some(embedder) = ma3::server::build_embedder(&config) {
+        ctx = ctx.with_embedder(embedder);
+    }
+    let report = ma3_app::eval::run(&ctx)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+
+    let baseline_report = match &baseline {
+        Some(path) => {
+            let raw = std::fs::read_to_string(path)
+                .map_err(|error| anyhow::anyhow!("read {}: {error}", path.display()))?;
+            Some(
+                serde_json::from_str::<ma3_app::eval::EvalReport>(&raw)
+                    .map_err(|error| anyhow::anyhow!("parse {}: {error}", path.display()))?,
+            )
+        }
+        None => None,
+    };
+
+    if json_output {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        for row in &report.queries {
+            println!(
+                "{}\tnDCG@5={:.4}\thit={}\tjudgments={}",
+                row.query, row.ndcg5, row.hit, row.judgments
+            );
+        }
+        println!(
+            "mean nDCG@5={}\thit rate={}",
+            report
+                .mean_ndcg5
+                .map(|value| format!("{value:.4}"))
+                .unwrap_or_else(|| "-".to_owned()),
+            report
+                .hit_rate
+                .map(|value| format!("{value:.4}"))
+                .unwrap_or_else(|| "-".to_owned())
+        );
+    }
+
+    if let Some(baseline_report) = baseline_report {
+        let regressions = ma3_app::eval::regressions(
+            &report,
+            &baseline_report,
+            ma3_app::eval::EvalOptions { max_drop },
+        );
+        for regression in &regressions {
+            eprintln!(
+                "regression: {} {:.4} < baseline {:.4} (max drop {:.4})",
+                regression.metric,
+                regression.current.unwrap_or_default(),
+                regression.baseline.unwrap_or_default(),
+                max_drop
+            );
+        }
+        if !regressions.is_empty() {
+            std::process::exit(2);
+        }
+    }
+    Ok(())
 }
 
 async fn reembed(config: Config, all: bool, batch: usize) -> anyhow::Result<()> {

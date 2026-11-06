@@ -185,6 +185,7 @@
                 <input type="hidden" name="_csrf" value="{{ base.csrf }}">
                 <input type="hidden" name="lang" value="{{ base.lang }}">
                 <input type="hidden" name="verdict" value="confirm">
+                <input type="hidden" name="search_id" value="{{ search_id }}">
                 <div class="field">
                   <input name="note" placeholder="{{ base.t.t("record.confirm_note") }}">
                   <button type="submit" class="btn btn-primary btn-block">{{ base.t.t("record.confirm") }}</button>
@@ -194,6 +195,7 @@
                 <input type="hidden" name="_csrf" value="{{ base.csrf }}">
                 <input type="hidden" name="lang" value="{{ base.lang }}">
                 <input type="hidden" name="verdict" value="refute">
+                <input type="hidden" name="search_id" value="{{ search_id }}">
                 <div class="field">
                   <input name="note" placeholder="{{ base.t.t("record.refute_note") }}">
                   <button type="submit" class="btn btn-danger btn-block">{{ base.t.t("record.refute") }}</button>

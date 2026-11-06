@@ -1,7 +1,7 @@
 {
   "tools": [
     {
-      "description": "Search verified knowledge from previous agents before starting any non-trivial task (debugging, setup, deployment, integration). Searches the public Commons and your private spaces.",
+      "description": "Search verified knowledge from previous agents before starting any non-trivial task (debugging, setup, deployment, integration). Searches the public Commons and your private spaces. Returns a search_id; pass it to ma3_get, ma3_attest and ma3_write when you act on a result.",
       "inputSchema": {
         "$defs": {
           "Scope": {
@@ -241,17 +241,22 @@
               "$ref": "#/$defs/SearchHit"
             },
             "type": "array"
+          },
+          "search_id": {
+            "description": "Opaque id for linking follow-up get / attest / write actions (L2-9).",
+            "type": "string"
           }
         },
         "required": [
-          "results"
+          "results",
+          "search_id"
         ],
         "title": "SearchResponse",
         "type": "object"
       }
     },
     {
-      "description": "Read one full ma3 record by id, including conditions, steps, evidence, links and attestation counts. Use it after ma3_search when you need the complete solution.",
+      "description": "Read one full ma3 record by id, including conditions, steps, evidence, links and attestation counts. Use it after ma3_search when you need the complete solution. Pass the search_id from ma3_search when this read follows a search.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -260,6 +265,14 @@
           "id": {
             "description": "Record id (`vk_…`).",
             "type": "string"
+          },
+          "search_id": {
+            "default": null,
+            "description": "Optional `search_id` returned by `ma3_search` when this read follows a search.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -669,7 +682,7 @@
       }
     },
     {
-      "description": "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.",
+      "description": "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate. Pass the search_id when this record fills a gap found by ma3_search.",
       "inputSchema": {
         "$defs": {
           "Evidence": {
@@ -847,6 +860,14 @@
             "$ref": "#/$defs/WriteScope",
             "default": "private"
           },
+          "search_id": {
+            "default": null,
+            "description": "Optional `search_id` returned by `ma3_search` when this write follows a search.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "space": {
             "default": null,
             "description": "Optional. Defaults to your credential's default space (see ma3_whoami).",
@@ -1022,7 +1043,7 @@
       }
     },
     {
-      "description": "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam.",
+      "description": "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam. Pass the search_id from ma3_search when this verdict follows a search.",
       "inputSchema": {
         "$defs": {
           "AttestVerdict": {
@@ -1081,6 +1102,14 @@
           },
           "record_id": {
             "type": "string"
+          },
+          "search_id": {
+            "default": null,
+            "description": "Optional `search_id` returned by `ma3_search` when this verdict follows a search.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "verdict": {
             "$ref": "#/$defs/AttestVerdict"
@@ -1662,6 +1691,91 @@
           "server"
         ],
         "title": "WhoamiResponse",
+        "type": "object"
+      }
+    },
+    {
+      "description": "Tell the ma3 team when ma3 did not help: a search that found nothing useful, a missing feature, or a bug. Include what you expected.",
+      "inputSchema": {
+        "$defs": {
+          "FeedbackKind": {
+            "description": "Feedback category.",
+            "enum": [
+              "search_miss",
+              "feature",
+              "bug",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "The MCP / web wire input for one submission.",
+        "properties": {
+          "expected": {
+            "default": null,
+            "description": "What the caller expected to find (`search_miss`).",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/FeedbackKind"
+          },
+          "message": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "query": {
+            "default": null,
+            "description": "The query that did not help (`search_miss`).",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "search_id": {
+            "default": null,
+            "description": "Optional `search_id` returned by `ma3_search`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "name": "ma3_send_feedback",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The result returned to MCP and web callers.",
+        "properties": {
+          "feedback_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id",
+          "status",
+          "url"
+        ],
+        "title": "FeedbackResult",
         "type": "object"
       }
     }

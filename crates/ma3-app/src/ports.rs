@@ -225,6 +225,12 @@ impl MailError {
 #[async_trait]
 pub trait Mailer: Send + Sync {
     async fn send(&self, msg: Email) -> PortResult<()>;
+
+    /// Whether this mailer can actually deliver mail. The logging adapter
+    /// reports `false`; optional notifications then skip silently.
+    fn is_configured(&self) -> bool {
+        true
+    }
 }
 
 // ── Identity ────────────────────────────────────────────────────────────────

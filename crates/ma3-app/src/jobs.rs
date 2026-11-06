@@ -5,10 +5,10 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Timelike, Utc};
+use chrono::{DateTime, Datelike, Timelike, Utc};
 use futures_util::future::BoxFuture;
 use ma3_store::repo::jobs::{self, Job};
-use ma3_store::repo::{rate, records, search_logs};
+use ma3_store::repo::{rate, records, search_logs, usage_events};
 use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::Semaphore;
@@ -315,6 +315,77 @@ pub async fn enqueue_abuse_scan(pool: &PgPool, at: DateTime<Utc>) -> anyhow::Res
     .await?)
 }
 
+/// Daily dedupe key for the product metrics rollup.
+pub fn rollup_metrics_dedupe_key(day: chrono::NaiveDate) -> String {
+    format!("rollup_metrics:{day}")
+}
+
+/// Enqueue the previous day's metrics rollup for 00:30 UTC.
+pub async fn enqueue_rollup_metrics(
+    pool: &PgPool,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    let day = at.date_naive() - chrono::Duration::days(1);
+    let run_at = at
+        .date_naive()
+        .and_hms_opt(0, 30, 0)
+        .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc));
+    let key = rollup_metrics_dedupe_key(day);
+    Ok(jobs::enqueue(
+        pool,
+        "rollup_metrics",
+        json!({"day": day.format("%Y-%m-%d").to_string()}),
+        run_at,
+        Some(&key),
+    )
+    .await?)
+}
+
+/// ISO-week dedupe key for the weekly operations digest.
+pub fn weekly_digest_dedupe_key(at: DateTime<Utc>) -> String {
+    let week = at.iso_week();
+    format!("weekly_digest:{}-W{:02}", week.year(), week.week())
+}
+
+/// Enqueue Monday's digest at 01:00 UTC. Other weekdays do nothing.
+pub async fn enqueue_weekly_digest(
+    pool: &PgPool,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    if at.weekday() != chrono::Weekday::Mon {
+        return Ok(None);
+    }
+    let run_at = at
+        .date_naive()
+        .and_hms_opt(1, 0, 0)
+        .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc));
+    let key = weekly_digest_dedupe_key(at);
+    Ok(jobs::enqueue(pool, "weekly_digest", json!({}), run_at, Some(&key)).await?)
+}
+
+/// Dedupe key for one feedback resolution notification.
+pub fn feedback_notify_dedupe_key(feedback_id: &str, status: &str) -> String {
+    format!("notify_feedback:{feedback_id}:{status}")
+}
+
+/// Enqueue the resolution e-mail for one feedback item and status.
+pub async fn enqueue_feedback_notify(
+    pool: &PgPool,
+    feedback_id: &str,
+    status: &str,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<i64>> {
+    let key = feedback_notify_dedupe_key(feedback_id, status);
+    Ok(jobs::enqueue(
+        pool,
+        "notify_feedback",
+        json!({"feedback_id": feedback_id, "status": status}),
+        Some(at),
+        Some(&key),
+    )
+    .await?)
+}
+
 /// Enqueue the purge job once per UTC day until cancelled.
 pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
     loop {
@@ -343,6 +414,12 @@ pub async fn run_scheduler(pool: PgPool, token: CancellationToken) {
         }
         if let Err(err) = enqueue_abuse_scan(&pool, now).await {
             tracing::error!(error = %err, "failed to enqueue abuse_scan job");
+        }
+        if let Err(err) = enqueue_rollup_metrics(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue rollup_metrics job");
+        }
+        if let Err(err) = enqueue_weekly_digest(&pool, now).await {
+            tracing::error!(error = %err, "failed to enqueue weekly_digest job");
         }
 
         let next = next_midnight(now);
@@ -374,12 +451,14 @@ pub fn register_builtins(registry: &mut JobRegistry) {
         let jobs_deleted =
             jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
         let logs_deleted = search_logs::purge(&ctx.pool, chrono::Duration::days(30)).await?;
+        let events_deleted = usage_events::purge(&ctx.pool, chrono::Duration::days(400)).await?;
         let idempotency_deleted =
             records::purge_idempotency(&ctx.pool, chrono::Duration::days(7)).await?;
         let counters_deleted = rate::purge_expired(&ctx.pool).await?;
         tracing::info!(
             jobs_deleted,
             logs_deleted,
+            events_deleted,
             idempotency_deleted,
             counters_deleted,
             "purge complete"
@@ -455,6 +534,23 @@ pub fn register_builtins(registry: &mut JobRegistry) {
             "abuse scan complete"
         );
         Ok(())
+    });
+    registry.register("rollup_metrics", |job, ctx| async move {
+        let day = match job.payload.get("day").and_then(serde_json::Value::as_str) {
+            Some(raw) => chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d")?,
+            None => ctx.clock.now().date_naive() - chrono::Duration::days(1),
+        };
+        let written = crate::insights::rollup_day(&ctx, day)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::info!(%day, written, "metrics rollup complete");
+        Ok(())
+    });
+    registry.register("weekly_digest", |_job, ctx| async move {
+        crate::insights::weekly_digest(&ctx).await
+    });
+    registry.register("notify_feedback", |job, ctx| async move {
+        crate::mail::notify_feedback(&ctx, &job).await
     });
 }
 

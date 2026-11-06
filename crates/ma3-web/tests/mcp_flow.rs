@@ -34,10 +34,11 @@ async fn agent_loop_search_write_attest_get_dedupe(pool: PgPool) {
     .await;
     assert_eq!(empty.status, axum::http::StatusCode::OK);
     let empty = empty.body.unwrap();
-    assert_eq!(
-        content_text(&empty),
-        "No matching records. If you solve this task, consider ma3_write."
+    assert!(
+        content_text(&empty)
+            .starts_with("No matching records. If you solve this task, consider ma3_write.")
     );
+    assert!(content_text(&empty).contains("search_id: srch_"));
     assert_eq!(empty["result"]["structuredContent"]["results"], json!([]));
 
     let written = tools_call(
@@ -611,4 +612,117 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
     )
     .await;
     assert_eq!(error_code(&delete.body.unwrap()), "");
+}
+
+#[sqlx::test(migrations = false)]
+async fn tool_errors_are_recorded_for_authenticated_callers(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let invalid = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_write",
+        json!({"summary": SUMMARY, "outcome": "bogus"}),
+    )
+    .await;
+    assert_eq!(invalid.body.unwrap()["error"]["code"], -32602);
+
+    let missing = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_get",
+        json!({"id": "vk_missing"}),
+    )
+    .await;
+    assert_eq!(error_code(&missing.body.unwrap()), "not_found");
+
+    let renamed = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_report",
+        json!({}),
+    )
+    .await;
+    assert_eq!(error_code(&renamed.body.unwrap()), "tool_renamed");
+
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT tool, error_code, source FROM usage_events \
+         WHERE kind = 'tool_error' ORDER BY id",
+    )
+    .fetch_all(&env.ctx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "ma3_write".to_owned(),
+                "invalid_params".to_owned(),
+                "mcp".to_owned()
+            ),
+            (
+                "ma3_get".to_owned(),
+                "not_found".to_owned(),
+                "mcp".to_owned()
+            ),
+            (
+                "ma3_report".to_owned(),
+                "tool_renamed".to_owned(),
+                "mcp".to_owned()
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn send_feedback_records_context_and_allows_read_only_keys(pool: PgPool) {
+    let env = setup(pool).await;
+    let session = session_id(&env).await;
+
+    let submitted = tools_call(
+        env.app.clone(),
+        &env.key,
+        Some(&session),
+        "ma3_send_feedback",
+        json!({
+            "kind": "search_miss",
+            "message": "The search returned nothing useful for this setup.",
+            "query": "flaky integration test",
+            "expected": "a deterministic clock recipe"
+        }),
+    )
+    .await;
+    let submitted = submitted.body.unwrap();
+    assert_eq!(error_code(&submitted), "");
+    let feedback_id = submitted["result"]["structuredContent"]["feedback_id"]
+        .as_str()
+        .unwrap();
+    assert!(feedback_id.starts_with("fb_"));
+    assert_eq!(submitted["result"]["structuredContent"]["status"], "new");
+    assert!(content_text(&submitted).contains(feedback_id));
+
+    let context: serde_json::Value =
+        sqlx::query_scalar("SELECT context FROM feedback WHERE id = $1")
+            .bind(feedback_id)
+            .fetch_one(&env.ctx.pool)
+            .await
+            .unwrap();
+    assert_eq!(context["client"], "flow-agent@1.0");
+
+    let read_only = readonly_key(&env).await;
+    let submitted = tools_call(
+        env.app,
+        &read_only,
+        Some(&session),
+        "ma3_send_feedback",
+        json!({"kind": "other", "message": "Read-only credentials can send feedback."}),
+    )
+    .await;
+    let submitted = submitted.body.unwrap();
+    assert_eq!(error_code(&submitted), "");
+    assert_eq!(submitted["result"]["structuredContent"]["status"], "new");
 }

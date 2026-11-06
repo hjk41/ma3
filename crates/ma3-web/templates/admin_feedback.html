@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("admin.feedback_title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>{{ base.t.t("admin.feedback_title") }}</h1>
+  <p class="page-sub">{{ base.t.t("admin.feedback_subtitle") }}</p>
+  <nav class="tabs-nav">
+    <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
+    <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
+    <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
+    <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
+    <a href="/admin/insights">{{ base.t.t("admin.nav_insights") }}</a>
+    <a href="/admin/feedback">{{ base.t.t("admin.nav_feedback") }}</a>
+    <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
+  </nav>
+</header>
+
+<section class="card">
+  <div class="card-body">
+    <form method="get" action="/admin/feedback" class="filter-bar">
+      <div class="field">
+        <label for="feedback-status">{{ base.t.t("feedback.filter.status") }}</label>
+        <select id="feedback-status" name="status">
+          {% for option in statuses %}
+            <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="feedback-kind-filter">{{ base.t.t("feedback.filter.kind") }}</label>
+        <select id="feedback-kind-filter" name="kind">
+          {% for option in kinds %}
+            <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm">{{ base.t.t("feedback.filter.submit") }}</button>
+    </form>
+  </div>
+</section>
+
+{% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card mt-16">
+  {% if items.is_empty() %}
+    <div class="empty">
+      <span class="empty-title">{{ base.t.t("admin.feedback_empty") }}</span>
+    </div>
+  {% else %}
+    <ul class="list">
+      {% for item in items %}
+        <li class="list-item align-start">
+          <div class="list-main">
+            <div class="flex flex-wrap gap-12">
+              <span class="pill {{ item.category_pill }}">{{ item.kind_label }}</span>
+              <span class="pill {{ item.status_pill }}">{{ item.status_label }}</span>
+            </div>
+            <p class="list-sub">{{ item.message }}</p>
+            <dl class="kv kv-tight">
+              <dt>{{ base.t.t("feedback.submitter") }}</dt>
+              <dd>{{ item.submitter }} <span class="tag tag-mono">{{ item.public_id }}</span></dd>
+              {% if item.query != "" %}<dt>{{ base.t.t("feedback.query") }}</dt><dd>{{ item.query }}</dd>{% endif %}
+              {% if item.expected != "" %}<dt>{{ base.t.t("feedback.expected") }}</dt><dd>{{ item.expected }}</dd>{% endif %}
+              {% if item.search_id != "" %}<dt>{{ base.t.t("feedback.search_id") }}</dt><dd><span class="tag tag-mono">{{ item.search_id }}</span></dd>{% endif %}
+              {% if item.context != "" %}<dt>{{ base.t.t("feedback.context") }}</dt><dd><span class="tag tag-mono">{{ item.context }}</span></dd>{% endif %}
+              <dt>{{ base.t.t("common.created_at") }}</dt><dd>{{ item.created }}</dd>
+              {% if item.admin_note != "" %}<dt>{{ base.t.t("feedback.admin_reply") }}</dt><dd>{{ item.admin_note }}</dd>{% endif %}
+            </dl>
+          </div>
+          <div class="list-side">
+            <form method="post" action="/admin/feedback/{{ item.id }}" class="form">
+              <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+              <input type="hidden" name="lang" value="{{ base.lang }}">
+              <div class="field">
+                <label for="feedback-update-status-{{ item.id }}">{{ base.t.t("feedback.status") }}</label>
+                <select id="feedback-update-status-{{ item.id }}" name="status">
+                  <option value="new" {% if item.status_code == "new" %}selected{% endif %}>{{ base.t.t("feedback.status.new") }}</option>
+                  <option value="planned" {% if item.status_code == "planned" %}selected{% endif %}>{{ base.t.t("feedback.status.planned") }}</option>
+                  <option value="done" {% if item.status_code == "done" %}selected{% endif %}>{{ base.t.t("feedback.status.done") }}</option>
+                  <option value="declined" {% if item.status_code == "declined" %}selected{% endif %}>{{ base.t.t("feedback.status.declined") }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="feedback-update-note-{{ item.id }}">{{ base.t.t("feedback.admin_note") }}</label>
+                <textarea id="feedback-update-note-{{ item.id }}" name="admin_note">{{ item.admin_note }}</textarea>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-sm btn-primary">{{ base.t.t("feedback.update") }}</button>
+              </div>
+            </form>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endblock %}

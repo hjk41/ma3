@@ -16,6 +16,7 @@ fn attest_params(record_id: &str, verdict: AttestVerdict) -> AttestParams {
         reason: None,
         environment: serde_json::Map::new(),
         evidence: Vec::new(),
+        search_id: None,
     }
 }
 

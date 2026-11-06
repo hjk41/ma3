@@ -1,5 +1,6 @@
 //! Compact LLM-readable text for each tool result (architecture §6.2).
 
+use ma3_app::feedback::FeedbackResult;
 use ma3_app::knowledge::{AttestResult, ManageResult, RecordView, SearchResponse, WriteResult};
 use ma3_core::model::RecordStatus;
 
@@ -15,7 +16,10 @@ fn truncate(text: &str, limit: usize) -> String {
 /// `[n] id · space · outcome · ✔c ✘r[ · superseded-by …]` plus title/summary.
 pub fn search(response: &SearchResponse) -> String {
     if response.results.is_empty() {
-        return "No matching records. If you solve this task, consider ma3_write.".to_owned();
+        return format!(
+            "No matching records. If you solve this task, consider ma3_write.\nsearch_id: {}",
+            response.search_id
+        );
     }
     let mut blocks = Vec::with_capacity(response.results.len());
     for (index, hit) in response.results.iter().enumerate() {
@@ -47,6 +51,7 @@ pub fn search(response: &SearchResponse) -> String {
         text.push_str("\n\nNotice: ");
         text.push_str(notice);
     }
+    text.push_str(&format!("\nsearch_id: {}", response.search_id));
     text
 }
 
@@ -177,6 +182,14 @@ pub fn attest(result: &AttestResult) -> String {
         text.push_str(&format!("; flag {flag_id}"));
     }
     text
+}
+
+/// One-line text for `ma3_send_feedback`.
+pub fn feedback(result: &FeedbackResult) -> String {
+    format!(
+        "Feedback {} recorded (status {}). {}",
+        result.feedback_id, result.status, result.url
+    )
 }
 
 /// One-line text for `ma3_manage`.

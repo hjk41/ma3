@@ -135,6 +135,7 @@ async fn hidden_commons_record_is_404_for_anonymous(pool: PgPool) {
             idempotency_key: None,
             dry_run: false,
             confirm_new: true,
+            search_id: None,
         },
     )
     .await
@@ -162,6 +163,7 @@ async fn hidden_commons_record_is_404_for_anonymous(pool: PgPool) {
             reason: Some(FlagReason::Privacy),
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

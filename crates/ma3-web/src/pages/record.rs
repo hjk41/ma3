@@ -9,7 +9,8 @@ use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
 use ma3_app::knowledge::{
-    self, AttestParams, AttestVerdict, EditFields, ManageAction, ManageParams, RecordPermissions,
+    self, AttestParams, AttestVerdict, EditFields, GetParams, ManageAction, ManageParams,
+    RecordPermissions,
 };
 use ma3_core::model::{FlagReason, Outcome};
 use ma3_core::validate::FieldError;
@@ -22,6 +23,14 @@ use super::LangQuery;
 use super::base::{error_message, is_session, login_redirect, page_base};
 use super::record_public::render_public;
 use super::record_view::render_record;
+
+#[derive(Debug, Deserialize, Default)]
+pub struct RecordQuery {
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub sid: Option<String>,
+}
 
 #[derive(Template)]
 #[template(path = "error_fragment.html")]
@@ -80,7 +89,7 @@ async fn render_action_error(
     match knowledge::get(ctx, actor, id).await {
         Ok(view) => {
             let perms = record_permissions(ctx, actor, id).await;
-            render_record(base, view, perms, message, status_for(&error))
+            render_record(base, view, perms, "", message, status_for(&error))
         }
         Err(load_error) => super::base::error_page(base, &load_error, status_for(&load_error)),
     }
@@ -90,7 +99,7 @@ async fn render_action_error(
 pub async fn page(
     State(ctx): State<AppCtx>,
     headers: HeaderMap,
-    Query(query): Query<LangQuery>,
+    Query(query): Query<RecordQuery>,
     Path(id): Path<String>,
     auth: AuthContext,
     connect: Option<Extension<ConnectInfo<SocketAddr>>>,
@@ -106,10 +115,26 @@ pub async fn page(
         .await;
     };
     let base = page_base(&ctx, &headers, query.lang.as_deref(), Some(&actor)).await;
-    match knowledge::get(&ctx, &actor, &id).await {
+    match knowledge::get_with_params(
+        &ctx,
+        &actor,
+        GetParams {
+            id: id.clone(),
+            search_id: query.sid.clone(),
+        },
+    )
+    .await
+    {
         Ok(view) => {
             let perms = record_permissions(&ctx, &actor, &id).await;
-            render_record(base, view, perms, String::new(), StatusCode::OK)
+            render_record(
+                base,
+                view,
+                perms,
+                query.sid.as_deref().unwrap_or(""),
+                String::new(),
+                StatusCode::OK,
+            )
         }
         Err(error) => super::base::error_page(base, &error, status_for(&error)),
     }
@@ -149,6 +174,10 @@ pub struct AttestForm {
     pub note: Option<String>,
     #[serde(default)]
     pub lang: Option<String>,
+    #[serde(default)]
+    pub sid: Option<String>,
+    #[serde(default)]
+    pub search_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -238,6 +267,7 @@ pub async fn attest(
         reason: None,
         environment: serde_json::Map::new(),
         evidence: Vec::new(),
+        search_id: form.search_id.or(form.sid),
     };
     match knowledge::attest(&ctx, &actor, params).await {
         Ok(_) => finish(&headers, &format!("/r/{id}")),
@@ -266,6 +296,7 @@ pub async fn flag(
         reason,
         environment: serde_json::Map::new(),
         evidence: Vec::new(),
+        search_id: None,
     };
     match knowledge::attest(&ctx, &actor, params).await {
         Ok(_) => finish(&headers, &format!("/r/{id}")),

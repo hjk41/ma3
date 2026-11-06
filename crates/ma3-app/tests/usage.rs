@@ -45,6 +45,7 @@ async fn attest(
             reason: None,
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

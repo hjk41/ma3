@@ -24,6 +24,8 @@ struct Metrics {
     rate_limited: IntCounterVec,
     dedupe_blocks: IntCounter,
     secret_rejections: IntCounter,
+    usage_events: IntCounterVec,
+    feedback: IntCounterVec,
     http_requests: IntCounterVec,
     http_duration: HistogramVec,
 }
@@ -103,6 +105,22 @@ impl Metrics {
             "Writes rejected because they contained secrets",
         )
         .expect("metric options are static");
+        let usage_events = IntCounterVec::new(
+            Opts::new(
+                "ma3_usage_events_total",
+                "Usage events recorded by kind and whether the search link was inferred",
+            ),
+            &["kind", "inferred"],
+        )
+        .expect("metric options are static");
+        let feedback = IntCounterVec::new(
+            Opts::new(
+                "ma3_feedback_total",
+                "Feedback submissions by kind and source",
+            ),
+            &["kind", "source"],
+        )
+        .expect("metric options are static");
         let http_requests = IntCounterVec::new(
             Opts::new(
                 "ma3_http_requests_total",
@@ -129,6 +147,8 @@ impl Metrics {
             Box::new(rate_limited.clone()),
             Box::new(dedupe_blocks.clone()),
             Box::new(secret_rejections.clone()),
+            Box::new(usage_events.clone()),
+            Box::new(feedback.clone()),
             Box::new(http_requests.clone()),
             Box::new(http_duration.clone()),
         ] {
@@ -148,6 +168,10 @@ impl Metrics {
             .with_label_values(&["paddle", "ignored"])
             .inc_by(0);
         rate_limited.with_label_values(&["user"]).inc_by(0);
+        usage_events
+            .with_label_values(&["search", "false"])
+            .inc_by(0);
+        feedback.with_label_values(&["other", "mcp"]).inc_by(0);
         http_requests
             .with_label_values(&["unmatched", "200"])
             .inc_by(0);
@@ -165,6 +189,8 @@ impl Metrics {
             rate_limited,
             dedupe_blocks,
             secret_rejections,
+            usage_events,
+            feedback,
             http_requests,
             http_duration,
         }
@@ -231,6 +257,19 @@ pub fn secret_rejection() {
     METRICS.secret_rejections.inc();
 }
 
+/// Count one recorded usage event.
+pub fn usage_event(kind: &str, inferred: bool) {
+    METRICS
+        .usage_events
+        .with_label_values(&[kind, if inferred { "true" } else { "false" }])
+        .inc();
+}
+
+/// Count one feedback submission.
+pub fn feedback_submission(kind: &str, source: &str) {
+    METRICS.feedback.with_label_values(&[kind, source]).inc();
+}
+
 /// Record one HTTP request against its matched route.
 pub fn http_request(route: &str, status: u16, seconds: f64) {
     METRICS
@@ -274,6 +313,8 @@ mod tests {
             "ma3_rate_limited_total",
             "ma3_dedupe_blocks_total",
             "ma3_secret_rejections_total",
+            "ma3_usage_events_total",
+            "ma3_feedback_total",
             "ma3_http_requests_total",
             "ma3_http_request_duration_seconds",
         ] {
@@ -288,6 +329,8 @@ mod tests {
         rate_limited("user");
         dedupe_block();
         secret_rejection();
+        usage_event("get", true);
+        feedback_submission("bug", "web");
         embedding_error();
         job_failed("embed_record");
         set_jobs_pending("embed_record", 2);
@@ -297,6 +340,8 @@ mod tests {
         assert!(text.contains("ma3_mcp_calls_total{result=\"ok\",tool=\"ma3_search\"}"));
         assert!(text.contains("ma3_rate_limited_total{dimension=\"user\"}"));
         assert!(text.contains("ma3_jobs_pending{kind=\"embed_record\"} 2"));
+        assert!(text.contains("ma3_usage_events_total{inferred=\"true\",kind=\"get\"}"));
+        assert!(text.contains("ma3_feedback_total{kind=\"bug\",source=\"web\"}"));
         assert!(text.contains("ma3_http_requests_total{route=\"/mcp\",status=\"200\"}"));
     }
 }

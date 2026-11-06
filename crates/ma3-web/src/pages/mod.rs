@@ -8,6 +8,7 @@ pub mod base;
 pub mod billing;
 pub mod connect;
 pub mod export;
+pub mod feedback;
 pub mod home;
 pub mod i18n;
 pub mod keys;
@@ -107,6 +108,7 @@ pub fn router() -> Router<AppCtx> {
         .route("/", get(landing))
         .route("/home", get(home::page))
         .route("/search", get(search::page))
+        .route("/feedback", get(feedback::page).post(feedback::submit))
         .route("/me/records", get(me::page).post(me::bulk))
         .route("/me/records/bulk", post(me::bulk))
         .route("/settings/email/verify", get(profile::verify_email))
@@ -134,6 +136,9 @@ pub fn router() -> Router<AppCtx> {
         .route("/admin/users/{user_id}/unban", post(admin::unban))
         .route("/admin/search-lab", get(admin::search_lab_page))
         .route("/admin/search-lab/judge", post(admin::judge))
+        .route("/admin/insights", get(admin::insights_page))
+        .route("/admin/feedback", get(admin::feedback_page))
+        .route("/admin/feedback/{id}", post(admin::update_feedback))
         .route("/admin/orgs", get(admin::list_page))
         .route("/admin/orgs/{slug}", get(admin::detail_page))
         .route("/admin/orgs/{slug}/billing", post(admin::save_manual))

@@ -18,7 +18,7 @@ pub use orgs::{
     set_manual_enterprise,
 };
 pub use search_lab::{
-    JudgedQueryScore, JudgmentView, SearchEvaluation, SearchLabHit, SearchLabResult, evaluation,
-    judgments, recent_queries, run as run_search, save_judgment,
+    JudgedQueryScore, JudgmentView, SearchEvaluation, SearchLabHit, SearchLabResult, SignalCounts,
+    evaluation, judgments, knowledge_gaps, recent_queries, run as run_search, save_judgment,
 };
 pub use users::{AdminUser, ban_user, search_users, unban_user};

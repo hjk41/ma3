@@ -18,6 +18,14 @@ use crate::knowledge::{self, Scope, SearchExplanation, SearchOptions, SearchPara
 
 use super::orgs::require_admin;
 
+/// Implicit feedback signals for one record in the last 30 days.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SignalCounts {
+    pub get: i64,
+    pub confirm: i64,
+    pub refute: i64,
+}
+
 /// A search-lab hit with its ranking breakdown.
 #[derive(Debug, Clone)]
 pub struct SearchLabHit {
@@ -28,6 +36,7 @@ pub struct SearchLabHit {
     pub status: String,
     pub published_at: Option<DateTime<Utc>>,
     pub explanation: SearchExplanation,
+    pub signals: SignalCounts,
 }
 
 /// One explained Commons-only search.
@@ -109,7 +118,7 @@ pub async fn run(
         .into_iter()
         .map(|explanation| (explanation.record_id.clone(), explanation))
         .collect();
-    let hits = outcome
+    let mut hits: Vec<SearchLabHit> = outcome
         .response
         .results
         .into_iter()
@@ -123,14 +132,50 @@ pub async fn run(
                 status: hit.status.as_str().to_owned(),
                 published_at: hit.published_at,
                 explanation,
+                signals: SignalCounts::default(),
             })
         })
         .collect();
+    let ids: Vec<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+    let now = ctx.clock.now();
+    let rows = ma3_store::repo::insights::record_signals(
+        &ctx.pool,
+        &ids,
+        now - chrono::Duration::days(30),
+        now,
+    )
+    .await?;
+    let mut by_record: HashMap<String, SignalCounts> = HashMap::new();
+    for row in rows {
+        let signals = by_record.entry(row.record_id).or_default();
+        match row.kind.as_str() {
+            "get" => signals.get = row.count,
+            "confirm" => signals.confirm = row.count,
+            "refute" => signals.refute = row.count,
+            _ => {}
+        }
+    }
+    for hit in &mut hits {
+        if let Some(signals) = by_record.get(&hit.id) {
+            hit.signals = *signals;
+        }
+    }
     Ok(SearchLabResult {
         query: query.to_owned(),
         notice: outcome.response.notice,
         hits,
     })
+}
+
+/// Knowledge-gap queries to label next, newest search first.
+pub async fn knowledge_gaps(
+    ctx: &AppCtx,
+    actor: &RequestActor,
+    limit: i64,
+) -> AppResult<Vec<crate::insights::Gap>> {
+    require_admin(ctx, actor)?;
+    let now = ctx.clock.now();
+    crate::insights::knowledge_gaps(ctx, now - chrono::Duration::days(30), now, limit).await
 }
 
 /// Save or update one graded relevance label (0–3) for a Commons record.

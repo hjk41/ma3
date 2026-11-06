@@ -35,10 +35,12 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "attestation_events",
         "attestations",
         "email_verifications",
+        "feedback",
         "flags",
         "identities",
         "jobs",
         "local_passwords",
+        "metrics_daily",
         "oauth_codes",
         "oauth_grants",
         "oauth_tokens",
@@ -56,6 +58,7 @@ async fn migration_creates_schema_tables_and_bookkeeping(pool: PgPool) {
         "sessions",
         "spaces",
         "subscriptions",
+        "usage_events",
         "users",
         "write_idempotency",
     ];
@@ -487,4 +490,41 @@ async fn public_id_migration_backfills_unique_ids_and_resets_leaky_display_names
     assert_eq!(by_id["user:email"].1, by_id["user:email"].0);
     assert_eq!(by_id["user:subject"].1, by_id["user:subject"].0);
     assert_eq!(by_id["user:local"].1, "localuser");
+}
+
+#[sqlx::test(migrations = false)]
+async fn usage_event_purge_keeps_four_hundred_days(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let now = Utc::now();
+    for (age_days, user) in [(401_i64, "user:old"), (399, "user:new")] {
+        ma3_store::repo::usage_events::insert(
+            &pool,
+            &ma3_store::repo::usage_events::NewUsageEvent {
+                user_id: user,
+                credential_id: None,
+                source: "mcp",
+                kind: "search",
+                search_id: None,
+                inferred: false,
+                record_id: None,
+                rank: None,
+                tool: None,
+                error_code: None,
+                created_at: now - chrono::Duration::days(age_days),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    let deleted = ma3_store::repo::usage_events::purge(&pool, chrono::Duration::days(400))
+        .await
+        .unwrap();
+    assert_eq!(deleted, 1);
+    let remaining: Vec<String> =
+        sqlx::query_scalar("SELECT user_id FROM usage_events ORDER BY user_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining, vec!["user:new"]);
 }

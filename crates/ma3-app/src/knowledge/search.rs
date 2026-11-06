@@ -16,9 +16,11 @@ use regex::Regex;
 use crate::actor::RequestActor;
 use crate::context::AppCtx;
 use crate::error::{AppError, AppResult};
+use crate::ids;
 use crate::spaces::{self, ResolvedSpace};
 
 use super::common;
+use super::events;
 use super::types::{
     HitLinks, Scope, SearchAttestations, SearchExplanation, SearchHit, SearchOptions,
     SearchOutcome, SearchParams, SearchResponse, SearchSource, SpaceRef,
@@ -75,6 +77,7 @@ async fn run_search(
 ) -> AppResult<SearchOutcome> {
     who.ensure_active()?;
     let started = Instant::now();
+    let search_id = ids::new_id("srch_");
     validate_query(&params.query)?;
     let limit = params.limit.clamp(1, MAX_LIMIT) as usize;
 
@@ -198,9 +201,11 @@ async fn run_search(
                 &params,
                 &[],
                 started.elapsed().as_millis() as i32,
+                &search_id,
                 options.source,
             )
             .await?;
+            events::record_search(ctx, who, &search_id, options.source.as_str()).await;
         }
         crate::metrics::search_result_count(params.scope.as_str(), 0);
         let notice = notice.or_else(|| {
@@ -213,6 +218,7 @@ async fn run_search(
         return Ok(SearchOutcome {
             response: SearchResponse {
                 results: Vec::new(),
+                search_id: search_id.clone(),
                 notice,
             },
             explanations: Vec::new(),
@@ -352,9 +358,11 @@ async fn run_search(
             &params,
             &final_ids,
             started.elapsed().as_millis() as i32,
+            &search_id,
             options.source,
         )
         .await?;
+        events::record_search(ctx, who, &search_id, options.source.as_str()).await;
     }
 
     let explanations = if options.explain {
@@ -458,7 +466,11 @@ async fn run_search(
 
     crate::metrics::search_result_count(params.scope.as_str(), results.len());
     Ok(SearchOutcome {
-        response: SearchResponse { results, notice },
+        response: SearchResponse {
+            results,
+            search_id,
+            notice,
+        },
         explanations,
     })
 }
@@ -533,6 +545,7 @@ async fn log_search(
     params: &SearchParams,
     result_ids: &[String],
     latency_ms: i32,
+    search_id: &str,
     source: SearchSource,
 ) -> AppResult<()> {
     search_logs::insert_with_source(
@@ -543,6 +556,7 @@ async fn log_search(
         params.scope.as_str(),
         result_ids,
         latency_ms,
+        Some(search_id),
         source.as_str(),
         ctx.clock.now(),
     )

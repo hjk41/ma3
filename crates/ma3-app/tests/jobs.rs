@@ -103,6 +103,7 @@ async fn reputation_refresh_excludes_self_confirmations(pool: PgPool) {
                 reason: None,
                 environment: serde_json::Map::new(),
                 evidence: Vec::new(),
+                search_id: None,
             },
         )
         .await

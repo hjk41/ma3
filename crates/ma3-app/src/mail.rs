@@ -219,6 +219,139 @@ pub fn render(template: &str, locale: MailLocale, ctx: &MailContext) -> Option<R
     })
 }
 
+fn feedback_status_label(locale: MailLocale, status: &str) -> &'static str {
+    match (locale, status) {
+        (MailLocale::ZhCn, "done") => "已完成",
+        (MailLocale::ZhCn, "declined") => "不做",
+        (MailLocale::ZhCn, _) => "已更新",
+        (MailLocale::EnUs, "done") => "done",
+        (MailLocale::EnUs, "declined") => "declined",
+        (MailLocale::EnUs, _) => "updated",
+    }
+}
+
+fn excerpt(text: &str, max: usize) -> String {
+    let normalized = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized.chars().count() <= max {
+        return normalized;
+    }
+    let mut out: String = normalized.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+/// Render the user-level notification sent when feedback is resolved.
+pub fn render_feedback_notification(
+    locale: MailLocale,
+    status: &str,
+    admin_note: Option<&str>,
+    message: &str,
+    url: &str,
+) -> RenderedMail {
+    let status_label = feedback_status_label(locale, status);
+    let note = admin_note
+        .map(str::trim)
+        .filter(|note| !note.is_empty())
+        .unwrap_or(match locale {
+            MailLocale::ZhCn => "（无回复）",
+            MailLocale::EnUs => "(no reply)",
+        });
+    let excerpt = excerpt(message, 240);
+    let (subject, text, cta) = match locale {
+        MailLocale::ZhCn => (
+            "你的 ma3 反馈已处理".to_owned(),
+            format!(
+                "你的 ma3 反馈已处理。\n\n状态：{status_label}\n回复：{note}\n原始内容：{excerpt}\n\n查看：{url}"
+            ),
+            "查看我的反馈",
+        ),
+        MailLocale::EnUs => (
+            "Your ma3 feedback was handled".to_owned(),
+            format!(
+                "Your ma3 feedback was handled.\n\nStatus: {status_label}\nReply: {note}\nOriginal message: {excerpt}\n\nView: {url}"
+            ),
+            "View my feedback",
+        ),
+    };
+    let html = format!(
+        "<!doctype html><html><body><h2>{}</h2><p>{}</p><p><a href=\"{}\">{}</a></p></body></html>",
+        escape_html(&subject),
+        escape_html(&text),
+        escape_html(url),
+        cta
+    );
+    RenderedMail {
+        subject,
+        text,
+        html,
+    }
+}
+
+/// Handle a `notify_feedback` job: send one resolution e-mail to the submitter.
+pub async fn notify_feedback(ctx: &AppCtx, job: &Job) -> anyhow::Result<()> {
+    let Some(feedback_id) = payload_str(&job.payload, "feedback_id") else {
+        anyhow::bail!("notify_feedback job has no feedback_id");
+    };
+    let Some(status) = payload_str(&job.payload, "status") else {
+        anyhow::bail!("notify_feedback job has no status");
+    };
+    if !matches!(status, "done" | "declined") {
+        return Ok(());
+    }
+    let Some(feedback) = ma3_store::repo::feedback::get(&ctx.pool, feedback_id).await? else {
+        return Ok(());
+    };
+    let Some(user) = ma3_store::repo::users::find_by_id(&ctx.pool, &feedback.user_id).await? else {
+        return Ok(());
+    };
+    let Some(email) = user.email.filter(|email| !email.trim().is_empty()) else {
+        tracing::info!(
+            feedback_id,
+            "notify_feedback: submitter has no verified e-mail"
+        );
+        return Ok(());
+    };
+    let url = format!(
+        "{}/feedback",
+        ctx.config.public_base_url.as_str().trim_end_matches('/')
+    );
+    let locale = MailLocale::parse(Some(&user.locale));
+    let rendered = render_feedback_notification(
+        locale,
+        status,
+        feedback.admin_note.as_deref(),
+        &feedback.message,
+        &url,
+    );
+    match ctx
+        .mailer
+        .send(Email {
+            to: vec![email],
+            subject: rendered.subject,
+            text: rendered.text,
+            html: Some(rendered.html),
+        })
+        .await
+    {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            if error
+                .downcast_ref::<MailError>()
+                .is_some_and(MailError::retryable)
+            {
+                Err(error)
+            } else {
+                tracing::error!(
+                    feedback_id,
+                    error = %error,
+                    "feedback notification permanently rejected; not retrying"
+                );
+                Ok(())
+            }
+        }
+    }
+}
+
 fn payload_str<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
     payload.get(key).and_then(Value::as_str)
 }

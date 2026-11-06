@@ -128,6 +128,8 @@ pub struct SearchHit {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SearchResponse {
     pub results: Vec<SearchHit>,
+    /// Opaque id for linking follow-up get / attest / write actions (L2-9).
+    pub search_id: String,
     pub notice: Option<String>,
 }
 
@@ -297,6 +299,9 @@ pub struct WriteParams {
     pub dry_run: bool,
     #[serde(default)]
     pub confirm_new: bool,
+    /// Optional `search_id` returned by `ma3_search` when this write follows a search.
+    #[serde(default)]
+    pub search_id: Option<String>,
 }
 
 impl WriteParams {
@@ -362,6 +367,9 @@ pub struct AttestParams {
     pub environment: serde_json::Map<String, Value>,
     #[serde(default)]
     pub evidence: Vec<Value>,
+    /// Optional `search_id` returned by `ma3_search` when this verdict follows a search.
+    #[serde(default)]
+    pub search_id: Option<String>,
 }
 
 /// Raw counts returned by attest.
@@ -471,6 +479,9 @@ pub struct UsageSummary {
 pub struct GetParams {
     /// Record id (`vk_…`).
     pub id: String,
+    /// Optional `search_id` returned by `ma3_search` when this read follows a search.
+    #[serde(default)]
+    pub search_id: Option<String>,
 }
 
 /// `ma3_whoami` input (no arguments).

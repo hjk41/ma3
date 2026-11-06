@@ -11,8 +11,10 @@ use crate::context::AppCtx;
 use crate::error::{AppError, AppResult};
 
 use super::common;
+use super::events::{self, FollowupKind};
 use super::types::{
-    LinkIn, LinkOut, MineAttestation, RecentAttestationView, RecordAttestations, RecordView,
+    GetParams, LinkIn, LinkOut, MineAttestation, RecentAttestationView, RecordAttestations,
+    RecordView,
 };
 
 /// Whether an anonymous visitor may see this record's existence.
@@ -37,10 +39,28 @@ pub async fn hidden_reason(
 }
 
 /// Load a record the actor may read.
+pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<RecordView> {
+    get_with_params(
+        ctx,
+        who,
+        GetParams {
+            id: id.to_owned(),
+            search_id: None,
+        },
+    )
+    .await
+}
+
+/// Load a record and link the read to the caller's search, if any.
 ///
 /// Full Commons reads count toward the daily read quota and fail with
 /// `quota_exceeded` when the limit is already reached.
-pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<RecordView> {
+pub async fn get_with_params(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    params: GetParams,
+) -> AppResult<RecordView> {
+    let id = params.id.as_str();
     who.ensure_active()?;
     let loaded = common::load_record(ctx, who, id).await?;
     let has_open_flag = flags::has_open_flag(&ctx.pool, id).await?;
@@ -130,7 +150,7 @@ pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<Record
         })
         .collect::<AppResult<Vec<_>>>()?;
 
-    Ok(RecordView {
+    let view = RecordView {
         id: record.id.clone(),
         space: common::space_ref(&loaded.space),
         author,
@@ -168,5 +188,14 @@ pub async fn get(ctx: &AppCtx, who: &RequestActor, id: &str) -> AppResult<Record
                     note: row.note,
                 })
         }),
-    })
+    };
+    events::record_followup(
+        ctx,
+        who,
+        FollowupKind::Get,
+        params.search_id.as_deref(),
+        Some(&view.id),
+    )
+    .await;
+    Ok(view)
 }

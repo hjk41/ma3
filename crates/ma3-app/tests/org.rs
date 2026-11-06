@@ -42,6 +42,7 @@ async fn flag_record(env: &Env, who: &RequestActor, record_id: &str, note: &str)
             reason: Some(FlagReason::Spam),
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await
@@ -451,6 +452,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
             reason: None,
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

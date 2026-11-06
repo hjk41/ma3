@@ -297,6 +297,8 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             if !arguments.is_object() {
+                ma3_app::knowledge::events::record_tool_error(&ctx, &actor, name, "invalid_params")
+                    .await;
                 return json_response(
                     StatusCode::OK,
                     invalid_params(

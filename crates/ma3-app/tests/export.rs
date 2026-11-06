@@ -53,6 +53,7 @@ async fn personal_export_contains_full_records_links_and_attestations(pool: PgPo
             reason: None,
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

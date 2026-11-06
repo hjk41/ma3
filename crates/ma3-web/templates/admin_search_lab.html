@@ -9,6 +9,8 @@
     <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
     <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
     <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
+    <a href="/admin/insights">{{ base.t.t("admin.nav_insights") }}</a>
+    <a href="/admin/feedback">{{ base.t.t("admin.nav_feedback") }}</a>
     <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
   </nav>
 </header>
@@ -28,6 +30,27 @@
       </p>
     {% endif %}
   </div>
+</section>
+
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.pending_label_title") }}</h2>
+    <span class="card-sub">{{ base.t.t("admin.pending_label_subtitle") }}</span>
+  </header>
+  {% if pending.is_empty() %}
+    <div class="empty"><span class="empty-title">{{ base.t.t("admin.gaps_empty") }}</span></div>
+  {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{ base.t.t("admin.gaps_query") }}</th><th class="num">{{ base.t.t("admin.gaps_count") }}</th><th class="num">{{ base.t.t("admin.gaps_zero") }}</th><th></th></tr></thead>
+        <tbody>
+          {% for gap in pending %}
+            <tr><td class="t-title">{{ gap.query }}</td><td class="num">{{ gap.count }}</td><td class="num">{{ gap.zero }}</td><td><a href="{{ gap.href }}">{{ base.t.t("admin.gaps_label") }}</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
 </section>
 
 {% if error != "" %}<div class="alert alert-error mt-16" role="alert">{{ error }}</div>{% endif %}
@@ -61,6 +84,10 @@
               <td>
                 <a class="t-title" href="/r/{{ hit.id }}">{{ hit.title }}</a><br>
                 <span class="muted small">@{{ hit.author }} · {{ hit.space }} · {{ hit.status }}</span> {{ hit.published }}
+                <div class="small muted">{{ base.t.t("admin.implicit_signals") }}:
+                  <span class="yes">get {{ hit.get_hint }}</span>
+                  <span class="votes"><span class="yes">✓ {{ hit.confirm_hint }}</span> <span class="no">✗ {{ hit.refute_hint }}</span></span>
+                </div>
               </td>
               <td class="num">{{ hit.explanation.vector }}</td>
               <td class="num">{{ hit.explanation.keyword }}</td>

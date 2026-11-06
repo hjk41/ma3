@@ -49,6 +49,17 @@ struct HitView {
     status: String,
     published: String,
     explanation: ExplanationView,
+    get_hint: i64,
+    confirm_hint: i64,
+    refute_hint: i64,
+}
+
+#[derive(Debug, Clone)]
+struct PendingView {
+    query: String,
+    count: i64,
+    zero: i64,
+    href: String,
 }
 
 #[derive(Debug, Clone)]
@@ -84,6 +95,7 @@ struct SearchLabPage {
     evaluated: bool,
     average_ndcg: String,
     evaluations: Vec<EvalView>,
+    pending: Vec<PendingView>,
     error: String,
 }
 
@@ -108,6 +120,9 @@ fn hit_view(item: admin::SearchLabHit) -> HitView {
         space: item.space,
         status: item.status,
         published: format_time(item.published_at, ""),
+        get_hint: item.signals.get,
+        confirm_hint: item.signals.confirm,
+        refute_hint: item.signals.refute,
         explanation: ExplanationView {
             vector: optional_number(ranking.vector_score),
             keyword: optional_number(ranking.keyword_score),
@@ -192,6 +207,17 @@ async fn render_page(
         }
     }
 
+    let pending = admin::knowledge_gaps(ctx, actor, 20)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|gap| PendingView {
+            href: format!("/admin/search-lab?q={}", encode_query(&gap.query)),
+            query: gap.query,
+            count: gap.count,
+            zero: gap.zero_result_count,
+        })
+        .collect();
     let base = crate::pages::base::page_base(ctx, headers, lang, Some(actor)).await;
     crate::pages::render(&SearchLabPage {
         base,
@@ -204,6 +230,7 @@ async fn render_page(
         evaluated: !evaluations.is_empty(),
         average_ndcg: evaluation.average_ndcg5.map(number).unwrap_or_default(),
         evaluations,
+        pending,
         error,
     })
 }

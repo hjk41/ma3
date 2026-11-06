@@ -112,6 +112,7 @@ pub fn write_params(title: &str, summary: &str) -> WriteParams {
         idempotency_key: None,
         dry_run: false,
         confirm_new: false,
+        search_id: None,
     }
 }
 

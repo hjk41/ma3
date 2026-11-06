@@ -142,6 +142,7 @@ async fn write_org_record(ctx: &AppCtx, member: &UserRow, slug: &str, title: &st
             idempotency_key: None,
             dry_run: false,
             confirm_new: true,
+            search_id: None,
         },
     )
     .await

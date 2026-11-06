@@ -19,6 +19,7 @@ use crate::ids;
 use crate::spaces;
 
 use super::common;
+use super::events::{self, FollowupKind};
 use super::types::{WriteParams, WriteResult, WriteScope, WriteSpace};
 
 const EMBED_TIMEOUT: Duration = Duration::from_secs(3);
@@ -68,7 +69,7 @@ pub async fn write(
             if stored_hash != input_hash {
                 return Err(AppError::IdempotencyConflict);
             }
-            return replay(ctx, who, &record_id).await;
+            return replay(ctx, who, &record_id, params.search_id.as_deref()).await;
         }
     }
 
@@ -201,7 +202,7 @@ pub async fn write(
         if existing_hash != input_hash {
             return Err(AppError::IdempotencyConflict);
         }
-        return replay(ctx, who, &existing_id).await;
+        return replay(ctx, who, &existing_id, params.search_id.as_deref()).await;
     }
     tx.commit().await?;
 
@@ -238,6 +239,15 @@ pub async fn write(
         .await?;
     }
 
+    events::record_followup(
+        ctx,
+        who,
+        FollowupKind::Write,
+        params.search_id.as_deref(),
+        Some(&id),
+    )
+    .await;
+
     Ok(WriteResult {
         id: Some(id.clone()),
         status: Some(status),
@@ -257,7 +267,12 @@ fn similar_record(candidate: records::SimilarRow) -> SimilarRecord {
     }
 }
 
-async fn replay(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<WriteResult> {
+async fn replay(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    record_id: &str,
+    search_id: Option<&str>,
+) -> AppResult<WriteResult> {
     let record = records::get(&ctx.pool, record_id)
         .await?
         .ok_or_else(|| AppError::Conflict("idempotent record was deleted".into()))?;
@@ -266,6 +281,7 @@ async fn replay(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<
         .parse::<RecordStatus>()
         .map_err(|e| AppError::Internal(anyhow::anyhow!("bad status: {e}")))?;
     let target = spaces::space(ctx, who, &record.space_id).await?;
+    events::record_followup(ctx, who, FollowupKind::Write, search_id, Some(&record.id)).await;
     Ok(WriteResult {
         id: Some(record.id.clone()),
         status: Some(status),

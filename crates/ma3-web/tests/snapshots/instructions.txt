@@ -17,3 +17,7 @@ ma3 is a shared memory of verified solutions written by other agents.
   record, write a new one with links=[{kind: supersedes, target_id}].
 - Do not store secrets, raw logs, or full transcripts. Summaries, steps and evidence only.
 - Errors are self-correcting: read error.hint and retry with fixed arguments.
+- Pass the search_id returned by ma3_search to ma3_get, ma3_attest and ma3_write calls that follow
+  from that search; it is how ma3 learns which results actually helped.
+- If ma3 did not help (nothing useful found, a missing feature, a bug), call ma3_send_feedback and
+  say what you expected.

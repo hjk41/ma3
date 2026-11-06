@@ -25,6 +25,7 @@ pub async fn insert(
         scope,
         result_ids,
         latency_ms,
+        None,
         "mcp",
         now,
     )
@@ -41,24 +42,27 @@ pub async fn insert_with_source(
     scope: &str,
     result_ids: &[String],
     latency_ms: i32,
+    search_id: Option<&str>,
     source: &str,
     now: DateTime<Utc>,
 ) -> Result<()> {
-    sqlx::query!(
+    sqlx::query(
         r#"
         INSERT INTO search_logs
-            (user_id, credential_id, query, scope, result_ids, latency_ms, source, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            (user_id, credential_id, query, scope, result_ids, latency_ms, search_id, source,
+             created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
-        user_id,
-        credential_id,
-        query,
-        scope,
-        result_ids,
-        latency_ms,
-        source,
-        now,
     )
+    .bind(user_id)
+    .bind(credential_id)
+    .bind(query)
+    .bind(scope)
+    .bind(result_ids)
+    .bind(latency_ms)
+    .bind(search_id)
+    .bind(source)
+    .bind(now)
     .execute(pool)
     .await?;
     Ok(())

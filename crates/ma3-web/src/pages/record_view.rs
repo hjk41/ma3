@@ -95,6 +95,7 @@ struct RecordPage {
     can_share: bool,
     can_publish: bool,
     can_edit: bool,
+    search_id: String,
     error: String,
 }
 
@@ -253,6 +254,7 @@ pub(super) fn render_record(
     base: PageBase,
     view: RecordView,
     perms: RecordPermissions,
+    search_id: &str,
     error: String,
     status: StatusCode,
 ) -> Response {
@@ -276,6 +278,7 @@ pub(super) fn render_record(
         can_share,
         can_publish,
         can_edit,
+        search_id: search_id.to_owned(),
         error,
     };
     match template.render() {

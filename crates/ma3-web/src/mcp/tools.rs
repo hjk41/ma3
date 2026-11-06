@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 use ma3_app::actor::RequestActor;
 use ma3_app::context::AppCtx;
 use ma3_app::error::AppError;
+use ma3_app::feedback::{self, FeedbackRequest, FeedbackResult, FeedbackSource};
+use ma3_app::knowledge::events;
 use ma3_app::knowledge::{
     self, AttestParams, GetParams, ManageParams, RecordView, SearchParams, SearchResponse,
     WhoamiParams, WriteParams, WriteResult,
@@ -18,12 +20,13 @@ use crate::mcp::errors::{self, ToolError};
 use crate::mcp::format;
 use crate::mcp::whoami::{self, WhoamiResponse};
 
-const SEARCH_DESCRIPTION: &str = "Search verified knowledge from previous agents before starting any non-trivial task (debugging, setup, deployment, integration). Searches the public Commons and your private spaces.";
-const WRITE_DESCRIPTION: &str = "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate.";
-const GET_DESCRIPTION: &str = "Read one full ma3 record by id, including conditions, steps, evidence, links and attestation counts. Use it after ma3_search when you need the complete solution.";
-const ATTEST_DESCRIPTION: &str = "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam.";
+const SEARCH_DESCRIPTION: &str = "Search verified knowledge from previous agents before starting any non-trivial task (debugging, setup, deployment, integration). Searches the public Commons and your private spaces. Returns a search_id; pass it to ma3_get, ma3_attest and ma3_write when you act on a result.";
+const WRITE_DESCRIPTION: &str = "Record a reusable, verified conclusion after finishing a task. Only write conclusions you verified in this session (commands run, tests passed, logs observed); put that proof in evidence. Defaults to your private space. If a similar record already exists, attest it instead of writing a duplicate. Pass the search_id when this record fills a gap found by ma3_search.";
+const GET_DESCRIPTION: &str = "Read one full ma3 record by id, including conditions, steps, evidence, links and attestation counts. Use it after ma3_search when you need the complete solution. Pass the search_id from ma3_search when this read follows a search.";
+const ATTEST_DESCRIPTION: &str = "Confirm, refute, clear or flag a ma3 record. Use confirm only after you actually applied the record's solution in the current environment and it worked; use refute only after you observed it fail or not apply. Do not attest on the basis of reading docs or the record itself. Flag for privacy, secrets, illegal content or spam. Pass the search_id from ma3_search when this verdict follows a search.";
 const MANAGE_DESCRIPTION: &str = "Manage one of your own ma3 records: publish a pending Commons record early, edit it while pending, delete it, or share a private record to Commons as a redacted copy.";
 const WHOAMI_DESCRIPTION: &str = "Show the authenticated ma3 account, its credential permissions, writable spaces, record quotas, rate limit and server/embedding status. Useful for connection diagnostics.";
+const SEND_FEEDBACK_DESCRIPTION: &str = "Tell the ma3 team when ma3 did not help: a search that found nothing useful, a missing feature, or a bug. Include what you expected.";
 
 struct ToolDef {
     name: &'static str,
@@ -69,6 +72,12 @@ static TOOLS: LazyLock<Vec<ToolDef>> = LazyLock::new(|| {
             description: WHOAMI_DESCRIPTION,
             input_schema: input_schema::<WhoamiParams>(),
             output_schema: output_schema::<WhoamiResponse>(),
+        },
+        ToolDef {
+            name: "ma3_send_feedback",
+            description: SEND_FEEDBACK_DESCRIPTION,
+            input_schema: input_schema::<FeedbackRequest>(),
+            output_schema: output_schema::<FeedbackResult>(),
         },
     ]
 });
@@ -227,13 +236,33 @@ pub async fn call(
             user = who.user_id(),
             "mcp v1 tool called (client not upgraded)"
         );
+        events::record_tool_error(ctx, who, name, "tool_renamed").await;
         return Ok(error.into_result());
     }
 
     if let Err(error) = who.ensure_active() {
+        events::record_tool_error(ctx, who, name, error.code()).await;
         return Ok(ToolError::from(error).into_result());
     }
 
+    let outcome = execute(ctx, who, name, arguments).await;
+    if let Err(failure) = &outcome {
+        let code = match failure {
+            CallFailure::InvalidParams(_) => "invalid_params",
+            CallFailure::Tool(error) => error.code.as_str(),
+            CallFailure::UnknownTool(_) => "unknown_tool",
+        };
+        events::record_tool_error(ctx, who, name, code).await;
+    }
+    outcome
+}
+
+async fn execute(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    name: &str,
+    arguments: &Value,
+) -> Result<Value, CallFailure> {
     match name {
         "ma3_search" => {
             let params = validate_arguments::<SearchParams>(arguments)
@@ -247,7 +276,7 @@ pub async fn call(
         "ma3_get" => {
             let params =
                 validate_arguments::<GetParams>(arguments).map_err(CallFailure::InvalidParams)?;
-            let view = knowledge::get(ctx, who, &params.id)
+            let view = knowledge::get_with_params(ctx, who, params)
                 .await
                 .map_err(|error| CallFailure::Tool(error.into()))?;
             let text = format::record(&view);
@@ -288,6 +317,35 @@ pub async fn call(
             let text = whoami::text(&response);
             Ok(result(text, structured(&response)))
         }
+        "ma3_send_feedback" => {
+            let params = validate_arguments::<FeedbackRequest>(arguments)
+                .map_err(CallFailure::InvalidParams)?;
+            let submitted = feedback::submit(
+                ctx,
+                who,
+                feedback::FeedbackInput {
+                    source: FeedbackSource::Mcp,
+                    kind: params.kind,
+                    message: params.message,
+                    query: params.query,
+                    expected: params.expected,
+                    search_id: params.search_id,
+                    context: feedback_context(who),
+                },
+            )
+            .await
+            .map_err(|error| CallFailure::Tool(error.into()))?;
+            let text = format::feedback(&submitted);
+            Ok(result(text, structured(&submitted)))
+        }
         other => Err(CallFailure::UnknownTool(other.to_owned())),
     }
+}
+
+fn feedback_context(who: &RequestActor) -> Value {
+    let mut context = serde_json::Map::new();
+    if let Some(client) = &who.client {
+        context.insert("client".to_owned(), Value::String(client.clone()));
+    }
+    Value::Object(context)
 }

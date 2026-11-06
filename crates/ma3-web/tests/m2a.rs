@@ -203,6 +203,7 @@ async fn home_shows_records_pending_attestations_reputation_and_last_used(pool: 
             reason: None,
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

@@ -5,6 +5,7 @@
 
 mod attest;
 mod common;
+pub mod events;
 pub mod export;
 mod get;
 pub mod jobs;
@@ -17,7 +18,7 @@ mod usage;
 mod write;
 
 pub use attest::attest;
-pub use get::{anonymous_visible, get, hidden_reason};
+pub use get::{anonymous_visible, get, get_with_params, hidden_reason};
 pub use manage::manage;
 pub use permissions::{RecordPermissions, permissions};
 pub use public::{PublicRecordView, public_record, summary_excerpt};

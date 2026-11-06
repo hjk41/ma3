@@ -57,6 +57,8 @@ struct SearchPage {
     searched: bool,
     notice: String,
     more_url: String,
+    search_id: String,
+    feedback_url: String,
 }
 
 fn scope_value(raw: Option<&str>) -> String {
@@ -154,6 +156,7 @@ pub async fn page(
     let mut notice = String::new();
     let mut results = Vec::new();
     let mut more_url = String::new();
+    let mut search_id = String::new();
 
     if !text.is_empty() {
         searched = true;
@@ -162,8 +165,10 @@ pub async fn page(
         {
             Ok(SearchResponse {
                 results: hits,
+                search_id: id,
                 notice: hint,
             }) => {
+                search_id = id;
                 notice = hint.unwrap_or_default();
                 results = hits
                     .into_iter()
@@ -190,6 +195,18 @@ pub async fn page(
         }
     }
 
+    let feedback_url = if searched {
+        let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+        serializer.append_pair("kind", "search_miss");
+        serializer.append_pair("q", &text);
+        if !search_id.is_empty() {
+            serializer.append_pair("sid", &search_id);
+        }
+        format!("/feedback?{}", serializer.finish())
+    } else {
+        String::new()
+    };
+
     super::render(&SearchPage {
         base,
         query: text,
@@ -199,5 +216,7 @@ pub async fn page(
         searched,
         notice,
         more_url,
+        search_id,
+        feedback_url,
     })
 }

@@ -161,7 +161,8 @@ async fn tools_list_is_open_but_other_calls_need_auth(pool: PgPool) {
             "ma3_write",
             "ma3_attest",
             "ma3_manage",
-            "ma3_whoami"
+            "ma3_whoami",
+            "ma3_send_feedback"
         ]
     );
 

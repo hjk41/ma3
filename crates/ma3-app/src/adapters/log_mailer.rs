@@ -25,4 +25,8 @@ impl Mailer for LogMailer {
         tracing::info!(to = %recipients, subject = %msg.subject, "mail (log provider)");
         Ok(())
     }
+
+    fn is_configured(&self) -> bool {
+        false
+    }
 }

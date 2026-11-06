@@ -119,6 +119,7 @@ async fn author_self_confirm_is_displayed_but_does_not_reorder(pool: PgPool) {
             reason: None,
             environment: serde_json::Map::new(),
             evidence: Vec::new(),
+            search_id: None,
         },
     )
     .await

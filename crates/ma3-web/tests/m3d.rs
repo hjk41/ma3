@@ -136,6 +136,7 @@ fn write_params(title: &str) -> WriteParams {
         idempotency_key: None,
         dry_run: false,
         confirm_new: true,
+        search_id: None,
     }
 }
 

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("feedback.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>{{ base.t.t("feedback.title") }}</h1>
+  <p class="page-sub">{{ base.t.t("feedback.subtitle") }}</p>
+</header>
+
+<div class="page-narrow stack">
+  {% if saved %}
+    <p class="alert alert-success" role="status">{{ base.t.t("feedback.saved") }}</p>
+  {% endif %}
+  {% if error != "" %}
+    <p class="alert alert-error" role="alert">{{ error }}</p>
+  {% endif %}
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("feedback.form_title") }}</h2></header>
+    <div class="card-body">
+      <form method="post" action="/feedback" class="form">
+        <input type="hidden" name="_csrf" value="{{ base.csrf }}">
+        <input type="hidden" name="lang" value="{{ base.lang }}">
+        <input type="hidden" name="search_id" value="{{ prefill.search_id }}">
+        <div class="field">
+          <label for="feedback-kind">{{ base.t.t("feedback.kind") }}</label>
+          <select id="feedback-kind" name="kind">
+            {% for kind in kinds %}
+              <option value="{{ kind.value }}" {% if kind.selected %}selected{% endif %}>{{ kind.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="feedback-message">{{ base.t.t("feedback.message") }}</label>
+          <textarea id="feedback-message" name="message" maxlength="4000" required placeholder="{{ base.t.t("feedback.message_placeholder") }}">{{ prefill.message }}</textarea>
+          <p class="help">{{ base.t.t("feedback.message_help") }}</p>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="feedback-query">{{ base.t.t("feedback.query") }}</label>
+            <input id="feedback-query" name="query" maxlength="2000" value="{{ prefill.query }}">
+            <p class="help">{{ base.t.t("feedback.query_help") }}</p>
+          </div>
+          <div class="field">
+            <label for="feedback-expected">{{ base.t.t("feedback.expected") }}</label>
+            <input id="feedback-expected" name="expected" maxlength="2000" value="{{ prefill.expected }}">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{ base.t.t("feedback.submit") }}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("feedback.mine_title") }}</h2></header>
+    {% if items.is_empty() %}
+      <div class="empty">
+        <span class="empty-title">{{ base.t.t("feedback.empty") }}</span>
+      </div>
+    {% else %}
+      <ul class="list">
+        {% for item in items %}
+          <li class="list-item align-start">
+            <div class="list-main">
+              <div class="flex flex-wrap gap-12">
+                <span class="pill {{ item.category_pill }}">{{ item.kind_label }}</span>
+                <span class="pill {{ item.status_pill }}">{{ item.status_label }}</span>
+              </div>
+              <p class="list-sub clamp">{{ item.message }}</p>
+              {% if item.admin_note != "" %}
+                <p class="small"><span class="strong">{{ base.t.t("feedback.admin_reply") }}:</span> {{ item.admin_note }}</p>
+              {% endif %}
+              <div class="list-meta"><span>{{ item.created }}</span></div>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}{{ base.t.t("admin.insights_title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>{{ base.t.t("admin.insights_title") }}</h1>
+  <p class="page-sub">{{ base.t.t("admin.insights_subtitle") }}</p>
+  <nav class="tabs-nav">
+    <a href="/admin">{{ base.t.t("admin.nav_dashboard") }}</a>
+    <a href="/admin/flags">{{ base.t.t("admin.nav_flags") }}</a>
+    <a href="/admin/users">{{ base.t.t("admin.nav_users") }}</a>
+    <a href="/admin/search-lab">{{ base.t.t("admin.nav_search_lab") }}</a>
+    <a href="/admin/insights">{{ base.t.t("admin.nav_insights") }}</a>
+    <a href="/admin/feedback">{{ base.t.t("admin.nav_feedback") }}</a>
+    <a href="/admin/orgs">{{ base.t.t("admin.nav_orgs") }}</a>
+  </nav>
+</header>
+
+<div class="grid-kpi">
+  {% for metric in metrics %}
+    <div class="card kpi">
+      <span class="kpi-label">{{ metric.label }}</span>
+      <strong class="kpi-value">{{ metric.current }}</strong>
+      <span class="kpi-note">{{ base.t.t("admin.insights_prev_7d") }}: {{ metric.previous }} · {{ base.t.t("admin.delta") }}: {{ metric.delta }}</span>
+    </div>
+  {% endfor %}
+</div>
+
+<section class="card mt-16">
+  <header class="card-head"><h2>{{ base.t.t("admin.trend_title") }}</h2></header>
+  {% if trend.is_empty() %}
+    <div class="empty"><span class="empty-title">{{ base.t.t("admin.no_data") }}</span></div>
+  {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{{ base.t.t("admin.day") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.searches") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.search_hit_rate") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.useful_hit_rate") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.reuse_rate") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.writeback_per_100") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.refute_rate") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.tool_errors") }}</th>
+            <th class="num">{{ base.t.t("admin.metric.wau_users") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in trend %}
+            <tr>
+              <td class="nowrap">{{ row.day }}</td>
+              <td class="num">{{ row.searches }}</td>
+              <td class="num">{{ row.hit }}</td>
+              <td class="num">{{ row.useful }}</td>
+              <td class="num">{{ row.reuse }}</td>
+              <td class="num">{{ row.writeback }}</td>
+              <td class="num">{{ row.refute }}</td>
+              <td class="num">{{ row.tool_errors }}</td>
+              <td class="num">{{ row.wau }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card mt-16">
+  <header class="card-head">
+    <h2>{{ base.t.t("admin.gaps_title") }}</h2>
+    <div class="card-actions"><a href="/admin/search-lab">{{ base.t.t("admin.search_lab_title") }}</a></div>
+  </header>
+  {% if gaps.is_empty() %}
+    <div class="empty"><span class="empty-title">{{ base.t.t("admin.gaps_empty") }}</span></div>
+  {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{{ base.t.t("admin.gaps_query") }}</th>
+            <th class="num">{{ base.t.t("admin.gaps_count") }}</th>
+            <th class="num">{{ base.t.t("admin.gaps_zero") }}</th>
+            <th>{{ base.t.t("admin.gaps_last_seen") }}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for gap in gaps %}
+            <tr>
+              <td class="t-title">{{ gap.query }}</td>
+              <td class="num">{{ gap.count }}</td>
+              <td class="num">{{ gap.zero }}</td>
+              <td class="nowrap">{{ gap.last_seen }}</td>
+              <td><a href="{{ gap.href }}">{{ base.t.t("admin.gaps_label") }}</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+
+<div class="grid-halves mt-16">
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.refuted_title") }}</h2></header>
+    {% if refuted.is_empty() %}
+      <div class="empty"><span class="empty-title">{{ base.t.t("admin.refuted_empty") }}</span></div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ base.t.t("admin.record") }}</th><th class="num">{{ base.t.t("admin.refuted_count") }}</th></tr></thead>
+          <tbody>
+            {% for record in refuted %}
+              <tr><td><a class="t-title" href="/r/{{ record.id }}">{{ record.title }}</a></td><td class="num">{{ record.refutes }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.tool_errors_title") }}</h2></header>
+    {% if tool_errors.is_empty() %}
+      <div class="empty"><span class="empty-title">{{ base.t.t("admin.tool_errors_empty") }}</span></div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ base.t.t("admin.tool_error_tool") }}</th><th>{{ base.t.t("admin.tool_error_code") }}</th><th class="num">{{ base.t.t("admin.count") }}</th></tr></thead>
+          <tbody>
+            {% for error in tool_errors %}
+              <tr><td><span class="tag tag-mono">{{ error.tool }}</span></td><td><span class="tag tag-mono">{{ error.code }}</span></td><td class="num">{{ error.count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid-halves mt-16">
+  <section class="card">
+    <header class="card-head">
+      <h2>{{ base.t.t("admin.feedback_summary_title") }}</h2>
+      <div class="card-actions"><a href="/admin/feedback">{{ base.t.t("admin.feedback_link") }}</a></div>
+    </header>
+    {% if feedback.is_empty() %}
+      <div class="empty"><span class="empty-title">{{ base.t.t("admin.feedback_summary_empty") }}</span></div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ base.t.t("feedback.status") }}</th><th>{{ base.t.t("feedback.kind") }}</th><th class="num">{{ base.t.t("admin.count") }}</th></tr></thead>
+          <tbody>
+            {% for row in feedback %}
+              <tr><td>{{ row.status_label }}</td><td>{{ row.kind_label }}</td><td class="num">{{ row.count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{ base.t.t("admin.retention_title") }}</h2></header>
+    {% if retention.is_empty() %}
+      <div class="empty"><span class="empty-title">{{ base.t.t("admin.no_data") }}</span></div>
+    {% else %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>{{ base.t.t("admin.retention_cohort") }}</th>
+              <th class="num">{{ base.t.t("admin.retention_users") }}</th>
+              <th class="num">{{ base.t.t("admin.retention_week1") }}</th>
+              <th class="num">{{ base.t.t("admin.retention_week2") }}</th>
+              <th class="num">{{ base.t.t("admin.retention_week4") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in retention %}
+              <tr>
+                <td class="nowrap">{{ row.cohort }}</td>
+                <td class="num">{{ row.users }}</td>
+                <td class="num">{{ row.week1 }}</td>
+                <td class="num">{{ row.week2 }}</td>
+                <td class="num">{{ row.week4 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
