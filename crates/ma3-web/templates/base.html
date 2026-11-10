@@ -6,7 +6,7 @@
   <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg?v=relay-1" type="image/svg+xml">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
-  <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/theme.css?v=nav-icons-1">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js" defer></script>
   {% block head %}{% endblock %}
@@ -18,15 +18,15 @@
     <aside class="sidebar" aria-label="{{ base.t.t("nav.main") }}">
       <a class="sb-brand" href="/home"><img src="/static/brand.svg?v=relay-1" alt="">{{ base.t.t("app.name") }}</a>
       <form class="sb-search" method="get" action="/search" role="search">
-        <span aria-hidden="true">⌕</span>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
         <input type="hidden" name="lang" value="{{ base.lang }}">
         <input type="search" name="q" id="sb-q" placeholder="{{ base.t.t("nav.search_placeholder") }}" aria-label="{{ base.t.t("nav.search") }}" autocomplete="off">
         <span class="kbd" aria-hidden="true">⌘K</span>
       </form>
       <nav class="sb-nav">
-        <a href="/home"><span class="ic" aria-hidden="true">◧</span>{{ base.t.t("nav.home") }}</a>
-        <a href="/search"><span class="ic" aria-hidden="true">⌕</span>{{ base.t.t("nav.search") }}</a>
-        <a href="/me/records"><span class="ic" aria-hidden="true">≡</span>{{ base.t.t("nav.records") }}</a>
+        <a href="/home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg>{{ base.t.t("nav.home") }}</a>
+        <a href="/search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>{{ base.t.t("nav.search") }}</a>
+        <a href="/me/records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>{{ base.t.t("nav.records") }}</a>
       </nav>
       <div class="sb-group">{{ base.t.t("nav.spaces") }}</div>
       <nav class="sb-nav">
@@ -36,15 +36,15 @@
         {% for org in base.orgs %}
           <a href="/orgs/{{ org.slug }}"><span class="space space-org"><span class="space-icon">{{ base.initial_of(org.name) }}</span></span><span class="truncate">{{ org.name }}</span></a>
         {% endfor %}
-        <a href="/orgs/new" class="sb-muted"><span class="ic" aria-hidden="true">+</span>{{ base.t.t("nav.new_org") }}</a>
+        <a href="/orgs/new" class="sb-muted"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ base.t.t("nav.new_org") }}</a>
       </nav>
       <div class="sb-group">{{ base.t.t("nav.settings") }}</div>
       <nav class="sb-nav">
-        <a href="/connect"><span class="ic" aria-hidden="true">⌁</span>{{ base.t.t("nav.connect") }}</a>
-        <a href="/settings/keys"><span class="ic" aria-hidden="true">⚿</span>{{ base.t.t("nav.keys") }}</a>
-        <a href="/settings/profile"><span class="ic" aria-hidden="true">◌</span>{{ base.t.t("nav.profile") }}</a>
-        <a href="/feedback"><span class="ic" aria-hidden="true">✎</span>{{ base.t.t("nav.feedback") }}</a>
-        {% if base.is_admin %}<a href="/admin"><span class="ic" aria-hidden="true">⛭</span>{{ base.t.t("nav.admin") }}</a>{% endif %}
+        <a href="/connect"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4m6-4v4M7 7h10v4a5 5 0 0 1-10 0V7Zm5 9v5"/></svg>{{ base.t.t("nav.connect") }}</a>
+        <a href="/settings/keys"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="5"/><path d="m12 12 9 9m-3-3 3-3m-6 0 3-3"/></svg>{{ base.t.t("nav.keys") }}</a>
+        <a href="/settings/profile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>{{ base.t.t("nav.profile") }}</a>
+        <a href="/feedback"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6ZM14 5l5 5"/></svg>{{ base.t.t("nav.feedback") }}</a>
+        {% if base.is_admin %}<a href="/admin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z"/><path d="m8 12 3 3 5-6"/></svg>{{ base.t.t("nav.admin") }}</a>{% endif %}
       </nav>
       <div class="sb-foot">
         <span class="avatar">{{ base.initial() }}</span>
