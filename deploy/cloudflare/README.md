@@ -67,6 +67,15 @@
   port 80 must be reachable for HTTP validation, or another renewal method
   must be configured and verified. The temporary DNS-only bootstrap is not
   unattended renewal.
+- **Test host rolled back ~07:10 UTC / 15:10 CST:** the user decided not to
+  cut over because measured Cloudflare latency is worse than direct from the
+  mainland (see comparison below). The `cf-test.ma3.io` A record was deleted
+  in Cloudflare (11 records remain), and `cf-test.ma3.io` was removed from the
+  site address in `/etc/caddy/Caddyfile`; Caddy validated and reloaded, and
+  `ma3.io` health stays ok. Backup: `/root/ma3-cloudflare-backups/Caddyfile.before-cf-test-removal`.
+  The zone stays active on Cloudflare DNS (free hosting only); nothing is
+  proxied. Revisit proxying only if the edge routing for mainland clients
+  improves or the latency trade-off changes.
 
 ## Comparison on 2026-11-11
 
