@@ -1,0 +1,154 @@
+{
+  "base_url": "https://cf-test.ma3.io",
+  "route": "dns",
+  "network": "direct",
+  "passed": true,
+  "authenticated_checked": true,
+  "health_median_ms": 1287.1,
+  "checks": [
+    {
+      "check": "home",
+      "ok": true,
+      "status": 200,
+      "total_ms": 1222.7,
+      "ttfb_ms": 923.5,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "static first",
+      "ok": true,
+      "status": 200,
+      "total_ms": 802.3,
+      "ttfb_ms": 799.4,
+      "cache": "HIT",
+      "cloudflare": true
+    },
+    {
+      "check": "static repeat",
+      "ok": true,
+      "status": 200,
+      "total_ms": 2032.1,
+      "ttfb_ms": 2030.9,
+      "cache": "HIT",
+      "cloudflare": true
+    },
+    {
+      "check": "OAuth metadata",
+      "ok": true,
+      "status": 200,
+      "total_ms": 1678.4,
+      "ttfb_ms": 1676.0,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "protected-resource metadata",
+      "ok": true,
+      "status": 200,
+      "total_ms": 951.9,
+      "ttfb_ms": 950.8,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "private page",
+      "ok": true,
+      "status": 303,
+      "total_ms": 1147.2,
+      "ttfb_ms": 1146.1,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "metrics hidden",
+      "ok": true,
+      "status": 404,
+      "total_ms": 1357.6,
+      "ttfb_ms": 1347.4,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "MCP GET",
+      "ok": true,
+      "status": 405,
+      "total_ms": 1204.3,
+      "ttfb_ms": 1202.5,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "initialize",
+      "ok": true,
+      "status": 200,
+      "total_ms": 2395.0,
+      "ttfb_ms": 2393.0,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "tools/list",
+      "ok": true,
+      "status": 200,
+      "total_ms": 1051.2,
+      "ttfb_ms": 1049.4,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "authenticated whoami",
+      "ok": true,
+      "status": 200,
+      "total_ms": 2229.2,
+      "ttfb_ms": 2227.7,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "health",
+      "ok": true,
+      "status": 200,
+      "total_ms": 2649.4,
+      "ttfb_ms": 2642.2,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "health",
+      "ok": true,
+      "status": 200,
+      "total_ms": 1287.1,
+      "ttfb_ms": 965.6,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "health",
+      "ok": true,
+      "status": 200,
+      "total_ms": 2212.1,
+      "ttfb_ms": 1260.6,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "health",
+      "ok": true,
+      "status": 200,
+      "total_ms": 812.4,
+      "ttfb_ms": 809.6,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    },
+    {
+      "check": "health",
+      "ok": true,
+      "status": 200,
+      "total_ms": 945.6,
+      "ttfb_ms": 943.9,
+      "cache": "DYNAMIC",
+      "cloudflare": true
+    }
+  ]
+}

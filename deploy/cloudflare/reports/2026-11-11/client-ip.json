@@ -1,0 +1,25 @@
+{
+  "verified_at": "2026-11-11T06:42:46.172464+00:00",
+  "method": "Compare Postgres anonymous RPM counter before/after one request; expected IP from SSH socket / Cloudflare edge trace. Direct request forges XFF and CF-Connecting-IP. Proxied request uses normal client headers. Edge address pinned during DNS cache propagation.",
+  "edge_colo": "AMS",
+  "checks": [
+    {
+      "route": "direct",
+      "forged_request_headers": true,
+      "real_client_counter_delta": 1,
+      "forged_ip_counter_delta": 0,
+      "cloudflare_response": false,
+      "passed": true
+    },
+    {
+      "route": "cloudflare",
+      "forged_request_headers": false,
+      "real_client_counter_delta": 1,
+      "forged_ip_counter_delta": 0,
+      "cloudflare_response": true,
+      "passed": true
+    }
+  ],
+  "isolated_forwarding_checks_passed": 3,
+  "passed": true
+}

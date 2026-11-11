@@ -1,0 +1,98 @@
+{
+  "verified_at": "2026-11-11T06:41:00.002664+00:00",
+  "caddy_backup": "/root/ma3-cloudflare-backups/20261111T063303Z",
+  "apex_proxy": false,
+  "www_proxy": false,
+  "origin_ingress_changed": false,
+  "edge_address_pinned_during_dns_propagation": true,
+  "origin_certificate": {
+    "issuer": [
+      [
+        [
+          "countryName",
+          "US"
+        ]
+      ],
+      [
+        [
+          "organizationName",
+          "Let's Encrypt"
+        ]
+      ],
+      [
+        [
+          "commonName",
+          "YE1"
+        ]
+      ]
+    ],
+    "notBefore": "Nov 11 05:39:40 2026 GMT",
+    "notAfter": "Feb  9 05:39:39 2027 GMT",
+    "subjectAltName": [
+      [
+        "DNS",
+        "cf-test.ma3.io"
+      ]
+    ]
+  },
+  "edge_certificate": {
+    "issuer": [
+      [
+        [
+          "countryName",
+          "US"
+        ]
+      ],
+      [
+        [
+          "organizationName",
+          "Let's Encrypt"
+        ]
+      ],
+      [
+        [
+          "commonName",
+          "YE1"
+        ]
+      ]
+    ],
+    "notBefore": "Nov 11 05:00:39 2026 GMT",
+    "notAfter": "Feb  9 05:00:38 2027 GMT",
+    "subjectAltName": [
+      [
+        "DNS",
+        "*.ma3.io"
+      ],
+      [
+        "DNS",
+        "ma3.io"
+      ]
+    ]
+  },
+  "edge_status": "HTTP/1.1 200 OK",
+  "edge_headers": {
+    "cf-cache-status": "DYNAMIC",
+    "server": "cloudflare",
+    "cf-ray": "a58b4f161dc116bf-AMS"
+  },
+  "canonical_oauth_metadata_matches": true,
+  "canonical_issuer": "https://ma3.io",
+  "official_cidr_match": true,
+  "cloudflare_cidr_count": 22,
+  "workstation_dns_cache_flushed": true,
+  "final_workstation_dns": [
+    "104.21.70.84",
+    "172.67.221.226"
+  ],
+  "overseas_route": {
+    "node": "linode-ams-reality",
+    "proxy": "socks5h://127.0.0.1:1080",
+    "country": "NL",
+    "colo": "AMS"
+  },
+  "mihomo_restored": {
+    "mode": "rule",
+    "GLOBAL": "DIRECT"
+  },
+  "final_verified_at": "2026-11-11T06:45:02.629914+00:00"
+}
