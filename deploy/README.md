@@ -42,9 +42,9 @@ On the preserve path, after remote loopback smoke passes, `deploy.sh` **automati
 |---|------|----------|
 | 1 | `/healthz` | `status=ok`; `instance_id` / `public_base_url` match config; includes `vector`; **no** `dev_auth` |
 | 2 | UI / Auth | `/ui/home/` → 200; `/ui/me/`, `/ui/observatory/`, `/ui/keys/` → 302; `/auth/login` → 302 to Authing/OIDC |
-| 3 | Client bundle | `/client/manifest.json`, `agent-onboarding.md`, policy/env templates, sync scripts, `mcp-tools.json` all 200 and non-empty |
-| 4 | MCP anonymous & discovery | `tools/list` ≥ 13; anonymous `ma3_whoami` has `readable_library_ids=[]`; anonymous `ma3_context` → `-32001 authentication required`; `X-API-Key: ma3dev` → rejected |
-| 5 | pytest | Required: `healthz`, `client_bundle` (plus friendly login page when OIDC is off); with `MA3_API_KEY`, also full deploy suite (anonymous reject + doctor/context) |
+| 3 | Client guidance | `/connect` → 200. v2 has no `/client/*` bundle; agent policy is delivered via the MCP `initialize` `instructions` field |
+| 4 | MCP anonymous & discovery | `initialize` / `tools/list` / `ping` need no auth and `tools/list` returns 7 tools; anonymous `tools/call` → 401 with `Bearer` challenge; `X-API-Key` is not accepted (use `Authorization: Bearer`) |
+| 5 | pytest | Required: `healthz` plus an unauthenticated `tools/list` call; with `MA3_KEY`, also a `tools/call ma3_whoami` round-trip |
 | 6 | Report | Use the template below; explicitly note anything not tested (e.g. missing API key) |
 
 LAN / regenerate (intranet staging) still uses `deploy/common/verify_ma3.sh` (may use `ma3dev`). Do not mix with the production checklist.

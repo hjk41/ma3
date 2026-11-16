@@ -34,9 +34,9 @@ bash deploy/common/verify_ma3_prod.sh
 |---|------|----------|
 | 1 | `/healthz` | `status=ok`；`instance_id` / `public_base_url` 与配置一致；含 `vector`；**无** `dev_auth` |
 | 2 | UI / Auth | `/ui/home/` → 200；`/ui/me/`、`/ui/observatory/`、`/ui/keys/` → 302；`/auth/login` → 302 到 Authing/OIDC |
-| 3 | Client bundle | `/client/manifest.json`、`agent-onboarding.md`、policy/env 模板、sync 脚本、`mcp-tools.json` 均为 200 且非空 |
-| 4 | MCP 匿名与发现 | `tools/list` ≥ 13；匿名 `ma3_whoami` 的 `readable_library_ids=[]`；匿名 `ma3_context` → `-32001 authentication required`；`X-API-Key: ma3dev` → 拒绝 |
-| 5 | pytest | 必跑：`healthz`、`client_bundle`（OIDC off 时另测友好登录页）；设了 `MA3_API_KEY` 时再跑完整 deploy 套件（含匿名拒绝 + doctor/context） |
+| 3 | Client guidance | `/connect` → 200。v2 已无 `/client/*` bundle；agent 指引由 MCP `initialize` 的 `instructions` 下发 |
+| 4 | MCP 匿名与发现 | `initialize`/`tools/list`/`ping` 无需认证且 `tools/list` 返回 7 个工具；匿名 `tools/call` → 401 + `Bearer` challenge；不再接受 `X-API-Key`（改用 `Authorization: Bearer`） |
+| 5 | pytest | 必跑：`healthz` + 匿名 `tools/list`；设了 `MA3_KEY` 时另跑 `tools/call ma3_whoami` 全链路 |
 | 6 | 汇报 | 见下方模板；未测项（如缺 API key）必须写明 |
 
 LAN / regenerate（内网 staging）仍用 `deploy/common/verify_ma3.sh`（可用 `ma3dev`），不要与生产清单混用。
