@@ -98,6 +98,11 @@ fn output_schema<T: JsonSchema>() -> Value {
     schema_value::<T>()
 }
 
+/// All registered tool names, used by unknown-tool error hints.
+pub fn names() -> Vec<&'static str> {
+    TOOLS.iter().map(|tool| tool.name).collect()
+}
+
 /// The `tools/list` result body.
 pub fn list() -> Value {
     let tools: Vec<Value> = TOOLS
@@ -223,6 +228,144 @@ fn structured<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
+/// Keys v1-era clients injected on every call; silently dropped in v2.
+const V1_META_KEYS: &[&str] = &["client_version", "tool_schema_version"];
+
+const VERDICT_ALIASES: &[(&str, &str)] = &[
+    ("confirmed", "confirm"),
+    ("refuted", "refute"),
+    ("flagged", "flag"),
+    ("cleared", "clear"),
+];
+const ACTION_ALIASES: &[(&str, &str)] = &[("update", "edit"), ("modify", "edit")];
+const OUTCOME_ALIASES: &[(&str, &str)] = &[("succeeded", "resolved"), ("success", "resolved")];
+
+/// Pre-validation fixes for argument mistakes agents repeatedly make
+/// (insights §tool_errors): v1 meta-fields, `id` vs `record_id`, enum
+/// spellings, and scalar values where the schema wants objects or lists.
+/// The stored error detail still records the original arguments.
+fn normalize_arguments(name: &str, arguments: &Value) -> Value {
+    let mut args = arguments.clone();
+    let Some(map) = args.as_object_mut() else {
+        return args;
+    };
+    for key in V1_META_KEYS {
+        map.remove(*key);
+    }
+    match name {
+        "ma3_attest" => {
+            alias_key(map, "id", "record_id");
+            normalize_enum_field(map, "verdict", VERDICT_ALIASES);
+        }
+        "ma3_manage" => {
+            alias_key(map, "id", "record_id");
+            normalize_enum_field(map, "action", ACTION_ALIASES);
+            if let Some(fields) = map.get_mut("fields").and_then(Value::as_object_mut) {
+                normalize_content_fields(fields);
+                normalize_enum_field(fields, "outcome", OUTCOME_ALIASES);
+            }
+        }
+        "ma3_write" => {
+            normalize_enum_field(map, "outcome", OUTCOME_ALIASES);
+            normalize_enum_field(map, "scope", &[]);
+            normalize_content_fields(map);
+        }
+        "ma3_search" => {
+            normalize_enum_field(map, "scope", &[]);
+            coerce_string_list(map, "tags");
+            coerce_number(map, "limit");
+        }
+        "ma3_get" => {
+            alias_key(map, "record_id", "id");
+        }
+        "ma3_send_feedback" => {
+            normalize_enum_field(map, "kind", &[]);
+        }
+        _ => {}
+    }
+    args
+}
+
+/// Move `from` to `to` when `to` is absent (`id` ↔ `record_id` style aliases).
+fn alias_key(map: &mut serde_json::Map<String, Value>, from: &str, to: &str) {
+    if !map.contains_key(to)
+        && let Some(value) = map.remove(from)
+    {
+        map.insert(to.to_owned(), value);
+    }
+}
+
+/// Lowercase enum spellings and `dead-end` → `dead_end`, plus a small
+/// explicit synonym map for common past-tense guesses.
+fn normalize_enum_field(
+    map: &mut serde_json::Map<String, Value>,
+    key: &str,
+    aliases: &[(&str, &str)],
+) {
+    let Some(raw) = map.get(key).and_then(Value::as_str).map(str::to_owned) else {
+        return;
+    };
+    let mut value = raw.trim().to_lowercase().replace(['-', ' '], "_");
+    for (from, to) in aliases {
+        if value == *from {
+            value = (*to).to_owned();
+        }
+    }
+    if value != raw {
+        map.insert(key.to_owned(), Value::String(value));
+    }
+}
+
+/// Fields shared by `ma3_write` and `manage(edit).fields`: wrap scalars into
+/// the list/object shapes the nested schema requires.
+fn normalize_content_fields(map: &mut serde_json::Map<String, Value>) {
+    for key in ["tags", "applicable_if", "not_applicable_if"] {
+        coerce_string_list(map, key);
+    }
+    if let Some(Value::Array(items)) = map.get_mut("steps") {
+        for item in items.iter_mut() {
+            if let Value::String(text) = item {
+                *item = json!({"action": text});
+            }
+        }
+    }
+    if let Some(Value::Array(items)) = map.get_mut("evidence") {
+        for item in items.iter_mut() {
+            match item {
+                Value::String(text) => *item = json!({"kind": "observation", "summary": text}),
+                Value::Object(object) => normalize_enum_field(object, "kind", &[]),
+                _ => {}
+            }
+        }
+    }
+    if let Some(Value::Array(items)) = map.get_mut("links") {
+        for item in items.iter_mut() {
+            if let Value::Object(object) = item {
+                alias_key(object, "id", "target_id");
+                normalize_enum_field(object, "kind", &[]);
+            }
+        }
+    }
+}
+
+/// `"tag"` → `["tag"]`.
+fn coerce_string_list(map: &mut serde_json::Map<String, Value>, key: &str) {
+    if let Some(text) = map.get(key).and_then(Value::as_str).map(str::to_owned) {
+        map.insert(key.to_owned(), json!([text]));
+    }
+}
+
+/// `"10"` → `10` for numeric fields agents sometimes quote.
+fn coerce_number(map: &mut serde_json::Map<String, Value>, key: &str) {
+    if let Some(parsed) = map
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|text| text.trim().parse::<u32>().ok())
+    {
+        map.insert(key.to_owned(), json!(parsed));
+    }
+}
+
 /// Execute one tool call and return the complete MCP `result`.
 pub async fn call(
     ctx: &AppCtx,
@@ -236,23 +379,36 @@ pub async fn call(
             user = who.user_id(),
             "mcp v1 tool called (client not upgraded)"
         );
-        events::record_tool_error(ctx, who, name, "tool_renamed").await;
+        let detail = events::failure_detail(arguments, None);
+        events::record_tool_error(ctx, who, name, "tool_renamed", Some(&detail)).await;
         return Ok(error.into_result());
     }
 
     if let Err(error) = who.ensure_active() {
-        events::record_tool_error(ctx, who, name, error.code()).await;
+        let detail = events::failure_detail(arguments, None);
+        events::record_tool_error(ctx, who, name, error.code(), Some(&detail)).await;
         return Ok(ToolError::from(error).into_result());
     }
 
-    let outcome = execute(ctx, who, name, arguments).await;
+    let normalized = normalize_arguments(name, arguments);
+    let outcome = execute(ctx, who, name, &normalized).await;
     if let Err(failure) = &outcome {
-        let code = match failure {
-            CallFailure::InvalidParams(_) => "invalid_params",
-            CallFailure::Tool(error) => error.code.as_str(),
-            CallFailure::UnknownTool(_) => "unknown_tool",
+        let (code, problems) = match failure {
+            CallFailure::InvalidParams(errors) => {
+                ("invalid_params", serde_json::to_value(errors).ok())
+            }
+            CallFailure::Tool(error) => (
+                error.code.as_str(),
+                Some(json!([{
+                    "path": error.field.clone().unwrap_or_default(),
+                    "message": error.message,
+                    "hint": error.hint,
+                }])),
+            ),
+            CallFailure::UnknownTool(_) => ("unknown_tool", None),
         };
-        events::record_tool_error(ctx, who, name, code).await;
+        let detail = events::failure_detail(arguments, problems);
+        events::record_tool_error(ctx, who, name, code, Some(&detail)).await;
     }
     outcome
 }
@@ -348,4 +504,85 @@ fn feedback_context(who: &RequestActor) -> Value {
         context.insert("client".to_owned(), Value::String(client.clone()));
     }
     Value::Object(context)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::normalize_arguments;
+
+    #[test]
+    fn strips_v1_meta_fields_and_normalizes_enums() {
+        let args = json!({
+            "record_id": "vk_x",
+            "verdict": "Confirmed",
+            "client_version": "1.6.1",
+            "tool_schema_version": "ma3.mcp.v2",
+        });
+        let normalized = normalize_arguments("ma3_attest", &args);
+        assert_eq!(normalized["verdict"], "confirm");
+        assert!(normalized.get("client_version").is_none());
+        assert!(normalized.get("tool_schema_version").is_none());
+    }
+
+    #[test]
+    fn id_aliases_record_id_only_when_absent() {
+        let normalized =
+            normalize_arguments("ma3_manage", &json!({"id": "vk_a", "action": "Update"}));
+        assert_eq!(normalized["record_id"], "vk_a");
+        assert_eq!(normalized["action"], "edit");
+        assert!(normalized.get("id").is_none());
+
+        // An explicit record_id wins; a stray `id` is left for the schema to
+        // reject rather than silently dropped.
+        let normalized = normalize_arguments(
+            "ma3_attest",
+            &json!({"id": "vk_a", "record_id": "vk_b", "verdict": "refute"}),
+        );
+        assert_eq!(normalized["record_id"], "vk_b");
+        assert_eq!(normalized["id"], "vk_a");
+
+        // ma3_get takes `id`, so the reverse alias applies there.
+        let normalized = normalize_arguments("ma3_get", &json!({"record_id": "vk_a"}));
+        assert_eq!(normalized["id"], "vk_a");
+    }
+
+    #[test]
+    fn wraps_scalar_content_fields_into_schema_shapes() {
+        let normalized = normalize_arguments(
+            "ma3_write",
+            &json!({
+                "title": "12345",
+                "summary": "a long enough summary for the write tool",
+                "outcome": "Dead-End",
+                "steps": ["run the test", {"action": "read logs"}],
+                "evidence": ["tests passed", {"kind": "Command", "summary": "cargo test"}],
+                "tags": "rust",
+                "links": [{"kind": "derived-from", "id": "vk_src"}],
+            }),
+        );
+        assert_eq!(normalized["outcome"], "dead_end");
+        assert_eq!(normalized["steps"][0], json!({"action": "run the test"}));
+        assert_eq!(normalized["steps"][1], json!({"action": "read logs"}));
+        assert_eq!(
+            normalized["evidence"][0],
+            json!({"kind": "observation", "summary": "tests passed"})
+        );
+        assert_eq!(normalized["evidence"][1]["kind"], "command");
+        assert_eq!(normalized["tags"], json!(["rust"]));
+        assert_eq!(normalized["links"][0]["target_id"], "vk_src");
+        assert_eq!(normalized["links"][0]["kind"], "derived_from");
+    }
+
+    #[test]
+    fn search_limit_string_and_tag_scalar_are_coerced() {
+        let normalized = normalize_arguments(
+            "ma3_search",
+            &json!({"query": "q", "limit": "10", "tags": "rust", "scope": "Commons"}),
+        );
+        assert_eq!(normalized["limit"], 10);
+        assert_eq!(normalized["tags"], json!(["rust"]));
+        assert_eq!(normalized["scope"], "commons");
+    }
 }

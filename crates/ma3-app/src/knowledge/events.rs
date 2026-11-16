@@ -4,7 +4,9 @@
 //! operation that produced the event.
 
 use chrono::Duration as ChronoDuration;
+use ma3_core::secrets;
 use ma3_store::repo::usage_events::{self, NewUsageEvent};
+use serde_json::{Value, json};
 
 use crate::actor::{Credential, RequestActor};
 use crate::context::AppCtx;
@@ -114,6 +116,8 @@ async fn try_record_followup(
             rank,
             tool: None,
             error_code: None,
+            detail: None,
+            client: who.client.as_deref(),
             created_at: now,
         },
     )
@@ -138,6 +142,8 @@ pub async fn record_search(ctx: &AppCtx, who: &RequestActor, search_id: &str, so
             rank: None,
             tool: None,
             error_code: None,
+            detail: None,
+            client: who.client.as_deref(),
             created_at: ctx.clock.now(),
         },
     )
@@ -149,7 +155,16 @@ pub async fn record_search(ctx: &AppCtx, who: &RequestActor, search_id: &str, so
 }
 
 /// Record an MCP tool error for an authenticated caller.
-pub async fn record_tool_error(ctx: &AppCtx, who: &RequestActor, tool: &str, error_code: &str) {
+///
+/// `detail` is built with [`failure_detail`] so the rejected call can be
+/// replayed later; pass `None` when no arguments reached the tool.
+pub async fn record_tool_error(
+    ctx: &AppCtx,
+    who: &RequestActor,
+    tool: &str,
+    error_code: &str,
+    detail: Option<&Value>,
+) {
     let credential = who.credential.audit_id();
     let tool: String = tool.chars().take(64).collect();
     let result = usage_events::insert(
@@ -165,6 +180,8 @@ pub async fn record_tool_error(ctx: &AppCtx, who: &RequestActor, tool: &str, err
             rank: None,
             tool: Some(tool.as_str()),
             error_code: Some(error_code),
+            detail,
+            client: who.client.as_deref(),
             created_at: ctx.clock.now(),
         },
     )
@@ -172,5 +189,45 @@ pub async fn record_tool_error(ctx: &AppCtx, who: &RequestActor, tool: &str, err
     match result {
         Ok(()) => crate::metrics::usage_event("tool_error", false),
         Err(error) => tracing::warn!(error = %error, "failed to record tool error event"),
+    }
+}
+
+/// Longest single string kept inside a stored `detail` blob.
+const DETAIL_STRING_CAP: usize = 4000;
+/// Largest serialized `arguments` kept inside a stored `detail` blob.
+const DETAIL_BYTES_CAP: usize = 64 * 1024;
+
+/// Build the `detail` blob stored on a `tool_error` event.
+///
+/// `arguments` are the rejected call's raw arguments, `errors` the field-level
+/// validation problems when known. Secret-looking strings are redacted and
+/// oversized payloads are truncated so the blob stays small and safe to keep.
+/// The calling client is stored in the event's `client` column, not here.
+pub fn failure_detail(arguments: &Value, errors: Option<Value>) -> Value {
+    let mut arguments = arguments.clone();
+    sanitize_value(&mut arguments);
+    let arguments = match serde_json::to_vec(&arguments) {
+        Ok(bytes) if bytes.len() > DETAIL_BYTES_CAP => json!({
+            "_omitted": "arguments exceed 64 KiB",
+            "bytes": bytes.len(),
+        }),
+        _ => arguments,
+    };
+    let mut detail = json!({"arguments": arguments});
+    if let Some(errors) = errors {
+        detail["errors"] = errors;
+    }
+    detail
+}
+
+fn sanitize_value(value: &mut Value) {
+    match value {
+        Value::String(text) => {
+            let (redacted, _) = secrets::redact(text);
+            *text = redacted.chars().take(DETAIL_STRING_CAP).collect();
+        }
+        Value::Array(items) => items.iter_mut().for_each(sanitize_value),
+        Value::Object(map) => map.values_mut().for_each(sanitize_value),
+        _ => {}
     }
 }

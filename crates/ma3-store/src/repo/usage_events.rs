@@ -1,9 +1,13 @@
 //! Usage events for the feedback loop (architecture §4.1, §7.4).
 //!
 //! Rows carry only ids, kinds, ranks and error codes; never record bodies or
-//! query text. The daily purge job removes events older than 400 days.
+//! query text. `tool_error` rows may additionally carry the rejected call's
+//! detail (secret-redacted arguments and error fields) so failures can be
+//! replayed; the daily purge clears `detail` after 30 days and removes whole
+//! events older than 400 days.
 
 use chrono::{DateTime, Utc};
+use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::Result;
@@ -21,6 +25,10 @@ pub struct NewUsageEvent<'a> {
     pub rank: Option<i32>,
     pub tool: Option<&'a str>,
     pub error_code: Option<&'a str>,
+    /// `tool_error`: rejected call detail (arguments, error fields).
+    pub detail: Option<&'a Value>,
+    /// MCP `clientInfo.name@version` when the caller presented a session id.
+    pub client: Option<&'a str>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -37,8 +45,8 @@ pub async fn insert(pool: &PgPool, event: &NewUsageEvent<'_>) -> Result<()> {
         r#"
         INSERT INTO usage_events
             (user_id, credential_id, source, kind, search_id, inferred, record_id, rank,
-             tool, error_code, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             tool, error_code, detail, client, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         "#,
     )
     .bind(event.user_id)
@@ -51,6 +59,8 @@ pub async fn insert(pool: &PgPool, event: &NewUsageEvent<'_>) -> Result<()> {
     .bind(event.rank)
     .bind(event.tool)
     .bind(event.error_code)
+    .bind(event.detail)
+    .bind(event.client)
     .bind(event.created_at)
     .execute(pool)
     .await?;
@@ -114,6 +124,23 @@ pub async fn purge(pool: &PgPool, older_than: chrono::Duration) -> Result<u64> {
     let seconds = older_than.num_seconds();
     let result = sqlx::query(
         "DELETE FROM usage_events WHERE created_at < now() - ($1::bigint * interval '1 second')",
+    )
+    .bind(seconds)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Clear stored `detail` blobs on events older than `older_than`.
+///
+/// Detail carries redacted call arguments, which are only useful for replaying
+/// recent failures; the event rows themselves live for the full retention.
+pub async fn purge_details(pool: &PgPool, older_than: chrono::Duration) -> Result<u64> {
+    let seconds = older_than.num_seconds();
+    let result = sqlx::query(
+        "UPDATE usage_events SET detail = NULL \
+         WHERE detail IS NOT NULL \
+           AND created_at < now() - ($1::bigint * interval '1 second')",
     )
     .bind(seconds)
     .execute(pool)

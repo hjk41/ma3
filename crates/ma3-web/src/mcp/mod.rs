@@ -297,8 +297,21 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             if !arguments.is_object() {
-                ma3_app::knowledge::events::record_tool_error(&ctx, &actor, name, "invalid_params")
-                    .await;
+                let detail = ma3_app::knowledge::events::failure_detail(
+                    &arguments,
+                    Some(json!([{
+                        "path": "params.arguments",
+                        "message": "must be an object",
+                    }])),
+                );
+                ma3_app::knowledge::events::record_tool_error(
+                    &ctx,
+                    &actor,
+                    name,
+                    "invalid_params",
+                    Some(&detail),
+                )
+                .await;
                 return json_response(
                     StatusCode::OK,
                     invalid_params(
@@ -334,10 +347,24 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                 Err(tools::CallFailure::Tool(error)) => {
                     json_response(StatusCode::OK, rpc_result(id, error.into_result()))
                 }
-                Err(tools::CallFailure::UnknownTool(name)) => json_response(
-                    StatusCode::OK,
-                    rpc_error(&id, -32602, &format!("Unknown tool: {name}")),
-                ),
+                Err(tools::CallFailure::UnknownTool(name)) => {
+                    let names = tools::names();
+                    json_response(
+                        StatusCode::OK,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {
+                                "code": -32602,
+                                "message": format!("Unknown tool: {name}"),
+                                "data": {
+                                    "hint": format!("Valid tools: {}", names.join(", ")),
+                                    "valid_tools": names,
+                                },
+                            },
+                        }),
+                    )
+                }
             }
         }
         other => json_response(

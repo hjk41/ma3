@@ -624,7 +624,11 @@ async fn tool_errors_are_recorded_for_authenticated_callers(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_write",
-        json!({"summary": SUMMARY, "outcome": "bogus"}),
+        json!({
+            "summary": SUMMARY,
+            "outcome": "bogus",
+            "note": "key is AKIAIOSFODNN7EXAMPLE here",
+        }),
     )
     .await;
     assert_eq!(invalid.body.unwrap()["error"]["code"], -32602);
@@ -676,6 +680,33 @@ async fn tool_errors_are_recorded_for_authenticated_callers(pool: PgPool) {
             ),
         ]
     );
+
+    // Rejected calls store replayable detail: redacted arguments, the
+    // field-level errors, and the calling client on the event row.
+    let details: Vec<(serde_json::Value, Option<String>)> = sqlx::query_as(
+        "SELECT detail, client FROM usage_events WHERE kind = 'tool_error' ORDER BY id",
+    )
+    .fetch_all(&env.ctx.pool)
+    .await
+    .unwrap();
+    let write_detail = &details[0].0;
+    assert!(write_detail["errors"].as_array().unwrap().len() >= 2);
+    let note = write_detail["arguments"]["note"].as_str().unwrap();
+    assert!(note.contains("[REDACTED:"), "note was not redacted: {note}");
+    assert!(!note.contains("AKIAIOSFODNN7EXAMPLE"));
+    assert!(
+        details
+            .iter()
+            .all(|(_, client)| client.as_deref() == Some("flow-agent@1.0"))
+    );
+    assert_eq!(details[1].0["errors"][0]["message"], "not found");
+    assert!(
+        details[1].0["errors"][0]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("ma3_search")
+    );
+    assert_eq!(details[2].0["arguments"], serde_json::json!({}));
 }
 
 #[sqlx::test(migrations = false)]

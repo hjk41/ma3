@@ -452,6 +452,8 @@ pub fn register_builtins(registry: &mut JobRegistry) {
             jobs::purge_done(&ctx.pool, Duration::from_secs(7 * 24 * 60 * 60)).await?;
         let logs_deleted = search_logs::purge(&ctx.pool, chrono::Duration::days(30)).await?;
         let events_deleted = usage_events::purge(&ctx.pool, chrono::Duration::days(400)).await?;
+        let details_cleared =
+            usage_events::purge_details(&ctx.pool, chrono::Duration::days(30)).await?;
         let idempotency_deleted =
             records::purge_idempotency(&ctx.pool, chrono::Duration::days(7)).await?;
         let counters_deleted = rate::purge_expired(&ctx.pool).await?;
@@ -459,6 +461,7 @@ pub fn register_builtins(registry: &mut JobRegistry) {
             jobs_deleted,
             logs_deleted,
             events_deleted,
+            details_cleared,
             idempotency_deleted,
             counters_deleted,
             "purge complete"

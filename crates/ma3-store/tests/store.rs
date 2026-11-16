@@ -514,6 +514,8 @@ async fn usage_event_purge_keeps_four_hundred_days(pool: PgPool) {
                 rank: None,
                 tool: None,
                 error_code: None,
+                detail: None,
+                client: None,
                 created_at: now - chrono::Duration::days(age_days),
             },
         )
