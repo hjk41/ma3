@@ -37,6 +37,7 @@ pub struct SummaryRow {
 ///
 /// `hnsw.iterative_scan = relaxed_order` is set inside a transaction so the
 /// filter on spaces/status does not silently drop neighbours.
+#[allow(clippy::too_many_arguments)]
 pub async fn vector_channel(
     pool: &PgPool,
     query: &[f32],
@@ -44,6 +45,7 @@ pub async fn vector_channel(
     viewer_id: &str,
     tags: Option<&[String]>,
     target_product: Option<&str>,
+    target_component: Option<&str>,
     limit: i64,
 ) -> Result<Vec<ScoredId>> {
     let vector = pgvector::Vector::from(query.to_vec());
@@ -66,8 +68,9 @@ pub async fn vector_channel(
           AND (status = 'published' OR (status = 'pending' AND author_id = $3))
           AND ($4::text[] IS NULL OR tags @> $4)
           AND ($5::text IS NULL OR lower(target_product) = lower($5))
+          AND ($6::text IS NULL OR lower(target_component) = lower($6))
         ORDER BY embedding <=> $1
-        LIMIT $6
+        LIMIT $7
         "#,
     )
     .bind(vector)
@@ -75,6 +78,7 @@ pub async fn vector_channel(
     .bind(viewer_id)
     .bind(tags)
     .bind(target_product)
+    .bind(target_component)
     .bind(limit)
     .fetch_all(&mut *tx)
     .await?;
@@ -103,6 +107,7 @@ pub async fn trigram_channel(
     viewer_id: &str,
     tags: Option<&[String]>,
     target_product: Option<&str>,
+    target_component: Option<&str>,
     sql_floor: f64,
     limit: i64,
 ) -> Result<Vec<ScoredId>> {
@@ -126,15 +131,17 @@ pub async fn trigram_channel(
           AND (status = 'published' OR (status = 'pending' AND author_id = $3))
           AND ($4::text[] IS NULL OR tags @> $4)
           AND ($5::text IS NULL OR lower(target_product) = lower($5))
+          AND ($6::text IS NULL OR lower(target_component) = lower($6))
           AND $1 <% search_text
         ORDER BY word_similarity($1, search_text) DESC, id
-        LIMIT $6
+        LIMIT $7
         "#,
         query,
         space_ids,
         viewer_id,
         tags,
         target_product,
+        target_component,
         limit,
     )
     .fetch_all(&mut *tx)
@@ -217,6 +224,7 @@ pub async fn identifier_tokens_for(
 }
 
 /// Identifier channel: case-insensitive substring match on any token.
+#[allow(clippy::too_many_arguments)]
 pub async fn identifier_channel(
     pool: &PgPool,
     tokens: &[String],
@@ -224,6 +232,7 @@ pub async fn identifier_channel(
     viewer_id: &str,
     tags: Option<&[String]>,
     target_product: Option<&str>,
+    target_component: Option<&str>,
     limit: i64,
 ) -> Result<Vec<String>> {
     if tokens.is_empty() {
@@ -236,17 +245,19 @@ pub async fn identifier_channel(
           AND (status = 'published' OR (status = 'pending' AND author_id = $2))
           AND ($3::text[] IS NULL OR tags @> $3)
           AND ($4::text IS NULL OR lower(target_product) = lower($4))
+          AND ($5::text IS NULL OR lower(target_component) = lower($5))
           AND EXISTS (
-              SELECT 1 FROM unnest($5::text[]) AS tok
+              SELECT 1 FROM unnest($6::text[]) AS tok
               WHERE search_text ILIKE '%' || tok || '%'
           )
         ORDER BY id
-        LIMIT $6
+        LIMIT $7
         "#,
         space_ids,
         viewer_id,
         tags,
         target_product,
+        target_component,
         tokens,
         limit,
     )

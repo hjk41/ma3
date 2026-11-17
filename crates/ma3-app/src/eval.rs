@@ -660,6 +660,7 @@ async fn evaluate_snapshot(
             space: None,
             tags: case.tags.clone(),
             target_product: target_product(&case.target_product),
+            target_component: None,
             limit: case.result_limit.clamp(1, 20) as u32,
         };
         let query_embedding = match provided_embeddings {

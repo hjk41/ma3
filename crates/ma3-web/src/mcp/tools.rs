@@ -103,6 +103,30 @@ pub fn names() -> Vec<&'static str> {
     TOOLS.iter().map(|tool| tool.name).collect()
 }
 
+/// Top-level argument names for one tool's `inputSchema`, used to make
+/// `invalid_params` responses self-correcting even for clients that only
+/// surface `error.data`.
+pub fn params_info(name: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let schema = &TOOLS.iter().find(|tool| tool.name == name)?.input_schema;
+    let required = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let valid = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .map(|props| props.keys().cloned().collect())
+        .unwrap_or_default();
+    Some((required, valid))
+}
+
 /// The `tools/list` result body.
 pub fn list() -> Value {
     let tools: Vec<Value> = TOOLS
@@ -262,6 +286,7 @@ fn normalize_arguments(name: &str, arguments: &Value) -> Value {
             normalize_enum_field(map, "action", ACTION_ALIASES);
             if let Some(fields) = map.get_mut("fields").and_then(Value::as_object_mut) {
                 normalize_content_fields(fields);
+                flatten_target(fields);
                 normalize_enum_field(fields, "outcome", OUTCOME_ALIASES);
             }
         }
@@ -269,11 +294,13 @@ fn normalize_arguments(name: &str, arguments: &Value) -> Value {
             normalize_enum_field(map, "outcome", OUTCOME_ALIASES);
             normalize_enum_field(map, "scope", &[]);
             normalize_content_fields(map);
+            flatten_target(map);
         }
         "ma3_search" => {
             normalize_enum_field(map, "scope", &[]);
             coerce_string_list(map, "tags");
             coerce_number(map, "limit");
+            flatten_target(map);
         }
         "ma3_get" => {
             alias_key(map, "record_id", "id");
@@ -345,6 +372,31 @@ fn normalize_content_fields(map: &mut serde_json::Map<String, Value>) {
                 normalize_enum_field(object, "kind", &[]);
             }
         }
+    }
+}
+
+/// Fold the nested `target: {product, component}` shape (and bare-string
+/// guesses) into the flat `target_product` / `target_component` fields.
+/// Explicit flat fields win over values nested inside the object.
+fn flatten_target(map: &mut serde_json::Map<String, Value>) {
+    let is_foldable = matches!(map.get("target"), Some(Value::String(_) | Value::Object(_)));
+    if !is_foldable {
+        return;
+    }
+    let target = map.remove("target").unwrap_or(Value::Null);
+    let (product, component) = match target {
+        Value::String(product) => (Some(Value::String(product)), None),
+        Value::Object(object) => (
+            object.get("product").cloned(),
+            object.get("component").cloned(),
+        ),
+        _ => (None, None),
+    };
+    if let (false, Some(product)) = (map.contains_key("target_product"), product) {
+        map.insert("target_product".to_owned(), product);
+    }
+    if let (false, Some(component)) = (map.contains_key("target_component"), component) {
+        map.insert("target_component".to_owned(), component);
     }
 }
 
@@ -584,5 +636,49 @@ mod tests {
         assert_eq!(normalized["limit"], 10);
         assert_eq!(normalized["tags"], json!(["rust"]));
         assert_eq!(normalized["scope"], "commons");
+    }
+
+    #[test]
+    fn nested_target_folds_into_flat_fields() {
+        // Object shape on ma3_write: v1-style callers and `ma3_get` output
+        // copy-paste both fold into the flat fields.
+        let normalized = normalize_arguments(
+            "ma3_write",
+            &json!({
+                "title": "12345",
+                "summary": "a long enough summary for the write tool",
+                "outcome": "resolved",
+                "target": {"product": "cc-connect", "component": "mcp"},
+                "target_product": "explicit-wins",
+            }),
+        );
+        assert_eq!(normalized["target_product"], "explicit-wins");
+        assert_eq!(normalized["target_component"], "mcp");
+        assert!(normalized.get("target").is_none());
+
+        // Bare-string guess also folds.
+        let normalized =
+            normalize_arguments("ma3_search", &json!({"query": "q", "target": "cc-connect"}));
+        assert_eq!(normalized["target_product"], "cc-connect");
+        assert!(normalized.get("target").is_none());
+
+        // ma3_manage folds inside `fields`, not at top level.
+        let normalized = normalize_arguments(
+            "ma3_manage",
+            &json!({
+                "record_id": "vk_a",
+                "action": "edit",
+                "fields": {"target": {"product": "ma3"}}
+            }),
+        );
+        assert_eq!(normalized["fields"]["target_product"], "ma3");
+        assert!(normalized["fields"].get("target").is_none());
+
+        // Non-foldable values stay for the schema to reject.
+        let normalized = normalize_arguments(
+            "ma3_write",
+            &json!({"target": 42, "title": "t", "summary": "s", "outcome": "resolved"}),
+        );
+        assert_eq!(normalized["target"], 42);
     }
 }

@@ -278,6 +278,7 @@ async fn run_with_config_and_embedding(
         space: params.space.clone(),
         tags: params.tags.clone(),
         target_product: params.target_product.clone(),
+        target_component: None,
         limit: params.limit.clamp(1, 20),
     };
     let outcome = knowledge::search_with_embedding(

@@ -219,6 +219,7 @@ async fn share_copies_record_to_commons_and_rejects_commons_source(pool: PgPool)
             space: None,
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 20,
         },
     )

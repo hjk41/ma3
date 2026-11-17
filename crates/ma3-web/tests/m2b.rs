@@ -93,7 +93,8 @@ fn public_params(summary: &str) -> WriteParams {
         "applicable_if": ["SECRET_APPLICABLE"],
         "not_applicable_if": ["SECRET_NOT_APPLICABLE"],
         "environment": {"host": "SECRET_ENV_HOST"},
-        "target": {"product": "SECRET_PRODUCT", "component": "SECRET_COMPONENT"},
+        "target_product": "SECRET_PRODUCT",
+        "target_component": "SECRET_COMPONENT",
         "tags": ["public-tag"]
     }))
     .unwrap()

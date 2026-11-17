@@ -12,6 +12,7 @@ fn search_params(query: &str) -> SearchParams {
         space: None,
         tags: Vec::new(),
         target_product: None,
+        target_component: None,
         limit: 20,
     }
 }
@@ -282,10 +283,8 @@ async fn tags_and_target_product_filter_results(pool: PgPool) {
 
     let mut params = write_params("带标签的记录标题", &long_summary("带标签的结论"));
     params.tags = vec!["Docker".to_owned()];
-    params.target = Some(ma3_core::model::Target {
-        product: "Nginx".to_owned(),
-        component: None,
-    });
+    params.target_product = Some("Nginx".to_owned());
+    params.target_component = None;
     let id = knowledge::write(&env.ctx, &alice, params)
         .await
         .unwrap()

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, word_similarity($1, search_text)::float8 AS \"score!\"\n        FROM records\n        WHERE space_id = ANY($2)\n          AND (status = 'published' OR (status = 'pending' AND author_id = $3))\n          AND ($4::text[] IS NULL OR tags @> $4)\n          AND ($5::text IS NULL OR lower(target_product) = lower($5))\n          AND ($6::text IS NULL OR lower(target_component) = lower($6))\n          AND $1 <% search_text\n        ORDER BY word_similarity($1, search_text) DESC, id\n        LIMIT $7\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "score!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "47b46165581aa5d63c7cf60e0b97b9e3cbef592f1dfc79682d4753038ce28d10"
+}

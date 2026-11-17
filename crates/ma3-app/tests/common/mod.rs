@@ -106,7 +106,8 @@ pub fn write_params(title: &str, summary: &str) -> WriteParams {
         steps: Vec::new(),
         evidence: Vec::new(),
         tags: Vec::new(),
-        target: None,
+        target_product: None,
+        target_component: None,
         environment: serde_json::Map::new(),
         links: Vec::new(),
         idempotency_key: None,
@@ -170,6 +171,7 @@ pub async fn search_ids(env: &Env, who: &RequestActor, query: &str, scope: Scope
             space: None,
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 20,
         },
     )

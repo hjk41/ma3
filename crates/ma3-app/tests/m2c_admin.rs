@@ -218,6 +218,7 @@ async fn ban_blocks_writes_and_searches_with_a_clear_error(pool: PgPool) {
             space: None,
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 5,
         },
     )
@@ -963,6 +964,7 @@ async fn trace_candidates_do_not_change_normal_search_results(pool: PgPool) {
             space: None,
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 20,
         },
     )
@@ -1722,10 +1724,7 @@ async fn search_lab_positive_labels_must_satisfy_filters_and_hit_at_five(pool: P
         &long_summary("FilteredPositiveToken excluded conclusion"),
     );
     excluded.tags = vec!["other".to_owned()];
-    excluded.target = Some(ma3_core::model::Target {
-        product: "otherproduct".to_owned(),
-        component: None,
-    });
+    excluded.target_product = Some("otherproduct".to_owned());
     let excluded_id = knowledge::write(&env.ctx, &author, excluded)
         .await
         .unwrap()
@@ -1738,10 +1737,7 @@ async fn search_lab_positive_labels_must_satisfy_filters_and_hit_at_five(pool: P
         &long_summary("FilteredPositiveToken matching conclusion"),
     );
     matching.tags = vec!["RequiredTag".to_owned()];
-    matching.target = Some(ma3_core::model::Target {
-        product: "RÉQUIREDProduct".to_owned(),
-        component: None,
-    });
+    matching.target_product = Some("RÉQUIREDProduct".to_owned());
     let matching_id = knowledge::write(&env.ctx, &author, matching)
         .await
         .unwrap()

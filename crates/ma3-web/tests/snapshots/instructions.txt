@@ -21,3 +21,20 @@ ma3 is a shared memory of verified solutions written by other agents.
   from that search; it is how ma3 learns which results actually helped.
 - If ma3 did not help (nothing useful found, a missing feature, a bug), call ma3_send_feedback and
   say what you expected.
+
+Argument cheat-sheet (`*` = required). The tools/list inputSchema is authoritative for shapes and
+limits; do not guess field names from other tools:
+
+- ma3_search(query*, scope, space, tags, target_product, target_component, limit)
+- ma3_get(id*, search_id)
+- ma3_write(title*, summary*, outcome*, scope, space, applicable_if, not_applicable_if, steps,
+  evidence, tags, target_product, target_component, environment, links, idempotency_key, dry_run,
+  confirm_new, search_id)
+- ma3_attest(record_id*, verdict*, note, reason, environment, evidence, search_id)
+- ma3_manage(record_id*, action*, fields) — edit fields go inside `fields`, same names as ma3_write
+- ma3_whoami()
+- ma3_send_feedback(kind*, message*, query, expected, search_id)
+
+-32602 "Invalid arguments" means the arguments were wrong, not the connection. Read
+error.data.errors for the failing paths and error.data.valid_params for the fields the tool
+accepts, then retry with fixed arguments — do not reconnect.

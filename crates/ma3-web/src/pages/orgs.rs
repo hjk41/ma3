@@ -279,6 +279,7 @@ pub async fn overview(
             space: Some(slug.clone()),
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 20,
         };
         match knowledge::search(&ctx, &actor, params).await {

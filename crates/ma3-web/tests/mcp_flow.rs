@@ -4,7 +4,7 @@ use mcp_support::{
     SUMMARY, TITLE, content_text, error_code, initialize, readonly_key, request, rpc, setup,
     tools_call, write_arguments,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 async fn session_id(env: &mcp_support::TestEnv) -> String {
@@ -219,6 +219,26 @@ async fn invalid_arguments_report_every_path(pool: PgPool) {
     assert!(paths.contains(&"title"), "paths were {paths:?}");
     assert!(paths.contains(&"outcome"), "paths were {paths:?}");
     assert!(paths.contains(&"extra"), "paths were {paths:?}");
+
+    // The response must be self-correcting even for clients that only show
+    // error.data: it carries the tool's full parameter list.
+    let data = &body["error"]["data"];
+    assert_eq!(data["tool"], "ma3_write");
+    let valid: Vec<&str> = data["valid_params"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(valid.contains(&"target_product"), "valid were {valid:?}");
+    assert!(!valid.contains(&"target"), "valid were {valid:?}");
+    let required: Vec<&str> = data["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(required.contains(&"title"), "required were {required:?}");
 }
 
 #[sqlx::test(migrations = false)]

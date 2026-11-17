@@ -72,14 +72,29 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
     })
 }
 
-fn invalid_params(id: Value, message: &str, errors: Vec<tools::ArgumentError>) -> Value {
+fn invalid_params(id: Value, tool: Option<&str>, errors: Vec<tools::ArgumentError>) -> Value {
+    let mut data = json!({"errors": errors});
+    let message = match tool {
+        Some(name) => {
+            if let Some((required, valid)) = tools::params_info(name) {
+                data["tool"] = json!(name);
+                data["required"] = json!(required);
+                data["valid_params"] = json!(valid);
+                data["hint"] = json!(format!(
+                    "{name} accepts only the fields in valid_params; fix the listed paths and retry."
+                ));
+            }
+            format!("Invalid arguments for {name}")
+        }
+        None => "Invalid params".to_owned(),
+    };
     json!({
         "jsonrpc": "2.0",
         "id": id,
         "error": {
             "code": -32602,
             "message": message,
-            "data": {"errors": errors},
+            "data": data,
         },
     })
 }
@@ -271,7 +286,7 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                     StatusCode::OK,
                     invalid_params(
                         id,
-                        "Invalid params",
+                        None,
                         vec![tools::ArgumentError {
                             path: "params".to_owned(),
                             message: "must be an object with name and arguments".to_owned(),
@@ -284,7 +299,7 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                     StatusCode::OK,
                     invalid_params(
                         id,
-                        "Invalid params",
+                        None,
                         vec![tools::ArgumentError {
                             path: "params.name".to_owned(),
                             message: "is required and must be a string".to_owned(),
@@ -316,7 +331,7 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
                     StatusCode::OK,
                     invalid_params(
                         id,
-                        "Invalid params",
+                        Some(name),
                         vec![tools::ArgumentError {
                             path: "params.arguments".to_owned(),
                             message: "must be an object".to_owned(),
@@ -340,10 +355,9 @@ async fn http_post(State(ctx): State<AppCtx>, headers: HeaderMap, body: Bytes) -
             ma3_app::metrics::mcp_call(name, call_result, started.elapsed().as_secs_f64());
             match outcome {
                 Ok(result) => json_response(StatusCode::OK, rpc_result(id, result)),
-                Err(tools::CallFailure::InvalidParams(errors)) => json_response(
-                    StatusCode::OK,
-                    invalid_params(id, "Invalid arguments", errors),
-                ),
+                Err(tools::CallFailure::InvalidParams(errors)) => {
+                    json_response(StatusCode::OK, invalid_params(id, Some(name), errors))
+                }
                 Err(tools::CallFailure::Tool(error)) => {
                     json_response(StatusCode::OK, rpc_result(id, error.into_result()))
                 }

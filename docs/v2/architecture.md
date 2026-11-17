@@ -643,6 +643,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
   "space":          "string, optional: personal | <org slug>",
   "tags":           ["string"],
   "target_product": "string, optional",
+  "target_component": "string, optional",
   "limit":          "integer 1..20 (default 5)"
 }
 // output.structuredContent
@@ -692,7 +693,8 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
   "steps":             [{"action": "string", "detail": "string?"}],
   "evidence":          [{"kind": "command|log|test|doc|observation", "summary": "string", "ref": "string?"}],
   "tags":              ["string"],
-  "target":            {"product": "string", "component": "string?"},
+  "target_product":    "string, optional",
+  "target_component":  "string, optional",
   "environment":       {"os": "?", "runtime": "?", "versions": {"<name>": "<ver>"}, "...": "..."},
   "links":             [{"kind": "derived_from|supersedes", "target_id": "vk_…"}],
   "idempotency_key":   "string?",

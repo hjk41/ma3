@@ -80,8 +80,12 @@ pub struct SearchParams {
     pub space: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Exact (case-insensitive) match on the record's `target.product`.
     #[serde(default)]
     pub target_product: Option<String>,
+    /// Exact (case-insensitive) match on the record's `target.component`.
+    #[serde(default)]
+    pub target_component: Option<String>,
     #[serde(default = "default_limit")]
     #[schemars(range(min = 1, max = 20))]
     pub limit: u32,
@@ -475,8 +479,14 @@ pub struct WriteParams {
     pub evidence: Vec<Evidence>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The product the record applies to; enables `ma3_search` filtering by
+    /// `target_product`.
     #[serde(default)]
-    pub target: Option<Target>,
+    pub target_product: Option<String>,
+    /// The component within the product, when the record applies to a
+    /// narrower part of it.
+    #[serde(default)]
+    pub target_component: Option<String>,
     #[serde(default)]
     pub environment: serde_json::Map<String, Value>,
     #[serde(default)]
@@ -504,11 +514,30 @@ impl WriteParams {
             steps: self.steps.clone(),
             evidence: self.evidence.clone(),
             tags: self.tags.clone(),
-            target: self.target.clone(),
+            target: flat_target(
+                self.target_product.as_deref(),
+                self.target_component.as_deref(),
+            ),
             environment: self.environment.clone(),
             links: self.links.clone(),
         }
     }
+}
+
+/// Build a `Target` from the flat `target_product` / `target_component` wire
+/// fields; a blank product means no target at all.
+fn flat_target(product: Option<&str>, component: Option<&str>) -> Option<Target> {
+    let product = product?.trim();
+    if product.is_empty() {
+        return None;
+    }
+    Some(Target {
+        product: product.to_owned(),
+        component: component
+            .map(str::trim)
+            .filter(|component| !component.is_empty())
+            .map(str::to_owned),
+    })
 }
 
 /// The space a write landed in (L1-18).
@@ -612,7 +641,11 @@ pub struct EditFields {
     pub steps: Option<Vec<Step>>,
     pub evidence: Option<Vec<Evidence>>,
     pub tags: Option<Vec<String>>,
-    pub target: Option<Target>,
+    /// Set the record's product; an empty string clears the whole target.
+    pub target_product: Option<String>,
+    /// Set the record's component (requires the record to have a product);
+    /// an empty string clears the component only.
+    pub target_component: Option<String>,
     pub environment: Option<serde_json::Map<String, Value>>,
 }
 

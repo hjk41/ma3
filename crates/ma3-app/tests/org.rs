@@ -489,6 +489,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
             space: Some("houdu".to_owned()),
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 20,
         },
     )

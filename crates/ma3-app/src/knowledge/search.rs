@@ -125,6 +125,7 @@ async fn run_search(
         Some(tags.as_slice())
     };
     let target = params.target_product.as_deref();
+    let target_component = params.target_component.as_deref();
 
     let mut notice: Option<String> = None;
 
@@ -202,6 +203,7 @@ async fn run_search(
             who.user_id(),
             tags_opt,
             target,
+            target_component,
             CHANNEL_LIMIT,
         )
         .await?;
@@ -227,6 +229,7 @@ async fn run_search(
             who.user_id(),
             tags_opt,
             target,
+            target_component,
             retrieval.trigram_floor,
             CHANNEL_LIMIT,
         )
@@ -264,6 +267,7 @@ async fn run_search(
             who.user_id(),
             tags_opt,
             target,
+            target_component,
             CHANNEL_LIMIT,
         )
         .await?

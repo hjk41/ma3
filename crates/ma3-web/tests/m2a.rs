@@ -276,6 +276,7 @@ async fn search_page_matches_mcp_engine_and_logs_web_source(pool: PgPool) {
             space: None,
             tags: Vec::new(),
             target_product: None,
+            target_component: None,
             limit: 5,
         },
     )

@@ -87,6 +87,7 @@ fn search_params(query: &str, scope: &str, space: Option<&str>, limit: u32) -> S
         space,
         tags: Vec::new(),
         target_product: None,
+        target_component: None,
         limit,
     }
 }

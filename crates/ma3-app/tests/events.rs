@@ -14,6 +14,7 @@ fn search_params(query: &str) -> SearchParams {
         space: None,
         tags: Vec::new(),
         target_product: None,
+        target_component: None,
         limit: 20,
     }
 }

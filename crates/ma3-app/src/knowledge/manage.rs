@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use chrono::Duration as ChronoDuration;
-use ma3_core::model::{OrgState, RecordContent, RecordStatus, SpaceKind};
+use ma3_core::model::{OrgState, RecordContent, RecordStatus, SpaceKind, Target};
 use ma3_core::policy::{Action, authorize};
 use ma3_core::quota;
 use ma3_core::secrets;
@@ -340,8 +340,25 @@ fn apply_fields(content: &mut RecordContent, fields: &EditFields) {
     if let Some(tags) = &fields.tags {
         content.tags = tags.clone();
     }
-    if let Some(target) = &fields.target {
-        content.target = Some(target.clone());
+    if let Some(product) = &fields.target_product {
+        let product = product.trim();
+        content.target = if product.is_empty() {
+            None
+        } else {
+            Some(Target {
+                product: product.to_owned(),
+                component: content
+                    .target
+                    .as_ref()
+                    .and_then(|target| target.component.clone()),
+            })
+        };
+    }
+    if let Some(component) = &fields.target_component {
+        let component = component.trim();
+        if let Some(target) = &mut content.target {
+            target.component = (!component.is_empty()).then(|| component.to_owned());
+        }
     }
     if let Some(environment) = &fields.environment {
         content.environment = environment.clone();

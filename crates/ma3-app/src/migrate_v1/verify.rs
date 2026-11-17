@@ -459,6 +459,7 @@ pub async fn search_check(ctx: &AppCtx) -> Result<CheckResult> {
                 space: None,
                 tags: Vec::new(),
                 target_product: None,
+                target_component: None,
                 limit: 3,
             },
         )

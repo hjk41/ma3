@@ -48,8 +48,17 @@
             },
             "type": "array"
           },
+          "target_component": {
+            "default": null,
+            "description": "Exact (case-insensitive) match on the record's `target.component`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "target_product": {
             "default": null,
+            "description": "Exact (case-insensitive) match on the record's `target.product`.",
             "type": [
               "string",
               "null"
@@ -773,25 +782,6 @@
             ],
             "type": "object"
           },
-          "Target": {
-            "additionalProperties": false,
-            "description": "The product / component a record applies to.",
-            "properties": {
-              "component": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "product": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "product"
-            ],
-            "type": "object"
-          },
           "WriteScope": {
             "description": "Write scope argument.",
             "enum": [
@@ -895,16 +885,21 @@
             },
             "type": "array"
           },
-          "target": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/Target"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+          "target_component": {
+            "default": null,
+            "description": "The component within the product, when the record applies to a\nnarrower part of it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_product": {
+            "default": null,
+            "description": "The product the record applies to; enables `ma3_search` filtering by\n`target_product`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "maxLength": 300,
@@ -1272,16 +1267,21 @@
                   "null"
                 ]
               },
-              "target": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Target"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
+              "target_component": {
+                "default": null,
+                "description": "Set the record's component (requires the record to have a product);\nan empty string clears the component only.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target_product": {
+                "default": null,
+                "description": "Set the record's product; an empty string clears the whole target.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "title": {
                 "default": null,
@@ -1365,25 +1365,6 @@
             },
             "required": [
               "action"
-            ],
-            "type": "object"
-          },
-          "Target": {
-            "additionalProperties": false,
-            "description": "The product / component a record applies to.",
-            "properties": {
-              "component": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "product": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "product"
             ],
             "type": "object"
           }
