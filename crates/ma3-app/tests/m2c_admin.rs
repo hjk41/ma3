@@ -118,7 +118,7 @@ async fn commons_flags_hide_and_restore_with_reason(pool: PgPool) {
         &env.ctx,
         &reporter,
         AttestParams {
-            record_id: id.clone(),
+            id: id.clone(),
             verdict: AttestVerdict::Flag,
             note: Some("contains private data".to_owned()),
             reason: Some(FlagReason::Privacy),

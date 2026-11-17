@@ -46,7 +46,7 @@ pub struct ExportPlan {
     pub space_id: String,
     pub kind: ExportKind,
     pub display_name: String,
-    pub handle: String,
+    pub slug: String,
     pub filename: String,
 }
 
@@ -55,11 +55,11 @@ struct SpaceMeta<'a> {
     id: &'a str,
     kind: &'a str,
     name: &'a str,
-    handle: &'a str,
+    slug: &'a str,
 }
 
-fn filename(handle: &str, now: chrono::DateTime<chrono::Utc>) -> String {
-    format!("ma3-export-{handle}-{}.json", now.format("%Y-%m-%d"))
+fn filename(slug: &str, now: chrono::DateTime<chrono::Utc>) -> String {
+    format!("ma3-export-{slug}-{}.json", now.format("%Y-%m-%d"))
 }
 
 fn plan_from_space(
@@ -67,7 +67,7 @@ fn plan_from_space(
     kind: ExportKind,
     now: chrono::DateTime<chrono::Utc>,
 ) -> ExportPlan {
-    let handle = space.handle.clone().unwrap_or_else(|| match kind {
+    let slug = space.handle.clone().unwrap_or_else(|| match kind {
         ExportKind::Personal => "personal".to_owned(),
         ExportKind::Org => space.ctx.id.to_string(),
     });
@@ -75,8 +75,8 @@ fn plan_from_space(
         space_id: space.ctx.id.to_string(),
         kind,
         display_name: space.display_name.clone(),
-        filename: filename(&handle, now),
-        handle,
+        filename: filename(&slug, now),
+        slug,
     }
 }
 
@@ -109,7 +109,7 @@ async fn audit(ctx: &AppCtx, who: &RequestActor, plan: &ExportPlan) -> AppResult
         &serde_json::json!({
             "space_id": plan.space_id,
             "kind": plan.kind.as_str(),
-            "handle": plan.handle,
+            "slug": plan.slug,
         }),
         ctx.clock.now(),
     )
@@ -192,7 +192,7 @@ fn header_chunk(ctx: &AppCtx, plan: &ExportPlan) -> AppResult<Vec<u8>> {
             ExportKind::Org => "org",
         },
         name: &plan.display_name,
-        handle: &plan.handle,
+        slug: &plan.slug,
     };
     let header = serde_json::json!({
         "format": "ma3.export.v1",

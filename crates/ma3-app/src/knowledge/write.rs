@@ -51,7 +51,7 @@ pub async fn write(
     let write_space = WriteSpace {
         kind: target.ctx.kind,
         name: target.display_name.clone(),
-        handle: target.handle.clone(),
+        slug: target.handle.clone(),
     };
 
     let now = ctx.clock.now();
@@ -290,7 +290,7 @@ async fn replay(
         space: WriteSpace {
             kind: target.ctx.kind,
             name: target.display_name,
-            handle: target.handle,
+            slug: target.handle,
         },
         warnings: Vec::new(),
         similar: Vec::new(),

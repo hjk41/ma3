@@ -142,7 +142,7 @@ async fn publish_commons(ctx: &AppCtx, who: &RequestActor, title: &str) -> Strin
         ctx,
         who,
         ManageParams {
-            record_id: id.clone(),
+            id: id.clone(),
             action: ManageAction::Publish,
             fields: None,
         },

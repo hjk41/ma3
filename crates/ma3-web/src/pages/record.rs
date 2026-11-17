@@ -261,7 +261,7 @@ pub async fn attest(
         }
     };
     let params = AttestParams {
-        record_id: id.clone(),
+        id: id.clone(),
         verdict,
         note: form.note.filter(|note| !note.trim().is_empty()),
         reason: None,
@@ -290,7 +290,7 @@ pub async fn flag(
     let lang = form.lang.as_deref().or(query.lang.as_deref());
     let reason = form.reason.parse::<FlagReason>().ok();
     let params = AttestParams {
-        record_id: id.clone(),
+        id: id.clone(),
         verdict: AttestVerdict::Flag,
         note: form.note.filter(|note| !note.trim().is_empty()),
         reason,
@@ -314,7 +314,7 @@ async fn manage_action(
     fields: Option<EditFields>,
 ) -> Response {
     let params = ManageParams {
-        record_id: id.to_owned(),
+        id: id.to_owned(),
         action,
         fields,
     };

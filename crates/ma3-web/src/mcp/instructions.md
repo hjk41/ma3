@@ -30,8 +30,8 @@ limits; do not guess field names from other tools:
 - ma3_write(title*, summary*, outcome*, scope, space, applicable_if, not_applicable_if, steps,
   evidence, tags, target_product, target_component, environment, links, idempotency_key, dry_run,
   confirm_new, search_id)
-- ma3_attest(record_id*, verdict*, note, reason, environment, evidence, search_id)
-- ma3_manage(record_id*, action*, fields) — edit fields go inside `fields`, same names as ma3_write
+- ma3_attest(id*, verdict*, note, reason, environment, evidence, search_id)
+- ma3_manage(id*, action*, fields) — edit fields go inside `fields`, same names as ma3_write
 - ma3_whoami()
 - ma3_send_feedback(kind*, message*, query, expected, search_id)
 

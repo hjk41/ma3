@@ -39,7 +39,7 @@ async fn attest(
         &env.ctx,
         who,
         AttestParams {
-            record_id: record_id.to_owned(),
+            id: record_id.to_owned(),
             verdict,
             note: Some("tested in this environment".to_owned()),
             reason: None,

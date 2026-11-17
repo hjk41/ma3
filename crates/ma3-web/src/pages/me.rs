@@ -372,7 +372,7 @@ pub async fn bulk(
     let mut errors = Vec::new();
     for id in &ids {
         let params = ManageParams {
-            record_id: id.clone(),
+            id: id.clone(),
             action,
             fields: None,
         };

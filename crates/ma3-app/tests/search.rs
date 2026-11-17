@@ -114,7 +114,7 @@ async fn author_self_confirm_is_displayed_but_does_not_reorder(pool: PgPool) {
         &env.ctx,
         &alice,
         AttestParams {
-            record_id: first.clone(),
+            id: first.clone(),
             verdict: AttestVerdict::Confirm,
             note: Some("作者复核".to_owned()),
             reason: None,

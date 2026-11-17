@@ -173,7 +173,7 @@ pub fn write(result: &WriteResult) -> String {
 pub fn attest(result: &AttestResult) -> String {
     let mut text = format!(
         "Attested {}: ✔{} ✘{}",
-        result.record_id, result.attestations.confirm, result.attestations.refute
+        result.id, result.attestations.confirm, result.attestations.refute
     );
     if let Some(mine) = result.mine {
         text.push_str(&format!("; your verdict: {}", mine.as_str()));
@@ -194,7 +194,7 @@ pub fn feedback(result: &FeedbackResult) -> String {
 
 /// One-line text for `ma3_manage`.
 pub fn manage(result: &ManageResult) -> String {
-    let mut text = format!("{} {}", result.action, result.record_id);
+    let mut text = format!("{} {}", result.action, result.id);
     if let Some(status) = &result.status {
         text.push_str(&format!(": {status}"));
     }

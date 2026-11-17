@@ -22,8 +22,8 @@ pub async fn attest(
     params: AttestParams,
 ) -> AppResult<AttestResult> {
     who.ensure_active()?;
-    let loaded = common::load_record(ctx, who, &params.record_id).await?;
-    let has_open_flag = flags::has_open_flag(&ctx.pool, &params.record_id).await?;
+    let loaded = common::load_record(ctx, who, &params.id).await?;
+    let has_open_flag = flags::has_open_flag(&ctx.pool, &params.id).await?;
     let record_ctx = common::record_ctx(&loaded.record, &loaded.space, has_open_flag)?;
     let now = ctx.clock.now();
     let mut flag_id = None;
@@ -42,12 +42,12 @@ pub async fn attest(
                 _ => unreachable!("matched above"),
             };
             let environment = Value::Object(params.environment.clone());
-            let evidence = Value::Array(params.evidence.clone());
+            let evidence = serde_json::to_value(&params.evidence).unwrap_or_default();
             let credential = who.credential.audit_id();
             let mut tx = ctx.pool.begin().await?;
             attestations::upsert(
                 &mut tx,
-                &params.record_id,
+                &params.id,
                 who.user_id(),
                 verdict.as_str(),
                 params.note.as_deref(),
@@ -59,7 +59,7 @@ pub async fn attest(
             .await?;
             attestations::append_event(
                 &mut tx,
-                &params.record_id,
+                &params.id,
                 who.user_id(),
                 verdict.as_str(),
                 params.note.as_deref(),
@@ -73,12 +73,12 @@ pub async fn attest(
         AttestVerdict::Clear => {
             authorize(&who.actor, Action::Attest(&record_ctx))?;
             let environment = Value::Object(params.environment.clone());
-            let evidence = Value::Array(params.evidence.clone());
+            let evidence = serde_json::to_value(&params.evidence).unwrap_or_default();
             let mut tx = ctx.pool.begin().await?;
-            attestations::clear(&mut tx, &params.record_id, who.user_id()).await?;
+            attestations::clear(&mut tx, &params.id, who.user_id()).await?;
             attestations::append_event(
                 &mut tx,
-                &params.record_id,
+                &params.id,
                 who.user_id(),
                 "clear",
                 params.note.as_deref(),
@@ -112,7 +112,7 @@ pub async fn attest(
             let (id, _) = flags::insert_or_get(
                 &ctx.pool,
                 &id,
-                &params.record_id,
+                &params.id,
                 who.user_id(),
                 reason.as_str(),
                 params.note.as_deref(),
@@ -129,18 +129,18 @@ pub async fn attest(
             who,
             kind,
             params.search_id.as_deref(),
-            Some(&params.record_id),
+            Some(&params.id),
         )
         .await;
     }
 
-    let counts = attestations::counts(&ctx.pool, &params.record_id).await?;
-    let mine = attestations::mine(&ctx.pool, &params.record_id, who.user_id())
+    let counts = attestations::counts(&ctx.pool, &params.id).await?;
+    let mine = attestations::mine(&ctx.pool, &params.id, who.user_id())
         .await?
         .and_then(|row| row.verdict.parse::<Verdict>().ok());
 
     Ok(AttestResult {
-        record_id: params.record_id,
+        id: params.id,
         attestations: AttestationCounts {
             confirm: counts.confirm,
             refute: counts.refute,

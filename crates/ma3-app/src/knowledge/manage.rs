@@ -30,7 +30,7 @@ pub async fn manage(
     params: ManageParams,
 ) -> AppResult<ManageResult> {
     who.ensure_active()?;
-    let loaded = common::load_record(ctx, who, &params.record_id).await?;
+    let loaded = common::load_record(ctx, who, &params.id).await?;
     // Read-only orgs keep moderation available: deleting a record (e.g. a leaked
     // secret) must never wait for a payment. Creating/changing content is blocked.
     if loaded.space.ctx.kind == SpaceKind::Org
@@ -40,10 +40,10 @@ pub async fn manage(
         return Err(AppError::OrgReadOnly);
     }
     match params.action {
-        ManageAction::Publish => publish(ctx, who, &params.record_id).await,
-        ManageAction::Edit => edit(ctx, who, &params.record_id, params.fields).await,
-        ManageAction::Delete => delete(ctx, who, &params.record_id).await,
-        ManageAction::Share => share(ctx, who, &params.record_id).await,
+        ManageAction::Publish => publish(ctx, who, &params.id).await,
+        ManageAction::Edit => edit(ctx, who, &params.id, params.fields).await,
+        ManageAction::Delete => delete(ctx, who, &params.id).await,
+        ManageAction::Share => share(ctx, who, &params.id).await,
     }
 }
 
@@ -62,7 +62,7 @@ async fn publish(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult
     jobs::cancel_publish_jobs(&ctx.pool, record_id).await?;
 
     Ok(ManageResult {
-        record_id: record_id.to_owned(),
+        id: record_id.to_owned(),
         action: ManageAction::Publish.as_str().to_owned(),
         status: Some(RecordStatus::Published.as_str().to_owned()),
         new_record_id: None,
@@ -163,7 +163,7 @@ async fn edit(
     }
 
     Ok(ManageResult {
-        record_id: record_id.to_owned(),
+        id: record_id.to_owned(),
         action: ManageAction::Edit.as_str().to_owned(),
         status: Some(RecordStatus::Pending.as_str().to_owned()),
         new_record_id: None,
@@ -182,7 +182,7 @@ async fn delete(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<
     jobs::cancel_publish_jobs(&ctx.pool, record_id).await?;
 
     Ok(ManageResult {
-        record_id: record_id.to_owned(),
+        id: record_id.to_owned(),
         action: ManageAction::Delete.as_str().to_owned(),
         status: Some("deleted".to_owned()),
         new_record_id: None,
@@ -308,7 +308,7 @@ async fn share(ctx: &AppCtx, who: &RequestActor, record_id: &str) -> AppResult<M
     }
 
     Ok(ManageResult {
-        record_id: record_id.to_owned(),
+        id: record_id.to_owned(),
         action: ManageAction::Share.as_str().to_owned(),
         status: Some(RecordStatus::Pending.as_str().to_owned()),
         new_record_id: Some(new_id),

@@ -960,17 +960,17 @@
           "WriteSpace": {
             "description": "The space a write landed in (L1-18).",
             "properties": {
-              "handle": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "kind": {
                 "$ref": "#/$defs/SpaceKind"
               },
               "name": {
                 "type": "string"
+              },
+              "slug": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -1051,6 +1051,40 @@
             ],
             "type": "string"
           },
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "A piece of supporting evidence.",
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/EvidenceKind"
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "summary"
+            ],
+            "type": "object"
+          },
+          "EvidenceKind": {
+            "description": "Kind of evidence attached to a record.",
+            "enum": [
+              "command",
+              "log",
+              "test",
+              "doc",
+              "observation"
+            ],
+            "type": "string"
+          },
           "FlagReason": {
             "description": "Why a record was reported.",
             "enum": [
@@ -1074,8 +1108,13 @@
           },
           "evidence": {
             "default": [],
-            "items": true,
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
             "type": "array"
+          },
+          "id": {
+            "type": "string"
           },
           "note": {
             "default": null,
@@ -1095,9 +1134,6 @@
             ],
             "default": null
           },
-          "record_id": {
-            "type": "string"
-          },
           "search_id": {
             "default": null,
             "description": "Optional `search_id` returned by `ma3_search` when this verdict follows a search.",
@@ -1111,7 +1147,7 @@
           }
         },
         "required": [
-          "record_id",
+          "id",
           "verdict"
         ],
         "title": "AttestParams",
@@ -1159,6 +1195,9 @@
               "null"
             ]
           },
+          "id": {
+            "type": "string"
+          },
           "mine": {
             "anyOf": [
               {
@@ -1168,13 +1207,10 @@
                 "type": "null"
               }
             ]
-          },
-          "record_id": {
-            "type": "string"
           }
         },
         "required": [
-          "record_id",
+          "id",
           "attestations"
         ],
         "title": "AttestResult",
@@ -1386,12 +1422,12 @@
               }
             ]
           },
-          "record_id": {
+          "id": {
             "type": "string"
           }
         },
         "required": [
-          "record_id",
+          "id",
           "action"
         ],
         "title": "ManageParams",
@@ -1405,14 +1441,14 @@
           "action": {
             "type": "string"
           },
+          "id": {
+            "type": "string"
+          },
           "new_record_id": {
             "type": [
               "string",
               "null"
             ]
-          },
-          "record_id": {
-            "type": "string"
           },
           "status": {
             "type": [
@@ -1422,7 +1458,7 @@
           }
         },
         "required": [
-          "record_id",
+          "id",
           "action"
         ],
         "title": "ManageResult",
@@ -1567,14 +1603,14 @@
           },
           "WhoamiDefaultWriteSpace": {
             "properties": {
-              "handle": {
+              "name": {
+                "type": "string"
+              },
+              "slug": {
                 "type": [
                   "string",
                   "null"
                 ]
-              },
-              "name": {
-                "type": "string"
               },
               "source": {
                 "$ref": "#/$defs/DefaultSpaceSource"

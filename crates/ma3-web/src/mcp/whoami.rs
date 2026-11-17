@@ -57,7 +57,7 @@ pub struct WhoamiServer {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WhoamiDefaultWriteSpace {
     pub name: String,
-    pub handle: Option<String>,
+    pub slug: Option<String>,
     pub source: DefaultSpaceSource,
 }
 
@@ -168,7 +168,7 @@ pub async fn build(ctx: &AppCtx, who: &ma3_app::actor::RequestActor) -> AppResul
         },
         default_write_space: WhoamiDefaultWriteSpace {
             name: default.space.display_name,
-            handle: default.space.handle,
+            slug: default.space.handle,
             source: default.source,
         },
         spaces: usage.spaces,

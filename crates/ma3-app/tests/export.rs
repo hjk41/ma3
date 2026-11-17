@@ -47,7 +47,7 @@ async fn personal_export_contains_full_records_links_and_attestations(pool: PgPo
         &env.ctx,
         &alice,
         AttestParams {
-            record_id: second.clone(),
+            id: second.clone(),
             verdict: AttestVerdict::Confirm,
             note: Some("I applied it".to_owned()),
             reason: None,
@@ -156,7 +156,7 @@ async fn org_export_is_owner_only(pool: PgPool) {
     assert_eq!(plan.kind, ExportKind::Org);
     let json = export_json(&env.ctx, plan).await;
     assert_eq!(json["space"]["kind"], "org");
-    assert_eq!(json["space"]["handle"], "export-org");
+    assert_eq!(json["space"]["slug"], "export-org");
     assert_eq!(json["records"].as_array().unwrap().len(), 1);
 
     let member_error = export::plan_org(&env.ctx, &member, "export-org")

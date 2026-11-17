@@ -545,7 +545,7 @@ fn flat_target(product: Option<&str>, component: Option<&str>) -> Option<Target>
 pub struct WriteSpace {
     pub kind: SpaceKind,
     pub name: String,
-    pub handle: Option<String>,
+    pub slug: Option<String>,
 }
 
 /// `ma3_write` output.
@@ -574,7 +574,7 @@ pub enum AttestVerdict {
 #[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AttestParams {
-    pub record_id: String,
+    pub id: String,
     pub verdict: AttestVerdict,
     #[serde(default)]
     pub note: Option<String>,
@@ -583,7 +583,7 @@ pub struct AttestParams {
     #[serde(default)]
     pub environment: serde_json::Map<String, Value>,
     #[serde(default)]
-    pub evidence: Vec<Value>,
+    pub evidence: Vec<Evidence>,
     /// Optional `search_id` returned by `ma3_search` when this verdict follows a search.
     #[serde(default)]
     pub search_id: Option<String>,
@@ -599,7 +599,7 @@ pub struct AttestationCounts {
 /// `ma3_attest` output.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AttestResult {
-    pub record_id: String,
+    pub id: String,
     pub attestations: AttestationCounts,
     pub mine: Option<Verdict>,
     pub flag_id: Option<String>,
@@ -653,7 +653,7 @@ pub struct EditFields {
 #[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ManageParams {
-    pub record_id: String,
+    pub id: String,
     pub action: ManageAction,
     #[serde(default)]
     pub fields: Option<EditFields>,
@@ -662,7 +662,7 @@ pub struct ManageParams {
 /// `ma3_manage` output.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ManageResult {
-    pub record_id: String,
+    pub id: String,
     pub action: String,
     pub status: Option<String>,
     pub new_record_id: Option<String>,

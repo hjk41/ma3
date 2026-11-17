@@ -129,7 +129,7 @@ async fn explicit_search_id_links_get_confirm_and_refute_with_rank(pool: PgPool)
             &env.ctx,
             &alice,
             AttestParams {
-                record_id: record_id.clone(),
+                id: record_id.clone(),
                 verdict,
                 note: Some("tested".to_owned()),
                 reason: None,
@@ -279,7 +279,7 @@ async fn flag_clear_and_dry_run_do_not_record_followups(pool: PgPool) {
         &env.ctx,
         &bob,
         AttestParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             verdict: AttestVerdict::Flag,
             note: Some("spam".to_owned()),
             reason: Some(FlagReason::Spam),
@@ -294,7 +294,7 @@ async fn flag_clear_and_dry_run_do_not_record_followups(pool: PgPool) {
         &env.ctx,
         &bob,
         AttestParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             verdict: AttestVerdict::Clear,
             note: None,
             reason: None,

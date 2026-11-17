@@ -186,7 +186,7 @@ async fn home_shows_records_pending_attestations_reputation_and_last_used(pool: 
         &ctx,
         &author_actor,
         ManageParams {
-            record_id: published.clone(),
+            id: published.clone(),
             action: ManageAction::Publish,
             fields: None,
         },
@@ -197,7 +197,7 @@ async fn home_shows_records_pending_attestations_reputation_and_last_used(pool: 
         &ctx,
         &witness_actor,
         AttestParams {
-            record_id: published,
+            id: published,
             verdict: AttestVerdict::Confirm,
             note: None,
             reason: None,
@@ -332,7 +332,7 @@ async fn me_records_filters_and_bulk_actions_report_row_errors(pool: PgPool) {
         &ctx,
         &other_actor,
         ManageParams {
-            record_id: foreign.clone(),
+            id: foreign.clone(),
             action: ManageAction::Publish,
             fields: None,
         },

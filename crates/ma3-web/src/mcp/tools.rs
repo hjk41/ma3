@@ -278,11 +278,12 @@ fn normalize_arguments(name: &str, arguments: &Value) -> Value {
     }
     match name {
         "ma3_attest" => {
-            alias_key(map, "id", "record_id");
+            alias_key(map, "record_id", "id");
             normalize_enum_field(map, "verdict", VERDICT_ALIASES);
+            normalize_evidence(map);
         }
         "ma3_manage" => {
-            alias_key(map, "id", "record_id");
+            alias_key(map, "record_id", "id");
             normalize_enum_field(map, "action", ACTION_ALIASES);
             if let Some(fields) = map.get_mut("fields").and_then(Value::as_object_mut) {
                 normalize_content_fields(fields);
@@ -356,20 +357,27 @@ fn normalize_content_fields(map: &mut serde_json::Map<String, Value>) {
             }
         }
     }
+    normalize_evidence(map);
+    if let Some(Value::Array(items)) = map.get_mut("links") {
+        for item in items.iter_mut() {
+            if let Value::Object(object) = item {
+                alias_key(object, "id", "target_id");
+                normalize_enum_field(object, "kind", &[]);
+            }
+        }
+    }
+}
+
+/// Wrap `evidence` scalars into `{kind: observation}` objects and normalize
+/// `kind` spellings — shared by `ma3_write`, `manage(edit).fields` and
+/// `ma3_attest`.
+fn normalize_evidence(map: &mut serde_json::Map<String, Value>) {
     if let Some(Value::Array(items)) = map.get_mut("evidence") {
         for item in items.iter_mut() {
             match item {
                 Value::String(text) => *item = json!({"kind": "observation", "summary": text}),
                 Value::Object(object) => normalize_enum_field(object, "kind", &[]),
                 _ => {}
-            }
-        }
-    }
-    if let Some(Value::Array(items)) = map.get_mut("links") {
-        for item in items.iter_mut() {
-            if let Value::Object(object) = item {
-                alias_key(object, "id", "target_id");
-                normalize_enum_field(object, "kind", &[]);
             }
         }
     }
@@ -579,25 +587,35 @@ mod tests {
     }
 
     #[test]
-    fn id_aliases_record_id_only_when_absent() {
-        let normalized =
-            normalize_arguments("ma3_manage", &json!({"id": "vk_a", "action": "Update"}));
-        assert_eq!(normalized["record_id"], "vk_a");
+    fn record_id_aliases_id_only_when_absent() {
+        let normalized = normalize_arguments(
+            "ma3_manage",
+            &json!({"record_id": "vk_a", "action": "Update"}),
+        );
+        assert_eq!(normalized["id"], "vk_a");
         assert_eq!(normalized["action"], "edit");
-        assert!(normalized.get("id").is_none());
+        assert!(normalized.get("record_id").is_none());
 
-        // An explicit record_id wins; a stray `id` is left for the schema to
+        // An explicit `id` wins; a stray `record_id` is left for the schema to
         // reject rather than silently dropped.
         let normalized = normalize_arguments(
             "ma3_attest",
             &json!({"id": "vk_a", "record_id": "vk_b", "verdict": "refute"}),
         );
-        assert_eq!(normalized["record_id"], "vk_b");
         assert_eq!(normalized["id"], "vk_a");
+        assert_eq!(normalized["record_id"], "vk_b");
 
-        // ma3_get takes `id`, so the reverse alias applies there.
+        // Same folding on ma3_get.
         let normalized = normalize_arguments("ma3_get", &json!({"record_id": "vk_a"}));
         assert_eq!(normalized["id"], "vk_a");
+
+        // String evidence wraps on ma3_attest, same as ma3_write.
+        let normalized = normalize_arguments(
+            "ma3_attest",
+            &json!({"id": "vk_a", "verdict": "confirm", "evidence": ["ran it"]}),
+        );
+        assert_eq!(normalized["evidence"][0]["kind"], "observation");
+        assert_eq!(normalized["evidence"][0]["summary"], "ran it");
     }
 
     #[test]

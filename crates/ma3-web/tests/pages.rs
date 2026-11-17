@@ -491,7 +491,7 @@ async fn record_page_permissions_and_actions(pool: PgPool) {
     assert!(get(&ctx, &author_actor, &private_id).await.is_err());
 
     let params = ManageParams {
-        record_id: pending_id.clone(),
+        id: pending_id.clone(),
         action: ManageAction::Delete,
         fields: None,
     };

@@ -124,7 +124,7 @@ async fn publish(ctx: &AppCtx, who: &RequestActor, id: &str) {
         ctx,
         who,
         ManageParams {
-            record_id: id.to_owned(),
+            id: id.to_owned(),
             action: ManageAction::Publish,
             fields: None,
         },

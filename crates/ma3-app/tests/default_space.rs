@@ -116,7 +116,7 @@ async fn credential_default_beats_user_default_and_falls_back_in_order(pool: PgP
     )
     .await
     .unwrap();
-    assert_eq!(result.space.handle.as_deref(), Some("houdu"));
+    assert_eq!(result.space.slug.as_deref(), Some("houdu"));
     assert_eq!(result.space.name, "Houdu");
     assert_eq!(
         record_space(&env, result.id.as_deref().unwrap()).await,

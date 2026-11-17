@@ -183,7 +183,7 @@ async fn search_lab_label_controls_require_commons_scope(pool: PgPool) {
         &context,
         &author_actor,
         knowledge::ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: knowledge::ManageAction::Publish,
             fields: None,
         },
@@ -261,7 +261,7 @@ async fn hidden_commons_record_is_404_for_anonymous(pool: PgPool) {
         &ctx,
         &author_actor,
         knowledge::ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: knowledge::ManageAction::Publish,
             fields: None,
         },
@@ -272,7 +272,7 @@ async fn hidden_commons_record_is_404_for_anonymous(pool: PgPool) {
         &ctx,
         &reporter_actor,
         AttestParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             verdict: AttestVerdict::Flag,
             note: Some("please review".to_owned()),
             reason: Some(FlagReason::Privacy),
@@ -382,7 +382,7 @@ async fn search_lab_copy_localizes_personal_space_and_orders_active_results_firs
         &context,
         &author_actor,
         knowledge::ManageParams {
-            record_id,
+            id: record_id,
             action: knowledge::ManageAction::Publish,
             fields: None,
         },
@@ -514,7 +514,7 @@ async fn search_lab_private_scope_posts_write_nothing(pool: PgPool) {
         &app_context,
         &admin_actor,
         knowledge::ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: knowledge::ManageAction::Publish,
             fields: None,
         },
@@ -701,7 +701,7 @@ async fn search_lab_filtered_case_redirect_keeps_input_and_draft(pool: PgPool) {
         &app_context,
         &admin_actor,
         knowledge::ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: knowledge::ManageAction::Publish,
             fields: None,
         },
@@ -1010,7 +1010,7 @@ async fn search_lab_report_detail_redacts_records_that_became_private(pool: PgPo
         &context,
         &author_actor,
         knowledge::ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: knowledge::ManageAction::Publish,
             fields: None,
         },

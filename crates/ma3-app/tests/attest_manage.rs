@@ -10,7 +10,7 @@ use sqlx::PgPool;
 
 fn attest_params(record_id: &str, verdict: AttestVerdict) -> AttestParams {
     AttestParams {
-        record_id: record_id.to_owned(),
+        id: record_id.to_owned(),
         verdict,
         note: None,
         reason: None,
@@ -112,7 +112,7 @@ async fn edit_pending_record_resets_publish_at(pool: PgPool) {
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: id.clone(),
+            id: id.clone(),
             action: ManageAction::Edit,
             fields: Some(EditFields {
                 title: Some("编辑后的记录标题".to_owned()),
@@ -151,7 +151,7 @@ async fn delete_removes_record_and_leaves_tombstones(pool: PgPool) {
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: target.clone(),
+            id: target.clone(),
             action: ManageAction::Delete,
             fields: None,
         },
@@ -187,7 +187,7 @@ async fn share_copies_record_to_commons_and_rejects_commons_source(pool: PgPool)
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: private_id.clone(),
+            id: private_id.clone(),
             action: ManageAction::Share,
             fields: None,
         },
@@ -236,7 +236,7 @@ async fn share_copies_record_to_commons_and_rejects_commons_source(pool: PgPool)
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: shared_id,
+            id: shared_id,
             action: ManageAction::Share,
             fields: None,
         },

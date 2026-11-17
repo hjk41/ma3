@@ -36,7 +36,7 @@ async fn flag_record(env: &Env, who: &RequestActor, record_id: &str, note: &str)
         &env.ctx,
         who,
         AttestParams {
-            record_id: record_id.to_owned(),
+            id: record_id.to_owned(),
             verdict: AttestVerdict::Flag,
             note: Some(note.to_owned()),
             reason: Some(FlagReason::Spam),
@@ -342,7 +342,7 @@ async fn owner_moderates_others_records_and_flags(pool: PgPool) {
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: deleted_id.clone(),
+            id: deleted_id.clone(),
             action: ManageAction::Delete,
             fields: None,
         },
@@ -446,7 +446,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
         &env.ctx,
         &bob,
         AttestParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             verdict: AttestVerdict::Confirm,
             note: None,
             reason: None,
@@ -463,7 +463,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: ManageAction::Edit,
             fields: None,
         },
@@ -506,7 +506,7 @@ async fn read_only_org_rejects_writes_attestations_manage_and_join(pool: PgPool)
         &env.ctx,
         &alice,
         ManageParams {
-            record_id: record_id.clone(),
+            id: record_id.clone(),
             action: ManageAction::Delete,
             fields: None,
         },
@@ -665,8 +665,8 @@ async fn e2e_create_invite_accept_default_write_and_owner_hide(pool: PgPool) {
     )
     .await
     .unwrap();
-    assert_eq!(written.space.handle.as_deref(), Some("houdu"));
-    println!("ma3_write target space = {:?}", written.space.handle);
+    assert_eq!(written.space.slug.as_deref(), Some("houdu"));
+    println!("ma3_write target space = {:?}", written.space.slug);
     let record_id = written.id.unwrap();
     assert_eq!(
         ma3_store::repo::records::get(env.pool(), &record_id)

@@ -704,7 +704,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 }
 // output
 { "id": "vk_…", "status": "pending|published", "publish_at": "…|null", "url": "…",
-  "space": {"kind": "commons|personal|org", "name": "Commons|personal|<org name>", "handle": "personal|<org slug>|null"},
+  "space": {"kind": "commons|personal|org", "name": "Commons|personal|<org name>", "slug": "personal|<org slug>|null"},
   "warnings": ["…"], "similar": [{"id": "…", "title": "…", "similarity": 0.83}] }
 ```
 
@@ -713,16 +713,16 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 ```jsonc
 // input
 {
-  "record_id":   "vk_…, required",
+  "id":          "vk_…, required",
   "verdict":     "confirm | refute | flag | clear, required",
   "note":        "string? (refute 建议填写；flag 必填)",
   "reason":      "privacy | secret | illegal | spam | other (flag 必填)",
   "environment": { },
-  "evidence":    [ ],
+  "evidence":    [{"kind": "command|log|test|doc|observation", "summary": "string", "ref": "string?"}]（与 ma3_write 同形）
   "search_id":   "srch_…, optional (L2-9)"
 }
 // output
-{ "record_id": "…", "attestations": {"confirm": n, "refute": n}, "mine": "confirm|refute|null", "flag_id": "…|null" }
+{ "id": "…", "attestations": {"confirm": n, "refute": n}, "mine": "confirm|refute|null", "flag_id": "…|null" }
 ```
 
 #### `ma3_manage`
@@ -730,12 +730,12 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 ```jsonc
 // input
 {
-  "record_id": "vk_…, required",
+  "id":        "vk_…, required",
   "action":    "publish | edit | delete | share, required",
   "fields":    { "title?": "", "summary?": "", "...": "仅 action=edit，且记录处于 pending" }
 }
 // output
-{ "record_id": "…", "action": "…", "status": "…", "new_record_id": "vk_…|null (share)" }
+{ "id": "…", "action": "…", "status": "…", "new_record_id": "vk_…|null (share)" }
 ```
 
 #### `ma3_whoami`
@@ -746,7 +746,7 @@ v1 只识别 `sk-` 前缀，2.0 扩展为：
 {
   "user": {"public_id": "u_…", "display_name": "…"},
   "credential": {"type": "oauth|api_key", "read_only": false, "spaces": "all|[…]", "expires_at": "…|null"},
-  "default_write_space": {"name": "…", "handle": "personal|<org slug>|null",
+  "default_write_space": {"name": "…", "slug": "personal|<org slug>|null",
                           "source": "credential|user|fallback"},
   "spaces": [{"kind": "commons|personal|org", "name": "…", "slug": "…", "can_write": true,
               "org_state": "trialing|active|past_due|read_only|null",

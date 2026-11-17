@@ -166,7 +166,7 @@ async fn export_routes_are_scoped_and_commons_has_none(pool: PgPool) {
         &ctx,
         &actor(&ctx, &owner),
         ManageParams {
-            record_id: commons.clone(),
+            id: commons.clone(),
             action: ManageAction::Publish,
             fields: None,
         },
@@ -251,7 +251,7 @@ async fn export_routes_are_scoped_and_commons_has_none(pool: PgPool) {
     assert_eq!(owner_response.status(), StatusCode::OK);
     let body = json_body(owner_response).await;
     assert_eq!(body["space"]["kind"], "org");
-    assert_eq!(body["space"]["handle"], "export-team");
+    assert_eq!(body["space"]["slug"], "export-team");
 
     let anonymous = send(&app, "GET", "/me/export", None, None, None).await;
     assert!(anonymous.status().is_redirection());

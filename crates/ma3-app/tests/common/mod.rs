@@ -145,7 +145,7 @@ pub async fn publish(env: &Env, who: &RequestActor, record_id: &str) {
         &env.ctx,
         who,
         ManageParams {
-            record_id: record_id.to_owned(),
+            id: record_id.to_owned(),
             action: ManageAction::Publish,
             fields: None,
         },

@@ -86,7 +86,7 @@ async fn agent_loop_search_write_attest_get_dedupe(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_attest",
-        json!({"record_id": record_id, "verdict": "confirm", "note": "worked here"}),
+        json!({"id": record_id, "verdict": "confirm", "note": "worked here"}),
     )
     .await;
     let attested = attested.body.unwrap();
@@ -490,7 +490,7 @@ async fn write_uses_credential_default_and_reports_the_space(pool: PgPool) {
     .await;
     let written = written.body.unwrap();
     assert_eq!(
-        written["result"]["structuredContent"]["space"]["handle"],
+        written["result"]["structuredContent"]["space"]["slug"],
         "houdu"
     );
     assert_eq!(
@@ -597,7 +597,7 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_attest",
-        json!({"record_id": record_id, "verdict": "confirm"}),
+        json!({"id": record_id, "verdict": "confirm"}),
     )
     .await;
     assert_eq!(error_code(&attest.body.unwrap()), "org_read_only");
@@ -607,7 +607,7 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_manage",
-        json!({"record_id": record_id, "action": "edit", "fields": {"title": "changed while read-only"}}),
+        json!({"id": record_id, "action": "edit", "fields": {"title": "changed while read-only"}}),
     )
     .await;
     assert_eq!(error_code(&manage.body.unwrap()), "org_read_only");
@@ -628,7 +628,7 @@ async fn read_only_org_is_rejected_by_mcp_tools(pool: PgPool) {
         &env.key,
         Some(&session),
         "ma3_manage",
-        json!({"record_id": record_id, "action": "delete"}),
+        json!({"id": record_id, "action": "delete"}),
     )
     .await;
     assert_eq!(error_code(&delete.body.unwrap()), "");

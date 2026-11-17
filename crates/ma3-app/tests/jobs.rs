@@ -97,7 +97,7 @@ async fn reputation_refresh_excludes_self_confirmations(pool: PgPool) {
             &env.ctx,
             who,
             AttestParams {
-                record_id: record_id.clone(),
+                id: record_id.clone(),
                 verdict: AttestVerdict::Confirm,
                 note: None,
                 reason: None,
