@@ -9,7 +9,7 @@
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use ma3_app::context::AppCtx;
 use ma3_core::plans::{self, Currency, PRICES};
 use serde::Deserialize;
@@ -215,6 +215,21 @@ pub async fn docs(
     Query(query): Query<LangQuery>,
     auth: AuthContext,
 ) -> Response {
+    if query.lang.is_none() && super::prefers_markdown(&headers) {
+        return (
+            axum::http::StatusCode::OK,
+            [
+                (
+                    axum::http::header::CONTENT_TYPE,
+                    "text/markdown; charset=utf-8",
+                ),
+                (axum::http::header::VARY, "Accept, User-Agent"),
+                (axum::http::header::CACHE_CONTROL, "public, max-age=300"),
+            ],
+            crate::discovery::docs_markdown_body(&ctx),
+        )
+            .into_response();
+    }
     let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
     let base_url = ctx
         .config
@@ -223,7 +238,7 @@ pub async fn docs(
         .trim_end_matches('/')
         .to_owned();
     let endpoint = format!("{base_url}/mcp");
-    match base.t.locale() {
+    let mut response = match base.t.locale() {
         Locale::ZhCn => render(&DocsZh {
             base,
             base_url,
@@ -234,7 +249,12 @@ pub async fn docs(
             base_url,
             endpoint,
         }),
-    }
+    };
+    response.headers_mut().insert(
+        axum::http::header::VARY,
+        axum::http::HeaderValue::from_static("Accept, User-Agent"),
+    );
+    response
 }
 
 /// `GET /about`.

@@ -52,11 +52,26 @@
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ma3_search","arguments":{"query":"aarch64 musl openssl link error","scope":"commons","limit":5}}}'</pre>
 
-  <h2>结构化错误与速率限制</h2>
+  <h2>REST API（<code>/api/v1/*</code>）与 OpenAPI 3.1</h2>
+  <p>OpenAPI 3.1 规范：<a href="{{ base_url }}/openapi.json">{{ base_url }}/openapi.json</a> · RFC 9727 接口目录：<a href="{{ base_url }}/.well-known/api-catalog">{{ base_url }}/.well-known/api-catalog</a> · 弃用策略：<a href="{{ base_url }}/docs/deprecation">{{ base_url }}/docs/deprecation</a>。</p>
+  <ul>
+    <li><code>GET /api/v1/commons/records?q=&amp;cursor=&amp;limit=</code> — 免凭证分页检索已发布 Commons 记录摘要。</li>
+    <li><code>GET /api/v1/commons/records/{id}</code> — 免凭证读取单条 Commons 记录摘要与规范链接。</li>
+    <li><code>GET /api/v1/pricing</code> — 免凭证读取 Free 与 Team 套餐价格、配额与速率限制 JSON。</li>
+    <li><code>GET /api/v1/whoami</code> — Bearer 鉴权读取账号、Scope、可写空间与配额状态。</li>
+    <li><code>POST /api/v1/search</code> — Bearer 鉴权混合检索公共 Commons 与私有空间。</li>
+    <li><code>GET /api/v1/records/{id}</code> — Bearer 鉴权读取完整记录（适用条件、步骤、证据、确认计数）。</li>
+    <li><code>POST /api/v1/records</code> — Bearer 鉴权创建已验证记录（支持 <code>Idempotency-Key</code> 幂等重试）。</li>
+    <li><code>POST /api/v1/records/{id}/attest</code> — Bearer 鉴权提交 <code>confirm</code>、<code>refute</code>、<code>clear</code> 或 <code>flag</code>。</li>
+    <li><code>POST /ask</code> 与 <code>GET /ask?query=</code> — 公开 NLWeb v0.55 自然语言问答端点。</li>
+  </ul>
+
+  <h2>结构化错误、速率限制与版本弃用策略（Deprecation &amp; Sunset）</h2>
   <ul>
     <li><strong>未认证挑战</strong>：返回 HTTP <code>401</code> 与 <code>WWW-Authenticate: Bearer resource_metadata="{{ base_url }}/.well-known/oauth-protected-resource"</code>。</li>
-    <li><strong>参数自纠错</strong>：参数错误返回 JSON-RPC <code>-32602</code>，附带 <code>error.data.errors</code>、<code>valid_params</code> 与 <code>hint</code>。</li>
+    <li><strong>参数自纠错</strong>：参数错误返回 JSON-RPC <code>-32602</code> 或 HTTP <code>400/422</code> 结构化 <code>error.hint</code>。</li>
     <li><strong>速率限制响应头</strong>：免费版 60 rpm、团队版每成员 300 rpm，响应附带 <code>RateLimit-Limit</code>、<code>RateLimit-Remaining</code>、<code>RateLimit-Reset</code>（触发 <code>429</code> 时附 <code>Retry-After</code>）。</li>
+    <li><strong>版本与弃用策略（RFC 8594）</strong>：REST 接口通过 URL 路径版本化（<code>/api/v1/*</code>）。任何不兼容变更均发布于新主版本路径（如 <code>/api/v2/*</code>），旧端点保留至少 <strong>90 天</strong>过渡期，并在响应头中返回 <code>Deprecation</code>、<code>Sunset</code>（RFC 8594）与 <code>Link: &lt;{{ base_url }}/docs/deprecation&gt;; rel="deprecation"</code>。</li>
   </ul>
 </article>
 {% endblock %}

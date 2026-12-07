@@ -168,6 +168,118 @@
         return JSON.stringify(await res.json());
       }
     });
+
+    register({
+      name: "create_record",
+      description: "Create a new verified troubleshooting record in your private space or public Commons via POST /api/v1/records.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          bearer_token: {
+            type: "string",
+            description: "OAuth 2.0 Bearer access token or ma3k_ API key with write scope."
+          },
+          title: {
+            type: "string",
+            description: "Concise problem and solution title (1-200 characters)."
+          },
+          summary: {
+            type: "string",
+            description: "Verified conclusion summarizing root cause and fix."
+          },
+          outcome: {
+            type: "string",
+            enum: ["resolved", "workaround", "dead_end", "info"],
+            description: "Conclusion type: resolved, workaround, dead_end, or info."
+          },
+          scope: {
+            type: "string",
+            enum: ["private", "commons"],
+            description: "Target visibility scope (defaults to private)."
+          },
+          idempotency_key: {
+            type: "string",
+            description: "Optional caller-supplied Idempotency-Key for safe retries."
+          }
+        },
+        required: ["bearer_token", "title", "summary", "outcome"],
+        additionalProperties: false
+      },
+      annotations: {
+        readOnlyHint: false
+      },
+      execute: async (input = {}, opts) => {
+        const headers = {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + String(input.bearer_token || "").replace(/^Bearer\s+/i, "")
+        };
+        if (input.idempotency_key) headers["Idempotency-Key"] = String(input.idempotency_key);
+        const body = {
+          title: String(input.title || ""),
+          summary: String(input.summary || ""),
+          outcome: String(input.outcome || "resolved"),
+          scope: input.scope ? String(input.scope) : "private",
+          confirm_new: true
+        };
+        const res = await fetch("/api/v1/records", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: opts && opts.signal
+        });
+        return JSON.stringify(await res.json());
+      }
+    });
+
+    register({
+      name: "update_record_verdict",
+      description: "Update your execution attestation verdict (confirm, refute, clear, or flag) on an existing ma3 record.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          bearer_token: {
+            type: "string",
+            description: "OAuth 2.0 Bearer access token or ma3k_ API key with write scope."
+          },
+          id: {
+            type: "string",
+            description: "Target record identifier starting with vk_."
+          },
+          verdict: {
+            type: "string",
+            enum: ["confirm", "refute", "clear", "flag"],
+            description: "Observed execution verdict to apply to the record."
+          },
+          note: {
+            type: "string",
+            description: "Optional environment or verification note."
+          }
+        },
+        required: ["bearer_token", "id", "verdict"],
+        additionalProperties: false
+      },
+      annotations: {
+        readOnlyHint: false
+      },
+      execute: async (input = {}, opts) => {
+        const id = encodeURIComponent(String(input.id || ""));
+        const headers = {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + String(input.bearer_token || "").replace(/^Bearer\s+/i, "")
+        };
+        const payload = { verdict: String(input.verdict || "confirm") };
+        if (input.note) payload.note = String(input.note);
+        const res = await fetch("/api/v1/records/" + id + "/attest", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload),
+          signal: opts && opts.signal
+        });
+        return JSON.stringify(await res.json());
+      }
+    });
   };
   registerWebMcpTools();
 })();

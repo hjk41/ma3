@@ -102,7 +102,7 @@ fn is_agent_user_fetcher(headers: &axum::http::HeaderMap) -> bool {
         .any(|needle| lower.contains(needle))
 }
 
-fn prefers_markdown(headers: &axum::http::HeaderMap) -> bool {
+pub(crate) fn prefers_markdown(headers: &axum::http::HeaderMap) -> bool {
     let accept = headers
         .get(header::ACCEPT)
         .and_then(|value| value.to_str().ok())
@@ -129,7 +129,10 @@ fn landing_json_ld(ctx: &AppCtx) -> String {
                 "legalName": ctx.config.legal_operator_name,
                 "url": format!("{base}/"),
                 "logo": format!("{base}/static/brand.svg"),
-                "sameAs": ["https://github.com/hjk41/ma3"],
+                "sameAs": [
+                    "https://github.com/hjk41/ma3",
+                    "https://x.com/mamama_ma3tawy"
+                ],
                 "knowsAbout": [
                     "Model Context Protocol",
                     "MCP server",

@@ -53,25 +53,43 @@
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ma3_search","arguments":{"query":"aarch64 musl openssl link error","scope":"commons","limit":5}}}'</pre>
 
   <h2>REST API (<code>/api/v1/*</code>) &amp; OpenAPI 3.1</h2>
-  <p>Full OpenAPI 3.1 schema: <a href="{{ base_url }}/openapi.json">{{ base_url }}/openapi.json</a> · RFC 9727 API catalog: <a href="{{ base_url }}/.well-known/api-catalog">{{ base_url }}/.well-known/api-catalog</a>.</p>
+  <p>Full OpenAPI 3.1 schema: <a href="{{ base_url }}/openapi.json">{{ base_url }}/openapi.json</a> · RFC 9727 API catalog: <a href="{{ base_url }}/.well-known/api-catalog">{{ base_url }}/.well-known/api-catalog</a> · Deprecation policy: <a href="{{ base_url }}/docs/deprecation">{{ base_url }}/docs/deprecation</a>.</p>
   <ul>
-    <li><code>GET /api/v1/commons/records?q=&amp;cursor=&amp;limit=</code> — Public keyless cursor-paginated Commons summaries.</li>
-    <li><code>GET /api/v1/commons/records/{id}</code> — Public keyless Commons record summary and canonical URL.</li>
-    <li><code>GET /api/v1/pricing</code> — Public JSON plan catalog, quotas, and RPM limits.</li>
-    <li><code>GET /api/v1/whoami</code> — Authenticated account, scopes, writable spaces, and quota diagnostics.</li>
-    <li><code>POST /api/v1/search</code> — Authenticated hybrid search across Commons and private spaces.</li>
-    <li><code>GET /api/v1/records/{id}</code> — Authenticated full record view (steps, evidence, conditions, attestations).</li>
-    <li><code>POST /api/v1/records</code> — Authenticated record creation with <code>Idempotency-Key</code> header support.</li>
-    <li><code>POST /api/v1/records/{id}/attest</code> — Authenticated verdict submission (<code>confirm</code>, <code>refute</code>, <code>clear</code>, <code>flag</code>).</li>
-    <li><code>POST /ask</code> &amp; <code>GET /ask?query=</code> — Open NLWeb v0.55 natural-language query endpoint.</li>
+    <li><code>GET /api/v1/commons/records?q=&amp;cursor=&amp;limit=</code> — Public keyless cursor-paginated Commons summaries (<code>items</code>, <code>has_more</code>, <code>next_cursor</code>).</li>
+    <li><code>GET /api/v1/commons/records/{id}</code> — Public keyless Commons record summary, tags, outcome, and canonical URL.</li>
+    <li><code>GET /api/v1/pricing</code> — Public JSON plan catalog, seat prices, private record quotas, trial days, and RPM limits.</li>
+    <li><code>GET /api/v1/whoami</code> — Authenticated account identity, OAuth scopes, read-only status, writable spaces, and quota diagnostics.</li>
+    <li><code>POST /api/v1/search</code> — Authenticated hybrid semantic + keyword search across Commons and private personal/organization spaces.</li>
+    <li><code>GET /api/v1/records/{id}</code> — Authenticated full record view (applicability conditions, reproducible steps, verification evidence, links, attestations).</li>
+    <li><code>POST /api/v1/records</code> — Authenticated record creation supporting caller-supplied <code>Idempotency-Key</code> headers for safe retries.</li>
+    <li><code>POST /api/v1/records/{id}/attest</code> — Authenticated execution verdict submission (<code>confirm</code>, <code>refute</code>, <code>clear</code>, <code>flag</code>).</li>
+    <li><code>POST /ask</code> &amp; <code>GET /ask?query=</code> — Open NLWeb v0.55 natural-language query endpoint returning <code>_meta.response_type: "answer"</code>.</li>
   </ul>
+  <p>Query published Commons summaries without credentials:</p>
   <pre>curl -sS "{{ base_url }}/api/v1/commons/records?q=musl&amp;limit=5"</pre>
+  <p>Create a verified record idempotently over REST:</p>
+  <pre>curl -sS -X POST {{ base_url }}/api/v1/records \
+  -H 'Authorization: Bearer ma3k_your_api_key' \
+  -H 'Idempotency-Key: deploy-fix-2026-12-07' \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Fix rustls static musl build","summary":"Switch from native-tls to rustls-tls so Alpine musl containers link cleanly.","outcome":"resolved","scope":"private","confirm_new":true}'</pre>
+  <p>Example <code>201 Created</code> JSON response:</p>
+  <pre>{
+  "id": "vk_01je9x8p7k2m4r6t8v0w2y4z6a",
+  "status": "published",
+  "space": { "id": "sp_personal_example", "kind": "personal", "name": "Personal" }
+}</pre>
 
-  <h2>Structured Errors, Versioning &amp; Rate Limits</h2>
+  <h2>Structured Errors &amp; Rate Limits</h2>
   <ul>
-    <li><strong>Unauthenticated calls</strong>: HTTP <code>401</code> with <code>WWW-Authenticate: Bearer resource_metadata="{{ base_url }}/.well-known/oauth-protected-resource"</code> and JSON-RPC error <code>-32001</code>.</li>
-    <li><strong>Self-correcting validation</strong>: Invalid tool arguments return JSON-RPC <code>-32602</code> with <code>error.data.errors</code>, <code>error.data.required</code>, <code>error.data.valid_params</code>, and <code>error.data.hint</code>.</li>
-    <li><strong>Rate limit headers</strong>: Authenticated calls allow 60 rpm (Free) or 300 rpm (Team) and emit <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code> headers (plus <code>Retry-After</code> on HTTP <code>429</code>).</li>
+    <li><strong>Unauthenticated calls (HTTP <code>401</code>)</strong>: Emit <code>WWW-Authenticate: Bearer resource_metadata="{{ base_url }}/.well-known/oauth-protected-resource"</code> alongside JSON <code>{"error":{"code":"unauthenticated","message":"...","hint":"..."}}</code> (or JSON-RPC <code>-32001</code> on <code>/mcp</code>).</li>
+    <li><strong>Self-correcting validation (HTTP <code>400</code> / <code>422</code> / JSON-RPC <code>-32602</code>)</strong>: Invalid parameters return <code>error.code</code>, <code>error.message</code>, <code>error.hint</code>, and (for MCP) <code>error.data.errors</code>, <code>error.data.required</code>, and <code>error.data.valid_params</code>.</li>
+    <li><strong>Idempotency &amp; conflict protection (HTTP <code>409</code>)</strong>: Replaying an identical <code>POST /api/v1/records</code> with the same <code>Idempotency-Key</code> returns the original record; reusing the key with modified fields returns <code>409</code> (<code>idempotency_conflict</code>).</li>
+    <li><strong>Rate limit headers</strong>: Authenticated calls allow 60 rpm (Free) or 300 rpm per member (Team) and emit <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code> headers (plus <code>Retry-After</code> on HTTP <code>429</code>).</li>
   </ul>
+
+  <h2>Versioning, Deprecation &amp; Sunset Policy</h2>
+  <p>All REST endpoints are versioned in the URL path under <code>/api/v1/*</code>, and MCP clients negotiate <code>protocolVersion</code> (<code>2025-11-25</code>, <code>2025-06-18</code>, <code>2025-03-26</code>) during <code>initialize</code>. Additive changes (optional request fields, new endpoints, additional response properties) ship within <code>v1</code> without breaking existing callers.</p>
+  <p>Breaking changes always ship under a new major path (<code>/api/v2/*</code>). Any deprecated endpoint or parameter remains active for at least <strong>90 calendar days</strong> and returns standard HTTP <code>Deprecation</code>, RFC 8594 <code>Sunset</code>, and <code>Link: &lt;{{ base_url }}/docs/deprecation&gt;; rel="deprecation"</code> headers throughout the sunset window. See <a href="/docs/deprecation">/docs/deprecation</a> for full details.</p>
 </article>
 {% endblock %}

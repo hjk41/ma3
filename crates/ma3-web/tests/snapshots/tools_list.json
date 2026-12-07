@@ -426,7 +426,7 @@
                 "format": "date-time",
                 "type": "string"
               },
-              "environment": true,
+              "environment": {},
               "note": {
                 "type": [
                   "string",
@@ -573,14 +573,14 @@
             "format": "date-time",
             "type": "string"
           },
-          "environment": true,
+          "environment": {},
           "evidence": {
             "items": {
               "$ref": "#/$defs/Evidence"
             },
             "type": "array"
           },
-          "extra": true,
+          "extra": {},
           "hidden_reason": {
             "description": "Moderation reason, present only for readers allowed to see a hidden record.",
             "type": [

@@ -601,24 +601,53 @@ async fn openapi_rest_v1_nlweb_and_webmcp_work_end_to_end(pool: PgPool) {
             .unwrap()
             .starts_with("application/linkset+json")
     );
+    let api_cat_json = json_body(api_cat).await;
     assert_eq!(
-        json_body(api_cat).await["linkset"][0]["service-desc"][0]["href"],
+        api_cat_json["linkset"][0]["service-desc"][0]["href"],
         "http://localhost:8000/openapi.json"
     );
+    assert!(
+        !api_cat_json["linkset"][0]["item"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
-    // Unauthenticated call to workspace REST returns 401 + WWW-Authenticate + JSON error.
-    let unauth = req(&app, "GET", "/api/v1/whoami", &[], "").await;
-    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(
-        unauth
+    // Unauthenticated call to /api/v1 and /api/v1/whoami returns 401 + WWW-Authenticate + JSON error.
+    for protected_path in ["/api/v1", "/api/v1/whoami"] {
+        let unauth = req(&app, "GET", protected_path, &[], "").await;
+        assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            unauth
+                .headers()
+                .get("www-authenticate")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "Bearer resource_metadata=\"http://localhost:8000/.well-known/oauth-protected-resource\""
+        );
+        assert_eq!(json_body(unauth).await["error"]["code"], "unauthenticated");
+    }
+
+    // /docs supports Accept: text/markdown negotiation and /docs/deprecation resolves cleanly.
+    let docs_md_neg = req(&app, "GET", "/docs", &[("accept", "text/markdown")], "").await;
+    assert_eq!(docs_md_neg.status(), StatusCode::OK);
+    assert!(
+        docs_md_neg
             .headers()
-            .get("www-authenticate")
+            .get("content-type")
             .unwrap()
             .to_str()
-            .unwrap(),
-        "Bearer resource_metadata=\"http://localhost:8000/.well-known/oauth-protected-resource\""
+            .unwrap()
+            .starts_with("text/markdown")
     );
-    assert_eq!(json_body(unauth).await["error"]["code"], "unauthenticated");
+    assert!(text(docs_md_neg).await.contains("Sunset"));
+    assert_eq!(
+        req(&app, "GET", "/docs/deprecation", &[], "")
+            .await
+            .status(),
+        StatusCode::OK
+    );
 
     // Create record via POST /api/v1/records with Idempotency-Key replay.
     let create_body = json!({
@@ -707,13 +736,35 @@ async fn openapi_rest_v1_nlweb_and_webmcp_work_end_to_end(pool: PgPool) {
     )
     .await;
     assert_eq!(mcp_list.status(), StatusCode::OK);
-    assert_eq!(
-        json_body(mcp_list).await["result"]["tools"]
-            .as_array()
-            .unwrap()
-            .len(),
-        7
-    );
+    let mcp_list_json = json_body(mcp_list).await;
+    let tools_arr = mcp_list_json["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools_arr.len(), 7);
+    // Regression guard: @modelcontextprotocol/sdk 1.x rejects boolean subschemas (e.g. `true` for serde_json::Value)
+    // inside properties / $defs via AssertObjectSchema.
+    fn assert_no_boolean_subschemas(val: &Value, key: &str, path: &str) {
+        match val {
+            Value::Bool(_)
+                if key != "additionalProperties" && !key.ends_with("Hint") && key != "default" =>
+            {
+                panic!("unexpected boolean schema at {path}");
+            }
+            Value::Object(map) => {
+                for (k, v) in map {
+                    assert_no_boolean_subschemas(v, k, &format!("{path}.{k}"));
+                }
+            }
+            Value::Array(arr) => {
+                for (i, v) in arr.iter().enumerate() {
+                    assert_no_boolean_subschemas(v, key, &format!("{path}[{i}]"));
+                }
+            }
+            _ => {}
+        }
+    }
+    for tool in tools_arr {
+        assert_no_boolean_subschemas(&tool["inputSchema"], "inputSchema", "inputSchema");
+        assert_no_boolean_subschemas(&tool["outputSchema"], "outputSchema", "outputSchema");
+    }
 
     // Pending Commons record is hidden from anonymous /api/v1/commons/records/{id}, then visible once published.
     assert_eq!(
@@ -786,15 +837,17 @@ async fn openapi_rest_v1_nlweb_and_webmcp_work_end_to_end(pool: PgPool) {
     .await;
     assert_eq!(ask_post.status(), StatusCode::OK);
     let ask_json = json_body(ask_post).await;
-    assert_eq!(ask_json["_meta"]["response_type"], "Answer");
+    assert_eq!(ask_json["_meta"]["response_type"], "answer");
     assert_eq!(ask_json["_meta"]["version"], "0.55");
     assert!(!ask_json["results"].as_array().unwrap().is_empty());
 
-    // WebMCP bundle exposes document.modelContext registrations with readOnlyHint & untrustedContentHint.
+    // WebMCP bundle exposes document.modelContext registrations covering read, create, and update.
     let app_js = text(req(&app, "GET", "/static/app.js", &[], "").await).await;
     assert!(app_js.contains("document.modelContext || navigator.modelContext"));
     assert!(app_js.contains("search_commons"));
     assert!(app_js.contains("get_public_record"));
     assert!(app_js.contains("get_pricing"));
+    assert!(app_js.contains("create_record"));
+    assert!(app_js.contains("update_record_verdict"));
     assert!(app_js.contains("untrustedContentHint: true"));
 }

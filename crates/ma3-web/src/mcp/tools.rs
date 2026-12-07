@@ -132,8 +132,48 @@ static TOOLS: LazyLock<Vec<ToolDef>> = LazyLock::new(|| {
     ]
 });
 
+fn normalize_boolean_subschemas(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map.iter_mut() {
+                if matches!(key.as_str(), "properties" | "$defs" | "definitions") {
+                    if let Value::Object(entries) = child {
+                        for subschema in entries.values_mut() {
+                            if *subschema == Value::Bool(true) {
+                                *subschema = json!({});
+                            } else {
+                                normalize_boolean_subschemas(subschema);
+                            }
+                        }
+                    }
+                } else if matches!(key.as_str(), "items" | "anyOf" | "oneOf" | "allOf") {
+                    if *child == Value::Bool(true) {
+                        *child = json!({});
+                    } else {
+                        normalize_boolean_subschemas(child);
+                    }
+                } else if key != "additionalProperties" {
+                    normalize_boolean_subschemas(child);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items.iter_mut() {
+                if *item == Value::Bool(true) {
+                    *item = json!({});
+                } else {
+                    normalize_boolean_subschemas(item);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn schema_value<T: JsonSchema>() -> Value {
-    serde_json::to_value(schemars::schema_for!(T)).unwrap_or(Value::Null)
+    let mut value = serde_json::to_value(schemars::schema_for!(T)).unwrap_or(Value::Null);
+    normalize_boolean_subschemas(&mut value);
+    value
 }
 
 fn input_schema<T: JsonSchema>() -> Value {

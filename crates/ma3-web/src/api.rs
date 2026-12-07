@@ -169,7 +169,7 @@ struct CommonsListQuery {
     limit: Option<u32>,
 }
 
-/// `GET /api` and `GET /api/v1` — self-describing service index.
+/// `GET /api` — public self-describing service index.
 async fn api_index(State(ctx): State<AppCtx>) -> Json<Value> {
     let base = base_url(&ctx);
     Json(json!({
@@ -178,6 +178,7 @@ async fn api_index(State(ctx): State<AppCtx>) -> Json<Value> {
         "api_version": "v1",
         "openapi": format!("{base}/openapi.json"),
         "documentation": format!("{base}/docs"),
+        "deprecation_policy": format!("{base}/docs/deprecation"),
         "mcp_endpoint": format!("{base}/mcp"),
         "endpoints": {
             "commons_records": format!("{base}/api/v1/commons/records"),
@@ -188,6 +189,37 @@ async fn api_index(State(ctx): State<AppCtx>) -> Json<Value> {
             "nlweb_ask": format!("{base}/ask")
         }
     }))
+}
+
+/// `GET /api/v1` — authenticated v1 workspace entry point (issues RFC 9728 `WWW-Authenticate` on `401`).
+async fn api_v1_index(State(ctx): State<AppCtx>, headers: HeaderMap) -> Response {
+    let actor = match require_bearer_actor(&ctx, &headers, "/api/v1").await {
+        Ok(actor) => actor,
+        Err(resp) => return resp,
+    };
+    let base = base_url(&ctx);
+    (
+        StatusCode::OK,
+        Json(json!({
+            "service": "ma3",
+            "version": service_version(&ctx),
+            "api_version": "v1",
+            "user_id": actor.user_id(),
+            "read_only": actor.actor.restriction.as_ref().is_some_and(|r| r.read_only),
+            "openapi": format!("{base}/openapi.json"),
+            "documentation": format!("{base}/docs"),
+            "deprecation_policy": format!("{base}/docs/deprecation"),
+            "endpoints": {
+                "commons_records": format!("{base}/api/v1/commons/records"),
+                "pricing": format!("{base}/api/v1/pricing"),
+                "whoami": format!("{base}/api/v1/whoami"),
+                "search": format!("{base}/api/v1/search"),
+                "records": format!("{base}/api/v1/records"),
+                "nlweb_ask": format!("{base}/ask")
+            }
+        })),
+    )
+        .into_response()
 }
 
 /// `GET /api/v1/commons/records` — cursor-paginated published Commons summaries.
@@ -430,7 +462,7 @@ async fn run_nlweb_ask(ctx: &AppCtx, raw_query: &str) -> Response {
             StatusCode::BAD_REQUEST,
             Json(json!({
                 "_meta": {
-                    "response_type": "Failure",
+                    "response_type": "failure",
                     "version": "0.55"
                 },
                 "error": {
@@ -515,7 +547,7 @@ async fn run_nlweb_ask(ctx: &AppCtx, raw_query: &str) -> Response {
         StatusCode::OK,
         Json(json!({
             "_meta": {
-                "response_type": "Answer",
+                "response_type": "answer",
                 "version": "0.55"
             },
             "results": results
@@ -539,7 +571,7 @@ async fn nlweb_ask_post(State(ctx): State<AppCtx>, body: Bytes) -> Response {
                 StatusCode::BAD_REQUEST,
                 Json(json!({
                     "_meta": {
-                        "response_type": "Failure",
+                        "response_type": "failure",
                         "version": "0.55"
                     },
                     "error": {
@@ -563,6 +595,20 @@ async fn api_catalog_rfc9727(State(ctx): State<AppCtx>) -> Response {
         "linkset": [
             {
                 "anchor": format!("{base}/api/v1"),
+                "item": [
+                    {
+                        "href": format!("{base}/openapi.json"),
+                        "type": "application/vnd.oai.openapi+json;version=3.1"
+                    },
+                    {
+                        "href": format!("{base}/api/v1/commons/records"),
+                        "type": "application/json"
+                    },
+                    {
+                        "href": format!("{base}/api/v1/pricing"),
+                        "type": "application/json"
+                    }
+                ],
                 "service-desc": [
                     {
                         "href": format!("{base}/openapi.json"),
@@ -1305,7 +1351,7 @@ pub fn router() -> Router<AppCtx> {
         .route("/api/openapi.json", get(openapi_json).options(cors_options))
         .route("/.well-known/api-catalog", get(api_catalog_rfc9727))
         .route("/api", get(api_index))
-        .route("/api/v1", get(api_index))
+        .route("/api/v1", get(api_v1_index).options(cors_options))
         .route(
             "/api/v1/commons/records",
             get(list_commons_records).options(cors_options),
