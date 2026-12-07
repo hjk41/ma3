@@ -13,7 +13,16 @@ use serde_json::{Value, json};
 
 use crate::mcp::SUPPORTED_PROTOCOL_VERSIONS;
 
-const SKILL_MD: &str = include_str!("../../../code/client/skills/ma3/SKILL.md");
+const SKILL_MD: &str = include_str!("../../../skills/ma3/SKILL.md");
+const SKILL_REST_MD: &str = include_str!("../../../skills/ma3-rest-api/SKILL.md");
+const SKILL_OAUTH_MD: &str = include_str!("../../../skills/ma3-oauth-setup/SKILL.md");
+const MCP_REGISTRY_AUTH: &str =
+    "v=MCPv1; k=ed25519; p=pLuDjieI/2G5HPHS6+j1F5cpMOdnaH+nJeV4XXVq0uE=";
+const INDEXNOW_KEY: &str = "e5f10b4cf93c91909d4587b31209622e";
+const GOOGLE_SITE_VERIFY_FILE: &str = "google-site-verification: google07cbaa7f58770aa0.html";
+const MCP_REGISTRY_URL: &str =
+    "https://registry.modelcontextprotocol.io/v0.1/servers/io.ma3%2Fmcp/versions/latest";
+const SKILLS_SH_URL: &str = "https://skills.sh/hjk41/ma3";
 const GITHUB_REPO: &str = "https://github.com/hjk41/ma3";
 const LAST_UPDATED: &str = "2026-12-07";
 
@@ -315,7 +324,6 @@ async fn mcp_server_card_options() -> Response {
 
 /// `GET /.well-known/agent-skills/index.json` — Agent Skills Discovery v0.2.0.
 async fn agent_skills_index() -> Response {
-    let digest = format!("sha256:{}", sha256_hex(SKILL_MD));
     json_doc(
         "application/json; charset=utf-8",
         json!({
@@ -324,9 +332,23 @@ async fn agent_skills_index() -> Response {
                 {
                     "name": "ma3",
                     "type": "skill-md",
-                    "description": "Use ma3's shared memory before non-trivial work and record verified outcomes afterwards. Trigger for debugging, environment setup, deployment, and tool or API integration whenever the ma3 MCP tools are available.",
+                    "description": "Search and contribute to ma3 shared agent memory over MCP before non-trivial debugging, environment setup, deployment, or API integration tasks, then attest or write back verified outcomes.",
                     "url": "/.well-known/agent-skills/ma3/SKILL.md",
-                    "digest": digest
+                    "digest": format!("sha256:{}", sha256_hex(SKILL_MD))
+                },
+                {
+                    "name": "ma3-rest-api",
+                    "type": "skill-md",
+                    "description": "Query public Commons summaries, search private spaces, create idempotent verified records, and ask natural-language questions against ma3 REST v1 (/api/v1/*) and NLWeb (/ask).",
+                    "url": "/.well-known/agent-skills/ma3-rest-api/SKILL.md",
+                    "digest": format!("sha256:{}", sha256_hex(SKILL_REST_MD))
+                },
+                {
+                    "name": "ma3-oauth-setup",
+                    "type": "skill-md",
+                    "description": "Configure and troubleshoot ma3 MCP client connections, OAuth 2.0 DCR + PKCE S256, RFC 9728 discovery, and least-privilege ma3:read / ma3:write / ma3k_ credentials.",
+                    "url": "/.well-known/agent-skills/ma3-oauth-setup/SKILL.md",
+                    "digest": format!("sha256:{}", sha256_hex(SKILL_OAUTH_MD))
                 }
             ]
         }),
@@ -336,6 +358,29 @@ async fn agent_skills_index() -> Response {
 /// `GET /.well-known/agent-skills/ma3/SKILL.md` — inline skill markdown.
 async fn agent_skill_md() -> Response {
     text_doc("text/markdown; charset=utf-8", SKILL_MD.to_owned())
+}
+
+async fn agent_skill_rest_md() -> Response {
+    text_doc("text/markdown; charset=utf-8", SKILL_REST_MD.to_owned())
+}
+
+async fn agent_skill_oauth_md() -> Response {
+    text_doc("text/markdown; charset=utf-8", SKILL_OAUTH_MD.to_owned())
+}
+
+async fn mcp_registry_auth() -> Response {
+    text_doc("text/plain; charset=utf-8", MCP_REGISTRY_AUTH.to_owned())
+}
+
+async fn indexnow_key_txt() -> Response {
+    text_doc("text/plain; charset=utf-8", INDEXNOW_KEY.to_owned())
+}
+
+async fn google_site_verification_html() -> Response {
+    text_doc(
+        "text/html; charset=utf-8",
+        GOOGLE_SITE_VERIFY_FILE.to_owned(),
+    )
 }
 
 /// `GET /.well-known/agent-card.json` — A2A Agent Card.
@@ -396,6 +441,8 @@ Reach for ma3 whenever an AI coding, DevOps, or research agent encounters a non-
 Do not use ma3 to store raw secrets, unverified guesses, or full conversation transcripts.\n\n\
 ## MCP Server & Endpoints\n\n\
 - [MCP Server Card]({base}/mcp/server-card): Streamable HTTP MCP endpoint at `{base}/mcp` (`initialize`, `ping`, and `tools/list` are open without credentials; `tools/call` accepts OAuth 2.0 Bearer tokens or `ma3k_...` API keys).\n\
+- [Official MCP Registry Listing (`io.ma3/mcp`)]({MCP_REGISTRY_URL}): Verified Streamable HTTP entry in `registry.modelcontextprotocol.io`.\n\
+- [Agent Skills Directory (`skills.sh`)]({SKILLS_SH_URL}): Official self-published `ma3`, `ma3-rest-api`, and `ma3-oauth-setup` skills.\n\
 - [OpenAPI 3.1 Specification]({base}/openapi.json): Machine-readable REST API schema for public Commons (`/api/v1/commons/records`), workspace endpoints (`/api/v1/search`, `/api/v1/records`), and NLWeb (`/ask`).\n\
 - [API Catalog (RFC 9727)]({base}/.well-known/api-catalog): Linkset catalog advertising service descriptions and health endpoints.\n\
 - [NLWeb Ask Endpoint]({base}/ask?query=what+is+ma3): Open natural-language query endpoint (`POST /ask` with `{{\"query\": {{\"text\": \"...\"}}}}` or `GET /ask?query=...`).\n\
@@ -714,6 +761,8 @@ curl -sS -X POST {base}/api/v1/records \\\n\
 - **URL Path Versioning**: All REST endpoints are versioned under `/api/v1/*`. Backwards-compatible additions (new optional fields, new endpoints, new enum values) ship in place without breaking existing callers.\n\
 - **MCP Protocol Negotiation**: `POST /mcp` negotiates `protocolVersion` (`2025-11-25`, `2025-06-18`, `2025-03-26`) during `initialize`.\n\
 - **Deprecation & Sunset Headers (RFC 8594)**: Any breaking change is introduced under a new major path (`/api/v2/*`). Deprecated v1 endpoints remain active for **at least 90 days** after announcement and emit standard `Deprecation` (RFC 9745 / HTTP `Deprecation` timestamp), `Sunset` (RFC 8594 HTTP-date), and `Link: <{base}/docs/deprecation>; rel=\"deprecation\"` headers on every response until retirement. Full policy: `{base}/docs/deprecation`.\n\
+- **Official MCP Registry (`io.ma3/mcp`)**: {MCP_REGISTRY_URL}\n\
+- **Official Agent Skills (`skills.sh`)**: {SKILLS_SH_URL}\n\
 - **Source code & Agent Plugin manifest**: {GITHUB_REPO}\n",
         free_rpm = plans::FREE_RPM,
         team_rpm = plans::TEAM_RPM_PER_MEMBER,
@@ -887,6 +936,23 @@ pub fn router() -> Router<AppCtx> {
         .route(
             "/.well-known/agent-skills/ma3/SKILL.md",
             get(agent_skill_md),
+        )
+        .route(
+            "/.well-known/agent-skills/ma3-rest-api/SKILL.md",
+            get(agent_skill_rest_md),
+        )
+        .route(
+            "/.well-known/agent-skills/ma3-oauth-setup/SKILL.md",
+            get(agent_skill_oauth_md),
+        )
+        .route("/.well-known/mcp-registry-auth", get(mcp_registry_auth))
+        .route(
+            "/e5f10b4cf93c91909d4587b31209622e.txt",
+            get(indexnow_key_txt),
+        )
+        .route(
+            "/google07cbaa7f58770aa0.html",
+            get(google_site_verification_html),
         )
         .route("/.well-known/agent-card.json", get(a2a_agent_card))
         .route("/llms.txt", get(llms_txt))

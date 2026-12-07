@@ -124,6 +124,26 @@ async fn discovery_catalogs_server_card_and_skills_resolve(pool: PgPool) {
     let a2a = req(&app, "GET", "/.well-known/agent-card.json", &[], "").await;
     assert_eq!(a2a.status(), StatusCode::OK);
     assert_eq!(json_body(a2a).await["name"], "ma3");
+
+    // Official MCP Registry HTTP proof, IndexNow key, and Google Search Console verification.
+    let reg_auth = req(&app, "GET", "/.well-known/mcp-registry-auth", &[], "").await;
+    assert_eq!(reg_auth.status(), StatusCode::OK);
+    assert!(text(reg_auth).await.starts_with("v=MCPv1; k=ed25519; p="));
+
+    let indexnow = req(
+        &app,
+        "GET",
+        "/e5f10b4cf93c91909d4587b31209622e.txt",
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(indexnow.status(), StatusCode::OK);
+    assert_eq!(text(indexnow).await, "e5f10b4cf93c91909d4587b31209622e");
+
+    let gsc = req(&app, "GET", "/google07cbaa7f58770aa0.html", &[], "").await;
+    assert_eq!(gsc.status(), StatusCode::OK);
+    assert!(text(gsc).await.contains("google07cbaa7f58770aa0.html"));
 }
 
 #[sqlx::test(migrations = false)]

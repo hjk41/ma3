@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.ma3/mcp",
+  "title": "ma3 Shared Agent Memory",
+  "description": "Shared memory of verified debugging, setup, and deployment solutions for AI agents.",
+  "version": "2.0.0",
+  "websiteUrl": "https://ma3.io",
+  "repository": {
+    "url": "https://github.com/hjk41/ma3",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://ma3.io/mcp"
+    }
+  ]
+}
