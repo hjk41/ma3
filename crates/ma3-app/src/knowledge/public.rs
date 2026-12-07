@@ -7,7 +7,8 @@
 
 use chrono::{DateTime, Utc};
 use ma3_core::model::Outcome;
-use ma3_store::repo::{attestations, records, spaces};
+use ma3_store::repo::{attestations, records, sitemap, spaces};
+use serde::Serialize;
 
 use crate::context::AppCtx;
 use crate::error::{AppError, AppResult};
@@ -16,7 +17,7 @@ use crate::error::{AppError, AppResult};
 pub const SUMMARY_EXCERPT_CHARS: usize = 50;
 
 /// The trimmed view rendered for anonymous visitors.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PublicRecordView {
     pub id: String,
     pub title: String,
@@ -74,6 +75,83 @@ pub async fn public_record(ctx: &AppCtx, id: &str) -> AppResult<PublicRecordView
         published_at: record.published_at,
         updated_at: record.updated_at,
         author,
+    })
+}
+
+/// Cursor-paginated list of trimmed public Commons records.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PublicRecordPage {
+    pub items: Vec<PublicRecordView>,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
+}
+
+fn escape_ilike(raw: &str) -> String {
+    let mut escaped = String::with_capacity(raw.len() + 2);
+    escaped.push('%');
+    for ch in raw.chars() {
+        if matches!(ch, '%' | '_' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped.push('%');
+    escaped
+}
+
+/// List published Commons summaries using keyset cursor pagination (`cursor` = last `id`).
+pub async fn list_public_records(
+    ctx: &AppCtx,
+    cursor: Option<&str>,
+    query: Option<&str>,
+    limit: u32,
+) -> AppResult<PublicRecordPage> {
+    if !ctx.config.commons_enabled {
+        return Ok(PublicRecordPage {
+            items: Vec::new(),
+            next_cursor: None,
+            has_more: false,
+        });
+    }
+    let clamped = i64::from(limit.clamp(1, 20));
+    let after = cursor.map(str::trim).filter(|s| !s.is_empty());
+    let pattern = query
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(escape_ilike);
+    let mut rows =
+        sitemap::published_summaries(&ctx.pool, after, pattern.as_deref(), clamped + 1).await?;
+    let has_more = rows.len() as i64 > clamped;
+    if has_more {
+        rows.truncate(clamped as usize);
+    }
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let outcome = row
+            .outcome
+            .parse::<Outcome>()
+            .map_err(|error| AppError::Internal(anyhow::anyhow!("bad outcome: {error}")))?;
+        items.push(PublicRecordView {
+            id: row.id,
+            title: row.title,
+            summary_excerpt: summary_excerpt(&row.summary),
+            tags: row.tags,
+            outcome,
+            confirmations: row.confirmations,
+            published_at: row.published_at,
+            updated_at: row.updated_at,
+            author: row.author,
+        });
+    }
+    let next_cursor = if has_more {
+        items.last().map(|item| item.id.clone())
+    } else {
+        None
+    };
+    Ok(PublicRecordPage {
+        items,
+        next_cursor,
+        has_more,
     })
 }
 

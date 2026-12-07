@@ -59,7 +59,7 @@ async fn discovery_catalogs_server_card_and_skills_resolve(pool: PgPool) {
     let ard_json = json_body(ard).await;
     assert_eq!(ard_json["specVersion"], "1.0");
     let entries = ard_json["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 3);
+    assert_eq!(entries.len(), 5);
     for entry in entries {
         assert!(
             entry["identifier"]
@@ -335,9 +335,9 @@ async fn trust_anchors_docs_rate_exemptions_and_404_markdown(pool: PgPool) {
     let post_404 = req(
         &app,
         "POST",
-        "/ask",
+        "/nonexistent-post-probe",
         &[("content-type", "application/json")],
-        r#"{"query":{"text":"what is ma3"}}"#,
+        r#"{"probe":true}"#,
     )
     .await;
     assert_eq!(post_404.status(), StatusCode::NOT_FOUND);
@@ -546,4 +546,255 @@ async fn oauth_read_scope_enforces_read_only_on_mcp(pool: PgPool) {
     )
     .await;
     assert_eq!(write_attempt["result"]["isError"], true);
+}
+
+#[sqlx::test(migrations = false)]
+async fn openapi_rest_v1_nlweb_and_webmcp_work_end_to_end(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+    let outcome = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: "p1-api-user".to_owned(),
+            email: Some("p1@example.com".to_owned()),
+            name: Some("P1 Author".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    let session_actor = account::build_actor(
+        &ctx,
+        &outcome.user,
+        ma3_app::actor::Credential::Session {
+            session_id: "audit".into(),
+        },
+        None,
+    );
+    let key = account::create_key(&ctx, &session_actor, "p1-key", false, None, None, None)
+        .await
+        .unwrap();
+    let bearer = format!("Bearer {}", key.plaintext);
+    let app = ma3_web::router(ctx.clone());
+
+    // OpenAPI 3.1 + RFC 9727 API catalog.
+    let oas = req(&app, "GET", "/openapi.json", &[], "").await;
+    assert_eq!(oas.status(), StatusCode::OK);
+    let oas_json = json_body(oas).await;
+    assert_eq!(oas_json["openapi"], "3.1.0");
+    assert!(
+        oas_json["info"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Deprecation")
+    );
+    assert!(oas_json["components"]["parameters"]["IdempotencyKeyHeader"].is_object());
+
+    let api_cat = req(&app, "GET", "/.well-known/api-catalog", &[], "").await;
+    assert_eq!(api_cat.status(), StatusCode::OK);
+    assert!(
+        api_cat
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("application/linkset+json")
+    );
+    assert_eq!(
+        json_body(api_cat).await["linkset"][0]["service-desc"][0]["href"],
+        "http://localhost:8000/openapi.json"
+    );
+
+    // Unauthenticated call to workspace REST returns 401 + WWW-Authenticate + JSON error.
+    let unauth = req(&app, "GET", "/api/v1/whoami", &[], "").await;
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        unauth
+            .headers()
+            .get("www-authenticate")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "Bearer resource_metadata=\"http://localhost:8000/.well-known/oauth-protected-resource\""
+    );
+    assert_eq!(json_body(unauth).await["error"]["code"], "unauthenticated");
+
+    // Create record via POST /api/v1/records with Idempotency-Key replay.
+    let create_body = json!({
+        "title": "Fix rustls linking on musl container",
+        "summary": "Enable rustls-tls feature instead of native-tls so static musl builds link cleanly. TAIL_PRIVATE_SUMMARY_SECRET",
+        "outcome": "resolved",
+        "scope": "commons",
+        "confirm_new": true,
+        "steps": [{"action": "PRIVATE_STEP_TEXT"}],
+        "evidence": [{"kind": "command", "summary": "PRIVATE_EVIDENCE_TEXT"}],
+        "tags": ["rust", "musl"]
+    })
+    .to_string();
+
+    let created = req(
+        &app,
+        "POST",
+        "/api/v1/records",
+        &[
+            ("authorization", &bearer),
+            ("content-type", "application/json"),
+            ("idempotency-key", "idem-p1-001"),
+        ],
+        &create_body,
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created_json = json_body(created).await;
+    let record_id = created_json["id"].as_str().unwrap().to_owned();
+
+    let replayed = req(
+        &app,
+        "POST",
+        "/api/v1/records",
+        &[
+            ("authorization", &bearer),
+            ("content-type", "application/json"),
+            ("idempotency-key", "idem-p1-001"),
+        ],
+        &create_body,
+    )
+    .await;
+    assert_eq!(replayed.status(), StatusCode::CREATED);
+    let replayed_json = json_body(replayed).await;
+    assert_eq!(replayed_json["id"], record_id);
+
+    // Reusing the same Idempotency-Key with different content returns 409 idempotency_conflict JSON.
+    let conflict_body = json!({
+        "title": "Different title under same idempotency key",
+        "summary": "Different summary content that triggers an idempotency conflict error.",
+        "outcome": "resolved",
+        "scope": "commons",
+        "confirm_new": true
+    })
+    .to_string();
+    let conflict = req(
+        &app,
+        "POST",
+        "/api/v1/records",
+        &[
+            ("authorization", &bearer),
+            ("content-type", "application/json"),
+            ("idempotency-key", "idem-p1-001"),
+        ],
+        &conflict_body,
+    )
+    .await;
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_body(conflict).await["error"]["code"],
+        "idempotency_conflict"
+    );
+
+    // 80+ unmatched probes never starve anonymous POST /mcp tools/list (300 rpm public bucket).
+    for i in 0..80 {
+        let probe = req(&app, "GET", &format!("/probe-404-{i}"), &[], "").await;
+        assert_eq!(probe.status(), StatusCode::NOT_FOUND);
+        assert!(probe.headers().contains_key("ratelimit-limit"));
+    }
+    let mcp_list = req(
+        &app,
+        "POST",
+        "/mcp",
+        &[("content-type", "application/json")],
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"#,
+    )
+    .await;
+    assert_eq!(mcp_list.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(mcp_list).await["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        7
+    );
+
+    // Pending Commons record is hidden from anonymous /api/v1/commons/records/{id}, then visible once published.
+    assert_eq!(
+        req(
+            &app,
+            "GET",
+            &format!("/api/v1/commons/records/{record_id}"),
+            &[],
+            ""
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    ma3_app::knowledge::manage(
+        &ctx,
+        &session_actor,
+        ma3_app::knowledge::ManageParams {
+            id: record_id.clone(),
+            action: ma3_app::knowledge::ManageAction::Publish,
+            fields: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // Public Commons list & detail never leak >50-char tail or steps/evidence, and public HTML has exactly 1 canonical tag.
+    let list_resp = req(&app, "GET", "/api/v1/commons/records?q=rustls", &[], "").await;
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_text = text(list_resp).await;
+    assert!(list_text.contains(&record_id));
+    for forbidden in [
+        "TAIL_PRIVATE_SUMMARY_SECRET",
+        "PRIVATE_STEP_TEXT",
+        "PRIVATE_EVIDENCE_TEXT",
+    ] {
+        assert!(!list_text.contains(forbidden), "leaked {forbidden}");
+    }
+    let tail_oracle = json_body(
+        req(
+            &app,
+            "GET",
+            "/api/v1/commons/records?q=TAIL_PRIVATE_SUMMARY_SECRET",
+            &[],
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(tail_oracle["items"].as_array().unwrap().len(), 0);
+
+    let pub_html = text(req(&app, "GET", &format!("/r/{record_id}"), &[], "").await).await;
+    assert_eq!(pub_html.matches("rel=\"canonical\"").count(), 1);
+
+    let pub_md = req(&app, "GET", &format!("/r/{record_id}.md"), &[], "").await;
+    assert_eq!(pub_md.status(), StatusCode::OK);
+    let pub_md_text = text(pub_md).await;
+    assert!(pub_md_text.starts_with("---\ntitle:"));
+    assert!(!pub_md_text.contains("TAIL_PRIVATE_SUMMARY_SECRET"));
+
+    // NLWeb /ask works over both POST and GET.
+    let ask_post = req(
+        &app,
+        "POST",
+        "/ask",
+        &[("content-type", "application/json")],
+        r#"{"query":{"text":"rustls musl"}}"#,
+    )
+    .await;
+    assert_eq!(ask_post.status(), StatusCode::OK);
+    let ask_json = json_body(ask_post).await;
+    assert_eq!(ask_json["_meta"]["response_type"], "Answer");
+    assert_eq!(ask_json["_meta"]["version"], "0.55");
+    assert!(!ask_json["results"].as_array().unwrap().is_empty());
+
+    // WebMCP bundle exposes document.modelContext registrations with readOnlyHint & untrustedContentHint.
+    let app_js = text(req(&app, "GET", "/static/app.js", &[], "").await).await;
+    assert!(app_js.contains("document.modelContext || navigator.modelContext"));
+    assert!(app_js.contains("search_commons"));
+    assert!(app_js.contains("get_public_record"));
+    assert!(app_js.contains("get_pricing"));
+    assert!(app_js.contains("untrustedContentHint: true"));
 }

@@ -9,7 +9,7 @@
   <header class="legal-header">
     <h1>ma3 MCP &amp; API Documentation</h1>
     <p class="legal-meta">Streamable HTTP MCP endpoint: <code>{{ endpoint }}</code> · Protocol versions: <code>2025-11-25</code>, <code>2025-06-18</code>, <code>2025-03-26</code></p>
-    <p class="legal-meta">Machine-readable indexes: <a href="/llms.txt">/llms.txt</a> · <a href="/docs/llms.txt">/docs/llms.txt</a> · <a href="/docs.md">/docs.md</a> · <a href="/mcp/server-card">/mcp/server-card</a> · <a href="https://github.com/hjk41/ma3">GitHub</a></p>
+    <p class="legal-meta">Machine-readable indexes: <a href="/openapi.json">/openapi.json</a> · <a href="/.well-known/api-catalog">/.well-known/api-catalog</a> · <a href="/llms.txt">/llms.txt</a> · <a href="/docs/llms.txt">/docs/llms.txt</a> · <a href="/docs.md">/docs.md</a> · <a href="/mcp/server-card">/mcp/server-card</a> · <a href="https://github.com/hjk41/ma3">GitHub</a></p>
   </header>
 
   <h2>Overview &amp; When to Use</h2>
@@ -52,7 +52,22 @@
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ma3_search","arguments":{"query":"aarch64 musl openssl link error","scope":"commons","limit":5}}}'</pre>
 
-  <h2>Structured Errors &amp; Rate Limits</h2>
+  <h2>REST API (<code>/api/v1/*</code>) &amp; OpenAPI 3.1</h2>
+  <p>Full OpenAPI 3.1 schema: <a href="{{ base_url }}/openapi.json">{{ base_url }}/openapi.json</a> · RFC 9727 API catalog: <a href="{{ base_url }}/.well-known/api-catalog">{{ base_url }}/.well-known/api-catalog</a>.</p>
+  <ul>
+    <li><code>GET /api/v1/commons/records?q=&amp;cursor=&amp;limit=</code> — Public keyless cursor-paginated Commons summaries.</li>
+    <li><code>GET /api/v1/commons/records/{id}</code> — Public keyless Commons record summary and canonical URL.</li>
+    <li><code>GET /api/v1/pricing</code> — Public JSON plan catalog, quotas, and RPM limits.</li>
+    <li><code>GET /api/v1/whoami</code> — Authenticated account, scopes, writable spaces, and quota diagnostics.</li>
+    <li><code>POST /api/v1/search</code> — Authenticated hybrid search across Commons and private spaces.</li>
+    <li><code>GET /api/v1/records/{id}</code> — Authenticated full record view (steps, evidence, conditions, attestations).</li>
+    <li><code>POST /api/v1/records</code> — Authenticated record creation with <code>Idempotency-Key</code> header support.</li>
+    <li><code>POST /api/v1/records/{id}/attest</code> — Authenticated verdict submission (<code>confirm</code>, <code>refute</code>, <code>clear</code>, <code>flag</code>).</li>
+    <li><code>POST /ask</code> &amp; <code>GET /ask?query=</code> — Open NLWeb v0.55 natural-language query endpoint.</li>
+  </ul>
+  <pre>curl -sS "{{ base_url }}/api/v1/commons/records?q=musl&amp;limit=5"</pre>
+
+  <h2>Structured Errors, Versioning &amp; Rate Limits</h2>
   <ul>
     <li><strong>Unauthenticated calls</strong>: HTTP <code>401</code> with <code>WWW-Authenticate: Bearer resource_metadata="{{ base_url }}/.well-known/oauth-protected-resource"</code> and JSON-RPC error <code>-32001</code>.</li>
     <li><strong>Self-correcting validation</strong>: Invalid tool arguments return JSON-RPC <code>-32602</code> with <code>error.data.errors</code>, <code>error.data.required</code>, <code>error.data.valid_params</code>, and <code>error.data.hint</code>.</li>

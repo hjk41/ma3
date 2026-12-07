@@ -70,4 +70,104 @@
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", markCurrent);
   else markCurrent();
+
+  // WebMCP in-page tools for browser agents (document.modelContext primary, navigator.modelContext fallback).
+  const registerWebMcpTools = () => {
+    const mc = document.modelContext || navigator.modelContext;
+    if (!mc || typeof mc.registerTool !== "function") return;
+    const register = (tool) => {
+      try {
+        Promise.resolve(mc.registerTool(tool)).catch(() => {});
+      } catch (_err) {}
+    };
+
+    register({
+      name: "search_commons",
+      description: "Search published verified troubleshooting solutions in the public ma3 Commons and return matching record summaries.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "Keyword or error phrase to match against published Commons titles, excerpts, and tags."
+          },
+          cursor: {
+            type: "string",
+            description: "Optional pagination cursor (next_cursor from a previous call)."
+          },
+          limit: {
+            type: "integer",
+            minimum: 1,
+            maximum: 20,
+            description: "Maximum number of summaries to return (1-20, default 10)."
+          }
+        },
+        additionalProperties: false
+      },
+      annotations: {
+        readOnlyHint: true,
+        untrustedContentHint: true
+      },
+      execute: async (input = {}, opts) => {
+        const params = new URLSearchParams();
+        if (input.query) params.set("q", String(input.query));
+        if (input.cursor) params.set("cursor", String(input.cursor));
+        if (typeof input.limit === "number") params.set("limit", String(input.limit));
+        const res = await fetch("/api/v1/commons/records?" + params.toString(), {
+          headers: { Accept: "application/json" },
+          signal: opts && opts.signal
+        });
+        return JSON.stringify(await res.json());
+      }
+    });
+
+    register({
+      name: "get_public_record",
+      description: "Read one published Commons solution summary by record ID (e.g. vk_...) and return its metadata and canonical URL.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: {
+            type: "string",
+            description: "Public Commons record identifier starting with vk_."
+          }
+        },
+        required: ["id"],
+        additionalProperties: false
+      },
+      annotations: {
+        readOnlyHint: true,
+        untrustedContentHint: true
+      },
+      execute: async (input = {}, opts) => {
+        const id = encodeURIComponent(String(input.id || ""));
+        const res = await fetch("/api/v1/commons/records/" + id, {
+          headers: { Accept: "application/json" },
+          signal: opts && opts.signal
+        });
+        return JSON.stringify(await res.json());
+      }
+    });
+
+    register({
+      name: "get_pricing",
+      description: "Fetch ma3 Free and Team plan pricing, record quotas, trial duration, and request rate limits as structured JSON.",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false
+      },
+      annotations: {
+        readOnlyHint: true
+      },
+      execute: async (_input = {}, opts) => {
+        const res = await fetch("/api/v1/pricing", {
+          headers: { Accept: "application/json" },
+          signal: opts && opts.signal
+        });
+        return JSON.stringify(await res.json());
+      }
+    });
+  };
+  registerWebMcpTools();
 })();

@@ -21,7 +21,9 @@ pub use attest::attest;
 pub use get::{anonymous_visible, get, get_with_params, hidden_reason};
 pub use manage::manage;
 pub use permissions::{RecordPermissions, permissions};
-pub use public::{PublicRecordView, public_record, summary_excerpt};
+pub use public::{
+    PublicRecordPage, PublicRecordView, list_public_records, public_record, summary_excerpt,
+};
 pub(crate) use search::QueryEmbedding;
 pub(crate) use search::search_with_embedding;
 pub(crate) use search::{identifier_tokens, normalize_tags, selected_spaces};

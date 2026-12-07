@@ -50,8 +50,11 @@ pub async fn resolve_actor(
         }
     }
 
-    // Session cookies are deliberately not accepted by the MCP endpoint.
+    // Session cookies are deliberately not accepted by machine endpoints.
     if !path.starts_with("/mcp")
+        && !path.starts_with("/api/")
+        && path != "/api"
+        && path != "/ask"
         && let Some(session_id) = cookies::read(headers, account::SESSION_COOKIE_NAME)
     {
         return account::authenticate_session(ctx, &session_id).await;
@@ -152,6 +155,11 @@ fn retry_after_secs(now: chrono::DateTime<chrono::Utc>) -> u64 {
     u64::from(seconds.max(1))
 }
 
+/// Anonymous per-IP limit for general API, MCP discovery, and probe traffic.
+pub fn anonymous_public_rpm_limit() -> u32 {
+    300
+}
+
 fn is_stateless_public_get(method: &Method, path: &str, headers: &HeaderMap) -> bool {
     if !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return false;
@@ -164,11 +172,17 @@ fn is_stateless_public_get(method: &Method, path: &str, headers: &HeaderMap) -> 
                 | "/llms.txt"
                 | "/llms-full.txt"
                 | "/docs/llms.txt"
+                | "/api/llms.txt"
+                | "/pricing/llms.txt"
                 | "/mcp/server-card"
                 | "/connect/skill.md"
+                | "/openapi.json"
+                | "/api/openapi.json"
+                | "/api"
+                | "/api/v1"
         )
         || path.starts_with("/sitemap-")
-        || path.ends_with(".md")
+        || (!path.starts_with("/r/") && path.ends_with(".md"))
     {
         return true;
     }
@@ -225,7 +239,13 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
             format!("user:{}", actor.user_id()),
             user_rpm_limit(&ctx, actor).await,
         ),
-        None => (format!("ip:{}", client_ip(&req)), anonymous_rpm_limit()),
+        None if path.starts_with("/r/") => {
+            (format!("ip:{}", client_ip(&req)), anonymous_rpm_limit())
+        }
+        None => (
+            format!("ip-pub:{}", client_ip(&req)),
+            anonymous_public_rpm_limit(),
+        ),
     };
 
     let count = match ma3_app::rate::incr(&ctx, &subject, &bucket, 1, expires_at).await {
@@ -246,7 +266,21 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
             Some(_) => "user",
             None => "ip",
         });
-        let mut response = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
+        let mut response = if path.starts_with("/api/") || path == "/ask" {
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "error": {
+                        "code": "rate_limited",
+                        "message": "Rate limit exceeded.",
+                        "hint": format!("Retry after {retry} seconds.")
+                    }
+                })),
+            )
+                .into_response()
+        } else {
+            (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response()
+        };
         if let Ok(value) = axum::http::HeaderValue::from_str(&retry.to_string()) {
             response.headers_mut().insert("retry-after", value);
         }
@@ -301,6 +335,9 @@ pub async fn csrf(State(ctx): State<AppCtx>, req: Request, next: Next) -> Respon
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     let machine_endpoint = path.starts_with("/mcp")
+        || path.starts_with("/api/")
+        || path == "/api"
+        || path == "/ask"
         || path.starts_with("/webhooks/")
         || matches!(
             path.as_str(),

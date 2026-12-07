@@ -44,6 +44,9 @@ const ALLOWED_PATHS: &[&str] = &[
     "/refund",
     "/mcp",
     "/llms.txt",
+    "/openapi.json",
+    "/api/v1/commons",
+    "/ask",
 ];
 
 const DISALLOWED_PATHS: &[&str] = &[

@@ -387,6 +387,8 @@ async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
             "</llms.txt>; rel=\"describedby\", \
              </.well-known/ard.json>; rel=\"ard\", \
              </.well-known/ai-catalog.json>; rel=\"ai-catalog\", \
+             </.well-known/api-catalog>; rel=\"api-catalog\", \
+             </openapi.json>; rel=\"service-desc\", \
              </sitemap.xml>; rel=\"sitemap\", \
              </index.md>; rel=\"alternate\"; type=\"text/markdown\"",
         ),

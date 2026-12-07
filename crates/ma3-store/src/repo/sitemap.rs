@@ -16,6 +16,62 @@ pub struct PublishedEntry {
     pub lastmod: DateTime<Utc>,
 }
 
+/// One published Commons record row for public summary listing (architecture §10, L3-9).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PublicSummaryRow {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub tags: Vec<String>,
+    pub outcome: String,
+    pub confirmations: i64,
+    pub published_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
+    pub author: String,
+}
+
+/// Cursor-paginated published Commons summaries, matching only public fields
+/// (`title`, `tags`, and the first 50 characters of `summary`).
+pub async fn published_summaries(
+    pool: &PgPool,
+    after_id: Option<&str>,
+    pattern: Option<&str>,
+    limit: i64,
+) -> Result<Vec<PublicSummaryRow>> {
+    sqlx::query_as::<_, PublicSummaryRow>(
+        r#"
+        SELECT r.id,
+               r.title,
+               r.summary,
+               r.tags,
+               r.outcome,
+               (SELECT count(*) FROM attestations a
+                WHERE a.record_id = r.id AND a.verdict = 'confirm') AS confirmations,
+               r.published_at,
+               r.updated_at,
+               COALESCE(u.display_name, 'deleted-user') AS author
+        FROM records r
+        LEFT JOIN users u ON u.id = r.author_id
+        WHERE r.space_id = 'commons'
+          AND r.status = 'published'
+          AND ($1::text IS NULL OR r.id > $1)
+          AND (
+              $2::text IS NULL
+              OR r.title ILIKE $2
+              OR LEFT(r.summary, 50) ILIKE $2
+              OR EXISTS (SELECT 1 FROM unnest(r.tags) t WHERE t ILIKE $2)
+          )
+        ORDER BY r.id ASC
+        LIMIT $3
+        "#,
+    )
+    .bind(after_id)
+    .bind(pattern)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
 /// Number of Commons records that currently have a public page.
 pub async fn published_count(pool: &PgPool) -> Result<i64> {
     let count = sqlx::query_scalar!(

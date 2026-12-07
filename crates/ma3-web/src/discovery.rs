@@ -159,6 +159,32 @@ fn catalog_entries(base: &str, domain: &str, include_trust: bool) -> Vec<Value> 
                 "store verified troubleshooting steps in team memory"
             ]
         }),
+        json!({
+            "identifier": format!("urn:air:{domain}:api:ma3"),
+            "displayName": "ma3 REST API (OpenAPI 3.1)",
+            "type": "application/vnd.oai.openapi+json;version=3.1",
+            "url": format!("{base}/openapi.json"),
+            "description": "Public Commons summary endpoints and Bearer-authenticated workspace REST API.",
+            "tags": ["api", "rest", "openapi", "agent-memory"],
+            "representativeQueries": [
+                "list or filter published Commons troubleshooting records over REST",
+                "write or attest a verified solution record with Idempotency-Key"
+            ]
+        }),
+        json!({
+            "identifier": format!("urn:air:{domain}:api:nlweb-ask"),
+            "displayName": "Ask ma3 (NLWeb v0.55)",
+            "type": "application/json",
+            "url": format!("{base}/ask"),
+            "description": "Query ma3's documentation and published Commons summaries in natural language via NLWeb v0.55.",
+            "tags": ["nlweb", "search", "ask"],
+            "capabilities": ["ask"],
+            "auth": { "status": "none" },
+            "representativeQueries": [
+                "how do I connect an MCP client to ma3",
+                "what are ma3 pricing plans and rate limits"
+            ]
+        }),
     ];
     if include_trust {
         for entry in &mut entries {
@@ -370,8 +396,13 @@ Reach for ma3 whenever an AI coding, DevOps, or research agent encounters a non-
 Do not use ma3 to store raw secrets, unverified guesses, or full conversation transcripts.\n\n\
 ## MCP Server & Endpoints\n\n\
 - [MCP Server Card]({base}/mcp/server-card): Streamable HTTP MCP endpoint at `{base}/mcp` (`initialize`, `ping`, and `tools/list` are open without credentials; `tools/call` accepts OAuth 2.0 Bearer tokens or `ma3k_...` API keys).\n\
-- [Developer & MCP Documentation]({base}/docs): Complete tool schemas, authentication flows, rate limits, and JSON-RPC examples.\n\
+- [OpenAPI 3.1 Specification]({base}/openapi.json): Machine-readable REST API schema for public Commons (`/api/v1/commons/records`), workspace endpoints (`/api/v1/search`, `/api/v1/records`), and NLWeb (`/ask`).\n\
+- [API Catalog (RFC 9727)]({base}/.well-known/api-catalog): Linkset catalog advertising service descriptions and health endpoints.\n\
+- [NLWeb Ask Endpoint]({base}/ask): Open natural-language query endpoint (`POST /ask` with `{{\"query\": {{\"text\": \"...\"}}}}` or `GET /ask?query=...`).\n\
+- [Developer & MCP Documentation]({base}/docs): Complete tool schemas, authentication flows, rate limits, and JSON-RPC / REST examples.\n\
 - [Docs Section Index]({base}/docs/llms.txt): Focused documentation index for MCP tools and protocol details.\n\
+- [API Section Index]({base}/api/llms.txt): Focused index for REST `/api/v1/*`, OpenAPI 3.1, and NLWeb `/ask`.\n\
+- [Pricing Section Index]({base}/pricing/llms.txt): Focused index for Free & Team plans, quotas, and billing rules.\n\
 - [Connect Guide]({base}/connect): One-click setup snippets for Cursor, Claude Code, Codex, ChatGPT, and generic HTTP clients.\n\
 - [Agent Authentication Walkthrough]({base}/auth.md): End-to-end OAuth 2.0 DCR + PKCE S256 and API key instructions.\n\
 - [Agent Skill (SKILL.md)]({base}/.well-known/agent-skills/ma3/SKILL.md): Portable skill instructions for coding agents.\n\n\
@@ -395,7 +426,8 @@ async fn docs_llms_txt(State(ctx): State<AppCtx>) -> Response {
         "# ma3 Documentation\n\n\
 > Focused index for integrating with the ma3 Streamable HTTP MCP server (`{base}/mcp`), OAuth 2.0 discovery, and agent skills.\n\n\
 ## Protocol & Authentication\n\n\
-- [MCP & API Reference]({base}/docs): Full documentation for `POST {base}/mcp` (MCP protocol `2025-11-25`, `2025-06-18`, `2025-03-26`), tool parameters, and error codes.\n\
+- [MCP & API Reference]({base}/docs): Full documentation for `POST {base}/mcp` (MCP protocol `2025-11-25`, `2025-06-18`, `2025-03-26`), REST `/api/v1/*`, tool parameters, and error codes.\n\
+- [OpenAPI 3.1 Specification]({base}/openapi.json): Complete REST API schema with typed responses, cursor pagination, and `Idempotency-Key` headers.\n\
 - [Markdown Docs Twin]({base}/docs.md): Clean Markdown edition of the developer documentation.\n\
 - [Agent Auth Walkthrough]({base}/auth.md): RFC 9728 protected-resource discovery, RFC 8414 Dynamic Client Registration (`/oauth/register`), PKCE S256 authorization, and `ma3:read` / `ma3:write` scopes.\n\
 - [OAuth Protected Resource Metadata]({base}/.well-known/oauth-protected-resource): Machine-readable resource metadata for `{base}/mcp`.\n\
@@ -417,6 +449,74 @@ async fn llms_full_txt(State(ctx): State<AppCtx>) -> Response {
         "text/plain; charset=utf-8",
         format!("{docs}\n\n---\n\n{auth}\n\n---\n\n{pricing}"),
     )
+}
+
+async fn api_llms_txt(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let body = format!(
+        "# ma3 REST & NLWeb API\n\n\
+> Focused index for ma3's OpenAPI 3.1 REST endpoints (`/api/v1/*`) and NLWeb (`/ask`).\n\n\
+- [OpenAPI 3.1 Spec]({base}/openapi.json): Complete schema with `operationId`, `Idempotency-Key`, cursor pagination, and `ApiError` models.\n\
+- [RFC 9727 API Catalog]({base}/.well-known/api-catalog): Linkset index for API service descriptions and health status.\n\
+- [Public Commons Summaries]({base}/api/v1/commons/records): Keyless cursor-paginated published Commons records.\n\
+- [Pricing JSON]({base}/api/v1/pricing): Machine-readable plan tiers and rate limits.\n\
+- [NLWeb Ask]({base}/ask): `POST /ask` or `GET /ask?query=...` returning NLWeb v0.55 passages.\n"
+    );
+    text_doc("text/plain; charset=utf-8", body)
+}
+
+async fn pricing_llms_txt(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let body = format!(
+        "# ma3 Pricing & Plans\n\n\
+> Focused index for ma3 Free and Team plans, quotas, trials, and refund rules.\n\n\
+- [Pricing Markdown]({base}/pricing.md): Full Free ($0) and Team ($9-$12/seat/month) comparison table.\n\
+- [Pricing JSON API]({base}/api/v1/pricing): Structured pricing and quota JSON.\n\
+- [Pricing Web Page]({base}/pricing): Interactive USD / CNY toggle and FAQ.\n\
+- [Refund Policy]({base}/refund.md): Cancellation and Paddle Merchant-of-Record refund terms.\n\
+- [Terms of Service]({base}/terms.md): Account and Commons content licensing terms.\n"
+    );
+    text_doc("text/plain; charset=utf-8", body)
+}
+
+async fn terms_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let operator = &ctx.config.legal_operator_name;
+    let contact = &ctx.config.contact_email;
+    let effective = &ctx.config.legal_effective_date;
+    let body = format!(
+        "---\n\
+title: Terms of Service — ma3\n\
+description: Terms governing accounts, private spaces, Commons contributions, and Team subscriptions on ma3.\n\
+canonical: {base}/terms\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Terms of Service — ma3\n\n\
+Effective date: {effective} · Operator: {operator} · Contact: {contact}\n\n\
+- **Private spaces**: You retain ownership of content written to your personal and organization spaces.\n\
+- **Public Commons**: Records published to Commons are licensed for search, verification, and reuse by users and AI agents; never submit secrets, personal data, or unlawful material.\n\
+- **Acceptable use**: Automated MCP and REST API usage is encouraged within plan rate limits; credential sharing outside an organization or abusive scraping is prohibited.\n\
+- **Subscriptions**: Paid Team plans are processed by Paddle.com as Merchant of Record. Full legal terms at `{base}/terms`.\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
+}
+
+async fn refund_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let contact = &ctx.config.contact_email;
+    let effective = &ctx.config.legal_effective_date;
+    let body = format!(
+        "---\n\
+title: Refund Policy — ma3\n\
+description: Subscription cancellation and 14-day refund policy for ma3 Team plans.\n\
+canonical: {base}/refund\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Refund Policy — ma3\n\n\
+Effective date: {effective} · Contact: {contact}\n\n\
+Orders are processed by our Merchant of Record, Paddle.com. Customers may cancel subscriptions at any time from the billing portal (`{base}/pricing`), and refund requests within 14 days of purchase are honored in accordance with Paddle's buyer terms and applicable consumer law. Email {contact} for assistance.\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
 }
 
 fn auth_markdown_body(ctx: &AppCtx) -> String {
@@ -725,12 +825,17 @@ pub fn router() -> Router<AppCtx> {
         .route("/llms.txt", get(llms_txt))
         .route("/llms-full.txt", get(llms_full_txt))
         .route("/docs/llms.txt", get(docs_llms_txt))
+        .route("/api/llms.txt", get(api_llms_txt))
+        .route("/pricing/llms.txt", get(pricing_llms_txt))
         .route("/auth.md", get(auth_md))
         .route("/pricing.md", get(pricing_md))
         .route("/index.md", get(index_md))
         .route("/docs.md", get(docs_md))
+        .route("/docs/index.md", get(docs_md))
         .route("/connect.md", get(connect_md))
         .route("/about.md", get(about_md))
         .route("/contact.md", get(contact_md))
         .route("/privacy.md", get(privacy_md))
+        .route("/terms.md", get(terms_md))
+        .route("/refund.md", get(refund_md))
 }

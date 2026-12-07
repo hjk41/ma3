@@ -1,12 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{{ record.title }} — {{ base.t.t("app.name") }}{% endblock %}
-{% block head %}
+{% block meta %}
   <link rel="canonical" href="{{ canonical }}">
   <meta name="description" content="{{ description }}">
   <meta property="og:type" content="article">
+  <meta property="og:site_name" content="{{ base.t.t("app.name") }}">
   <meta property="og:title" content="{{ record.title }}">
   <meta property="og:description" content="{{ description }}">
   <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ base.public_base_url }}/static/brand.svg">
+{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="{{ canonical }}.md">
   <script type="application/ld+json">{{ json_ld|safe }}</script>
 {% endblock %}
 {% block content %}

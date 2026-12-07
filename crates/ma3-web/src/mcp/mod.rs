@@ -5,11 +5,11 @@
 //! `notifications/*`, `ping` and `tools/list` are open, everything else needs
 //! a Bearer API key or OAuth access token.
 
-mod errors;
+pub(crate) mod errors;
 mod format;
 mod sessions;
 mod tools;
-mod whoami;
+pub(crate) mod whoami;
 
 use std::time::Instant;
 

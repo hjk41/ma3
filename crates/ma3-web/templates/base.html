@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
+  {% block meta %}
   <meta name="description" content="{{ base.t.t("app.description") }}">
   <link rel="canonical" href="{{ base.public_base_url }}{% block canonical_path %}/{% endblock %}">
   <meta property="og:type" content="website">
@@ -11,6 +12,7 @@
   <meta property="og:title" content="{% block og_title %}{{ base.t.t("landing.page_title") }}{% endblock %}">
   <meta property="og:description" content="{{ base.t.t("app.description") }}">
   <meta property="og:image" content="{{ base.public_base_url }}/static/brand.svg">
+  {% endblock %}
   <link rel="ard" href="/.well-known/ard.json">
   <link rel="ai-catalog" href="/.well-known/ai-catalog.json">
   <link rel="icon" href="/static/favicon.svg?v=relay-1" type="image/svg+xml">

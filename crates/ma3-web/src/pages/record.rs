@@ -104,6 +104,15 @@ pub async fn page(
     auth: AuthContext,
     connect: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> Response {
+    if let Some(raw_id) = id.strip_suffix(".md") {
+        return anonymous_markdown_page(
+            &ctx,
+            &headers,
+            raw_id,
+            connect.map(|Extension(connect)| connect.0),
+        )
+        .await;
+    }
     let Some(actor) = auth.0.filter(is_session) else {
         return anonymous_page(
             &ctx,
@@ -164,6 +173,77 @@ async fn anonymous_page(
             let base = page_base(ctx, headers, lang, None).await;
             super::base::error_page(base, &error, status_for(&error))
         }
+    }
+}
+
+async fn anonymous_markdown_page(
+    ctx: &AppCtx,
+    headers: &HeaderMap,
+    id: &str,
+    peer: Option<SocketAddr>,
+) -> Response {
+    if let Some(response) = middleware::anonymous::check_record_access(ctx, headers, peer).await {
+        return response;
+    }
+    match ma3_app::knowledge::public_record(ctx, id).await {
+        Ok(view) => {
+            let base = ctx.config.public_base_url.as_str().trim_end_matches('/');
+            let updated = view.updated_at.format("%Y-%m-%d").to_string();
+            let tags = if view.tags.is_empty() {
+                "none".to_owned()
+            } else {
+                view.tags.join(", ")
+            };
+            let md = format!(
+                "---\n\
+title: {}\n\
+description: {}\n\
+canonical: {base}/r/{}\n\
+last-updated: {updated}\n\
+---\n\n\
+# {}\n\n\
+- **Outcome**: `{}` · **Confirmations**: {} · **Author**: {}\n\
+- **Tags**: {}\n\n\
+## Summary Excerpt\n\n\
+{}\n\n\
+> Sign in at {base}/auth/login or connect your agent via MCP at `{base}/mcp` (`ma3_get(id=\"{}\")`) to read the complete steps and verification evidence.\n",
+                view.title.replace('\n', " "),
+                view.summary_excerpt.replace('\n', " "),
+                view.id,
+                view.title,
+                view.outcome.as_str(),
+                view.confirmations,
+                view.author,
+                tags,
+                view.summary_excerpt,
+                view.id,
+            );
+            (
+                StatusCode::OK,
+                [(
+                    axum::http::header::CONTENT_TYPE,
+                    "text/markdown; charset=utf-8",
+                )],
+                md,
+            )
+                .into_response()
+        }
+        Err(AppError::NotFound) => {
+            if let Some(response) = middleware::anonymous::note_not_found(ctx, headers, peer).await
+            {
+                return response;
+            }
+            (
+                StatusCode::NOT_FOUND,
+                [(
+                    axum::http::header::CONTENT_TYPE,
+                    "text/markdown; charset=utf-8",
+                )],
+                "# 404 Not Found\n\nThis record does not exist or is not publicly published.\n",
+            )
+                .into_response()
+        }
+        Err(error) => (status_for(&error), "error").into_response(),
     }
 }
 
