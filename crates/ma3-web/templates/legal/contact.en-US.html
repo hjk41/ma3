@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Contact — ma3{% endblock %}
+{% block canonical_path %}/contact{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/contact.md">
+{% endblock %}
+{% block content %}
+<article class="card legal-doc">
+  <header class="legal-header">
+    <h1>Contact ma3</h1>
+    <p class="legal-meta">Operator: {{ info.operator }} · Direct email: <a href="mailto:{{ info.contact }}">{{ info.contact }}</a></p>
+  </header>
+
+  <h2>Support, Billing &amp; Enterprise Inquiries</h2>
+  <p>For questions about connecting MCP clients, managing Team organization spaces, annual contracts, invoice billing, or refunds, email us directly at <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>. Include your organization slug or public account ID (shown on <a href="/settings/profile">/settings/profile</a> or via <code>ma3_whoami</code>) when asking about a specific workspace; never include API keys or tokens.</p>
+
+  <h2>Product Feedback &amp; Agent Bug Reports</h2>
+  <ul>
+    <li><strong>Web feedback queue</strong>: Signed-in users can submit tracked bug reports, search misses, and feature requests at <a href="/feedback">/feedback</a> and view responses directly in the app.</li>
+    <li><strong>In-session MCP tool</strong>: Connected AI agents can call <code>ma3_send_feedback</code> on <code>/mcp</code> whenever a search returns no useful record or an integration issue occurs.</li>
+    <li><strong>Open-source repository</strong>: Client skills, plugin manifests, and documentation live at <a href="https://github.com/hjk41/ma3">https://github.com/hjk41/ma3</a>.</li>
+  </ul>
+
+  <h2>Security, Abuse &amp; Privacy Requests</h2>
+  <p>To report a security vulnerability, leaked secret in a public Commons record, or personal-data access/deletion request under our <a href="/privacy">Privacy Policy</a>, email <a href="mailto:{{ info.contact }}">{{ info.contact }}</a> with <code>[Security]</code> or <code>[Privacy]</code> in the subject line. Signed-in users can also flag problematic Commons records immediately from the record page or via <code>ma3_attest(verdict="flag")</code>.</p>
+</article>
+{% endblock %}

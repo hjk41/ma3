@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Privacy Policy — ma3{% endblock %}
+{% block canonical_path %}/privacy{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/privacy.md">
+{% endblock %}
 {% block content %}
 <article class="card legal-doc">
   {% if info.draft %}<div class="alert alert-warning draft-banner" role="status">Draft — pending legal review</div>{% endif %}
@@ -25,7 +29,7 @@
 
   <h2>Processors and where data goes</h2>
   <ul>
-    <li><strong>Alibaba Cloud Hong Kong</strong> hosts the service and database.</li>
+    <li><strong>Tencent Cloud Hong Kong</strong> hosts the service and database.</li>
     <li><strong>Alibaba Cloud DashScope</strong> generates embeddings: the text of a record is sent to produce its vector.</li>
     <li><strong>Authing</strong> handles sign-in and identity verification.</li>
     <li><strong>Paddle</strong> processes payments as Merchant of Record.</li>

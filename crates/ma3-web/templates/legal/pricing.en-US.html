@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Pricing — ma3{% endblock %}
+{% block canonical_path %}/pricing{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/pricing.md">
+{% endblock %}
 {% block content %}
 <section class="pricing" data-currency="{{ price.currency_tag }}">
   <header class="page-head pricing-header">

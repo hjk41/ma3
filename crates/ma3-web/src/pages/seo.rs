@@ -32,14 +32,24 @@ const BLOCKED_BOTS: &[&str] = &[
 ];
 
 const ALLOWED_PATHS: &[&str] = &[
-    "/", "/r/", "/pricing", "/connect", "/terms", "/privacy", "/refund",
+    "/",
+    "/r/",
+    "/docs",
+    "/pricing",
+    "/connect",
+    "/about",
+    "/contact",
+    "/terms",
+    "/privacy",
+    "/refund",
+    "/mcp",
+    "/llms.txt",
 ];
 
 const DISALLOWED_PATHS: &[&str] = &[
     "/settings",
     "/orgs",
     "/admin",
-    "/mcp",
     "/auth",
     "/oauth",
     "/search",
@@ -47,7 +57,9 @@ const DISALLOWED_PATHS: &[&str] = &[
     "/me",
 ];
 
-const STATIC_PAGES: &[&str] = &["/", "/pricing", "/connect", "/terms", "/privacy", "/refund"];
+const STATIC_PAGES: &[&str] = &[
+    "/", "/docs", "/pricing", "/connect", "/about", "/contact", "/terms", "/privacy", "/refund",
+];
 
 fn base_url(ctx: &AppCtx) -> String {
     ctx.config

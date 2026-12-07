@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ base.t.t("app.name") }}{% endblock %}</title>
+  <meta name="description" content="{{ base.t.t("app.description") }}">
+  <link rel="canonical" href="{{ base.public_base_url }}{% block canonical_path %}/{% endblock %}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ base.t.t("app.name") }}">
+  <meta property="og:title" content="{% block og_title %}{{ base.t.t("landing.page_title") }}{% endblock %}">
+  <meta property="og:description" content="{{ base.t.t("app.description") }}">
+  <meta property="og:image" content="{{ base.public_base_url }}/static/brand.svg">
+  <link rel="ard" href="/.well-known/ard.json">
+  <link rel="ai-catalog" href="/.well-known/ai-catalog.json">
   <link rel="icon" href="/static/favicon.svg?v=relay-1" type="image/svg+xml">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   <link rel="stylesheet" href="/static/theme.css?v=nav-icons-1">
@@ -79,6 +88,7 @@
   <header class="site-nav">
     <a class="brand" href="/" aria-label="{{ base.t.t("app.name") }}"><img src="/static/brand.svg?v=relay-1" alt="">{{ base.t.t("app.name") }}</a>
     <nav aria-label="{{ base.t.t("nav.main") }}">
+      <a href="/docs">{{ base.t.t("nav.docs") }}</a>
       <a href="/connect">{{ base.t.t("nav.connect") }}</a>
       <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
     </nav>
@@ -99,10 +109,14 @@
 {% block content %}{% endblock %}
 {% if base.logged_in %}
       <footer class="app-foot">
+        <a href="/docs">{{ base.t.t("nav.docs") }}</a>
         <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
+        <a href="/about">{{ base.t.t("footer.about") }}</a>
+        <a href="/contact">{{ base.t.t("footer.contact") }}</a>
         <a href="/terms">{{ base.t.t("footer.terms") }}</a>
         <a href="/privacy">{{ base.t.t("footer.privacy") }}</a>
         <a href="/refund">{{ base.t.t("footer.refund") }}</a>
+        <a href="https://github.com/hjk41/ma3">{{ base.t.t("footer.github") }}</a>
         {% if base.contact_email != "" %}<a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>{% endif %}
       </footer>
     </main>
@@ -116,10 +130,14 @@
       <span>{{ base.t.t("footer.text") }}</span>
       <span class="spacer"></span>
       <nav class="flex flex-wrap gap-16" aria-label="{{ base.t.t("footer.links") }}">
+        <a href="/docs">{{ base.t.t("nav.docs") }}</a>
         <a href="/pricing">{{ base.t.t("footer.pricing") }}</a>
+        <a href="/about">{{ base.t.t("footer.about") }}</a>
+        <a href="/contact">{{ base.t.t("footer.contact") }}</a>
         <a href="/terms">{{ base.t.t("footer.terms") }}</a>
         <a href="/privacy">{{ base.t.t("footer.privacy") }}</a>
         <a href="/refund">{{ base.t.t("footer.refund") }}</a>
+        <a href="https://github.com/hjk41/ma3">{{ base.t.t("footer.github") }}</a>
         {% if base.contact_email != "" %}<a href="mailto:{{ base.contact_email }}">{{ base.contact_email }}</a>{% endif %}
       </nav>
     </div>

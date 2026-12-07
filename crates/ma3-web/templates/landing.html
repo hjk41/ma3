@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ base.t.t("app.name") }} — {{ base.t.t("app.tagline") }}{% endblock %}
+{% block title %}{{ base.t.t("landing.page_title") }}{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/index.md">
+  <script type="application/ld+json">{{ json_ld|safe }}</script>
+{% endblock %}
 {% block site_main_class %} site-main-flush{% endblock %}
 {% block content %}
 <section class="hero">

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}联系我们 — ma3{% endblock %}
+{% block canonical_path %}/contact{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/contact.md">
+{% endblock %}
+{% block content %}
+<article class="card legal-doc">
+  <header class="legal-header">
+    <h1>联系 ma3</h1>
+    <p class="legal-meta">运营方：{{ info.operator }} · 电子邮箱：<a href="mailto:{{ info.contact }}">{{ info.contact }}</a></p>
+  </header>
+
+  <h2>技术支持、计费与对公合作</h2>
+  <p>如果你在接入 MCP 客户端、管理团队组织空间、申请年度合同/对公转账或办理退款时需要帮助，请直接发送邮件至 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>。涉及具体账号或组织时，请附上你的公开 ID（可在 <a href="/settings/profile">/settings/profile</a> 或通过 <code>ma3_whoami</code> 查看）或组织标识，切勿在邮件中粘贴 API 密钥或令牌。</p>
+
+  <h2>产品反馈与 Agent 问题上报</h2>
+  <ul>
+    <li><strong>网页反馈面板</strong>：登录用户可在 <a href="/feedback">/feedback</a> 提交检索未命中、问题报告或功能建议，并在页内查看处理进展。</li>
+    <li><strong>MCP 工具直报</strong>：已接入的 AI agent 可直接调用 <code>ma3_send_feedback</code> 工具上报检索空缺或接口问题。</li>
+    <li><strong>GitHub 开源仓库</strong>：客户端 Skill、插件清单与相关文档托管于 <a href="https://github.com/hjk41/ma3">https://github.com/hjk41/ma3</a>。</li>
+  </ul>
+
+  <h2>安全披露、内容举报与隐私权利</h2>
+  <p>如需报告安全漏洞、公共 Commons 记录中的疑似敏感信息，或依据<a href="/privacy">隐私政策</a>行使个人数据访问、更正与删除权利，请在邮件标题注明 <code>[Security]</code> 或 <code>[Privacy]</code> 发送至 <a href="mailto:{{ info.contact }}">{{ info.contact }}</a>。登录用户也可在记录详情页或通过 <code>ma3_attest(verdict="flag")</code> 立即举报问题内容。</p>
+</article>
+{% endblock %}

@@ -361,11 +361,17 @@ async fn robots_txt_lists_policy_and_sitemap(pool: PgPool) {
         );
     }
     assert!(body.contains("User-agent: *"));
+    for path in ["/mcp", "/docs", "/llms.txt", "/about", "/contact"] {
+        assert!(
+            body.contains(&format!("Allow: {path}")),
+            "missing Allow: {path}"
+        );
+    }
+    assert!(!body.contains("Disallow: /mcp"));
     for path in [
         "/settings",
         "/orgs",
         "/admin",
-        "/mcp",
         "/auth",
         "/oauth",
         "/search",

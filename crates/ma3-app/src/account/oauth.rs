@@ -69,9 +69,14 @@ pub async fn find_or_create_grant(
     client_name: Option<&str>,
     scope: &str,
 ) -> AppResult<GrantRow> {
-    if let Some(grant) = oauth::find_grant_for_user_client(&ctx.pool, user_id, client_id).await?
+    if let Some(mut grant) =
+        oauth::find_grant_for_user_client(&ctx.pool, user_id, client_id).await?
         && grant.revoked_at.is_none()
     {
+        if grant.scope != scope {
+            oauth::set_grant_scope(&ctx.pool, &grant.id, scope).await?;
+            grant.scope = scope.to_owned();
+        }
         return Ok(grant);
     }
     let default_space_id = spaces::default_credential_space_id(ctx, user_id).await?;
@@ -305,13 +310,21 @@ pub async fn authenticate_oauth(ctx: &AppCtx, token: &str) -> AppResult<Option<R
         return Ok(None);
     };
     oauth::touch_grant(&ctx.pool, &row.grant_id, now).await?;
+    let has_write = row
+        .grant_scope
+        .split_whitespace()
+        .any(|token| matches!(token, "ma3" | "ma3:write"));
+    let restriction = (!has_write).then_some(ma3_core::policy::Restriction {
+        read_only: true,
+        spaces: None,
+    });
     let mut actor = super::build_actor(
         ctx,
         &user,
         Credential::OAuth {
             grant_id: row.grant_id,
         },
-        None,
+        restriction,
     );
     actor.default_space_id = row.grant_default_space_id;
     Ok(Some(actor))

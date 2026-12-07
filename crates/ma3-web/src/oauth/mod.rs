@@ -103,13 +103,18 @@ pub fn router() -> Router<AppCtx> {
         .route("/oauth/revoke", post(token::revoke))
 }
 
+/// Granular and full-access OAuth scopes offered on the MCP resource.
+pub const SUPPORTED_SCOPES: &[&str] = &["ma3:read", "ma3:write", "ma3"];
+
 async fn protected_resource(State(ctx): State<AppCtx>) -> Json<Value> {
     let base = base(&ctx);
     Json(json!({
         "resource": format!("{base}/mcp"),
         "authorization_servers": [base],
         "bearer_methods_supported": ["header"],
+        "scopes_supported": SUPPORTED_SCOPES,
         "resource_name": "ma3",
+        "resource_documentation": format!("{base}/docs"),
     }))
 }
 
@@ -121,11 +126,12 @@ async fn authorization_server(State(ctx): State<AppCtx>) -> Json<Value> {
         "token_endpoint": format!("{base}/oauth/token"),
         "registration_endpoint": format!("{base}/oauth/register"),
         "revocation_endpoint": format!("{base}/oauth/revoke"),
+        "service_documentation": format!("{base}/docs"),
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
-        "scopes_supported": ["ma3"],
+        "scopes_supported": SUPPORTED_SCOPES,
         "authorization_response_iss_parameter_supported": true,
         "client_id_metadata_document_supported": true,
     }))

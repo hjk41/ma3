@@ -33,6 +33,7 @@ struct ToolDef {
     description: &'static str,
     input_schema: Value,
     output_schema: Value,
+    annotations: Value,
 }
 
 static TOOLS: LazyLock<Vec<ToolDef>> = LazyLock::new(|| {
@@ -42,42 +43,91 @@ static TOOLS: LazyLock<Vec<ToolDef>> = LazyLock::new(|| {
             description: SEARCH_DESCRIPTION,
             input_schema: input_schema::<SearchParams>(),
             output_schema: output_schema::<SearchResponse>(),
+            annotations: json!({
+                "title": "Search verified solutions",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_get",
             description: GET_DESCRIPTION,
             input_schema: input_schema::<GetParams>(),
             output_schema: output_schema::<RecordView>(),
+            annotations: json!({
+                "title": "Get solution record",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_write",
             description: WRITE_DESCRIPTION,
             input_schema: input_schema::<WriteParams>(),
             output_schema: output_schema::<WriteResult>(),
+            annotations: json!({
+                "title": "Write verified solution",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_attest",
             description: ATTEST_DESCRIPTION,
             input_schema: input_schema::<AttestParams>(),
             output_schema: output_schema::<knowledge::AttestResult>(),
+            annotations: json!({
+                "title": "Attest or flag record",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_manage",
             description: MANAGE_DESCRIPTION,
             input_schema: input_schema::<ManageParams>(),
             output_schema: output_schema::<knowledge::ManageResult>(),
+            annotations: json!({
+                "title": "Manage own record",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_whoami",
             description: WHOAMI_DESCRIPTION,
             input_schema: input_schema::<WhoamiParams>(),
             output_schema: output_schema::<WhoamiResponse>(),
+            annotations: json!({
+                "title": "Account and quota status",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+            }),
         },
         ToolDef {
             name: "ma3_send_feedback",
             description: SEND_FEEDBACK_DESCRIPTION,
             input_schema: input_schema::<FeedbackRequest>(),
             output_schema: output_schema::<FeedbackResult>(),
+            annotations: json!({
+                "title": "Send product feedback",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+            }),
         },
     ]
 });
@@ -137,6 +187,7 @@ pub fn list() -> Value {
                 "description": tool.description,
                 "inputSchema": tool.input_schema,
                 "outputSchema": tool.output_schema,
+                "annotations": tool.annotations,
             })
         })
         .collect();

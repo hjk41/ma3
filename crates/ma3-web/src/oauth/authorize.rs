@@ -95,14 +95,24 @@ async fn validate(ctx: &AppCtx, params: &AuthorizeParams) -> Result<Validated, R
         ));
     }
 
+    let scope = match params.scope.as_deref().map(str::trim) {
+        None | Some("") => "ma3".to_owned(),
+        Some(raw) => {
+            let tokens: Vec<&str> = raw.split_whitespace().collect();
+            if tokens
+                .iter()
+                .any(|token| !super::SUPPORTED_SCOPES.contains(token))
+            {
+                return Err(redirect_error(&params.redirect_uri, state, "invalid_scope"));
+            }
+            tokens.join(" ")
+        }
+    };
+
     Ok(Validated {
         client,
         resource: params.resource.clone().unwrap_or(expected_resource),
-        scope: params
-            .scope
-            .clone()
-            .filter(|scope| !scope.trim().is_empty())
-            .unwrap_or_else(|| "ma3".to_owned()),
+        scope,
     })
 }
 

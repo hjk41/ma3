@@ -164,6 +164,109 @@ struct RefundZh {
     info: LegalInfo,
 }
 
+#[derive(Template)]
+#[template(path = "legal/docs.en-US.html")]
+struct DocsEn {
+    base: PageBase,
+    base_url: String,
+    endpoint: String,
+}
+
+#[derive(Template)]
+#[template(path = "legal/docs.zh-CN.html")]
+struct DocsZh {
+    base: PageBase,
+    base_url: String,
+    endpoint: String,
+}
+
+#[derive(Template)]
+#[template(path = "legal/about.en-US.html")]
+struct AboutEn {
+    base: PageBase,
+    info: LegalInfo,
+}
+
+#[derive(Template)]
+#[template(path = "legal/about.zh-CN.html")]
+struct AboutZh {
+    base: PageBase,
+    info: LegalInfo,
+}
+
+#[derive(Template)]
+#[template(path = "legal/contact.en-US.html")]
+struct ContactEn {
+    base: PageBase,
+    info: LegalInfo,
+}
+
+#[derive(Template)]
+#[template(path = "legal/contact.zh-CN.html")]
+struct ContactZh {
+    base: PageBase,
+    info: LegalInfo,
+}
+
+/// `GET /docs`.
+pub async fn docs(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+) -> Response {
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
+    let base_url = ctx
+        .config
+        .public_base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
+    let endpoint = format!("{base_url}/mcp");
+    match base.t.locale() {
+        Locale::ZhCn => render(&DocsZh {
+            base,
+            base_url,
+            endpoint,
+        }),
+        Locale::EnUs => render(&DocsEn {
+            base,
+            base_url,
+            endpoint,
+        }),
+    }
+}
+
+/// `GET /about`.
+pub async fn about(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+) -> Response {
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
+    let info = legal_info(&ctx);
+    match base.t.locale() {
+        Locale::ZhCn => render(&AboutZh { base, info }),
+        Locale::EnUs => render(&AboutEn { base, info }),
+    }
+}
+
+/// `GET /contact`.
+pub async fn contact(
+    State(ctx): State<AppCtx>,
+    headers: HeaderMap,
+    Query(query): Query<LangQuery>,
+    auth: AuthContext,
+) -> Response {
+    let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
+    let info = legal_info(&ctx);
+    match base.t.locale() {
+        Locale::ZhCn => render(&ContactZh { base, info }),
+        Locale::EnUs => render(&ContactEn { base, info }),
+    }
+}
+
 /// `GET /pricing`.
 pub async fn pricing(
     State(ctx): State<AppCtx>,

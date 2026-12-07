@@ -36,13 +36,13 @@ impl Locale {
         }
     }
 
-    /// Best match from an `Accept-Language` header (defaults to `zh-CN`).
+    /// Best match from an `Accept-Language` header (defaults to `en-US` when absent or unmatched).
     pub fn from_accept_language(headers: &HeaderMap) -> Self {
         let Some(value) = headers
             .get(axum::http::header::ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok())
         else {
-            return Locale::ZhCn;
+            return Locale::EnUs;
         };
         for part in value.split(',') {
             let tag = part.split(';').next().unwrap_or_default().trim();
@@ -50,7 +50,7 @@ impl Locale {
                 return locale;
             }
         }
-        Locale::ZhCn
+        Locale::EnUs
     }
 
     /// The locale reached by the header language switch.
@@ -160,7 +160,13 @@ mod tests {
     #[test]
     fn parses_accept_language() {
         let mut headers = HeaderMap::new();
+        assert_eq!(Locale::from_accept_language(&headers), Locale::EnUs);
         headers.insert("accept-language", "fr-FR, en-US;q=0.9".parse().unwrap());
         assert_eq!(Locale::from_accept_language(&headers), Locale::EnUs);
+        headers.insert(
+            "accept-language",
+            "zh-CN,zh;q=0.9,en;q=0.8".parse().unwrap(),
+        );
+        assert_eq!(Locale::from_accept_language(&headers), Locale::ZhCn);
     }
 }

@@ -48,6 +48,7 @@ pub struct TokenWithGrant {
     pub created_at: DateTime<Utc>,
     pub user_id: String,
     pub client_id: String,
+    pub grant_scope: String,
     pub grant_default_space_id: Option<String>,
     pub grant_revoked_at: Option<DateTime<Utc>>,
 }
@@ -79,6 +80,16 @@ pub async fn insert_grant(
         .bind(now)
         .fetch_one(pool)
         .await
+}
+
+/// Update the granted scope when a user re-authorizes a client.
+pub async fn set_grant_scope(pool: &PgPool, grant_id: &str, scope: &str) -> Result<()> {
+    sqlx::query("UPDATE oauth_grants SET scope = $2 WHERE id = $1")
+        .bind(grant_id)
+        .bind(scope)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Set the grant's default write space.
@@ -269,6 +280,7 @@ pub async fn find_token_with_grant(
         r#"
         SELECT t.token_hash, t.grant_id, t.kind, t.resource, t.expires_at, t.rotated_at,
                t.created_at, g.user_id, g.client_id,
+               g.scope AS grant_scope,
                g.default_space_id AS grant_default_space_id,
                g.revoked_at AS grant_revoked_at
         FROM oauth_tokens t

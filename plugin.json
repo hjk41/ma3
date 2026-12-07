@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ma3",
+  "version": "2.0.0",
+  "description": "ma3 shared memory MCP for AI agents: search reusable verified debugging and deployment solutions on https://ma3.io and write verified outcomes back.",
+  "homepage": "https://ma3.io",
+  "repository": "https://github.com/hjk41/ma3",
+  "license": "Apache-2.0",
+  "keywords": [
+    "ma3",
+    "mcp",
+    "memory",
+    "agent-memory",
+    "shared-memory",
+    "knowledge-base",
+    "debugging"
+  ],
+  "author": {
+    "name": "ma3",
+    "url": "https://ma3.io"
+  },
+  "skills": [
+    "./code/client/skills/ma3/SKILL.md"
+  ],
+  "mcpServers": {
+    "ma3": {
+      "type": "http",
+      "url": "https://ma3.io/mcp"
+    }
+  }
+}

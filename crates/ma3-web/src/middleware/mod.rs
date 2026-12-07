@@ -152,12 +152,62 @@ fn retry_after_secs(now: chrono::DateTime<chrono::Utc>) -> u64 {
     u64::from(seconds.max(1))
 }
 
+fn is_stateless_public_get(method: &Method, path: &str, headers: &HeaderMap) -> bool {
+    if !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return false;
+    }
+    if path.starts_with("/static/")
+        || matches!(
+            path,
+            "/robots.txt"
+                | "/sitemap.xml"
+                | "/llms.txt"
+                | "/llms-full.txt"
+                | "/docs/llms.txt"
+                | "/mcp/server-card"
+                | "/connect/skill.md"
+        )
+        || path.starts_with("/sitemap-")
+        || path.ends_with(".md")
+    {
+        return true;
+    }
+    let has_credentials = headers.contains_key(AUTHORIZATION)
+        || cookies::read(headers, account::SESSION_COOKIE_NAME).is_some();
+    !has_credentials
+        && matches!(
+            path,
+            "/" | "/docs"
+                | "/connect"
+                | "/pricing"
+                | "/about"
+                | "/contact"
+                | "/terms"
+                | "/privacy"
+                | "/refund"
+        )
+}
+
+fn attach_ratelimit_headers(response: &mut Response, limit: u32, remaining: u32, reset_secs: u64) {
+    let headers = response.headers_mut();
+    if let Ok(val) = axum::http::HeaderValue::from_str(&limit.to_string()) {
+        headers.insert("ratelimit-limit", val);
+    }
+    if let Ok(val) = axum::http::HeaderValue::from_str(&remaining.to_string()) {
+        headers.insert("ratelimit-remaining", val);
+    }
+    if let Ok(val) = axum::http::HeaderValue::from_str(&reset_secs.to_string()) {
+        headers.insert("ratelimit-reset", val);
+    }
+}
+
 /// Per-user / per-IP minute-window rate limiting.
 pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     if matches!(path, "/healthz" | "/readyz" | "/metrics")
         || path.starts_with("/.well-known/")
         || path.starts_with("/webhooks/")
+        || is_stateless_public_get(req.method(), path, req.headers())
     {
         return next.run(req).await;
     }
@@ -190,20 +240,24 @@ pub async fn rate_limit(State(ctx): State<AppCtx>, req: Request, next: Next) -> 
         }
     };
 
+    let retry = retry_after_secs(now);
     if count as u64 > u64::from(limit) {
         ma3_app::metrics::rate_limited(match &actor {
             Some(_) => "user",
             None => "ip",
         });
-        let retry = retry_after_secs(now);
         let mut response = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
         if let Ok(value) = axum::http::HeaderValue::from_str(&retry.to_string()) {
             response.headers_mut().insert("retry-after", value);
         }
+        attach_ratelimit_headers(&mut response, limit, 0, retry);
         return response;
     }
 
-    next.run(req).await
+    let remaining = limit.saturating_sub(u32::try_from(count.max(0)).unwrap_or(limit));
+    let mut response = next.run(req).await;
+    attach_ratelimit_headers(&mut response, limit, remaining, retry);
+    response
 }
 
 fn client_ip(req: &Request) -> String {

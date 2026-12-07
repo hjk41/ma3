@@ -26,6 +26,7 @@ pub struct PageBase {
     pub banned: bool,
     pub orgs: Vec<OrgNav>,
     pub contact_email: String,
+    pub public_base_url: String,
     /// One-time notice rendered as a banner, if any.
     pub notice: String,
     /// Whether the public Commons space exists on this deployment.
@@ -45,6 +46,7 @@ impl PageBase {
             banned: false,
             orgs: Vec::new(),
             contact_email: String::new(),
+            public_base_url: "http://localhost:8000".to_owned(),
             notice: String::new(),
             commons_enabled: true,
         }
@@ -113,6 +115,12 @@ pub async fn page_base(
     let locale = resolve_locale(ctx, headers, lang, actor).await;
     let mut base = PageBase::anonymous(locale);
     base.contact_email = ctx.config.contact_email.clone();
+    base.public_base_url = ctx
+        .config
+        .public_base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
     base.commons_enabled = ctx.config.commons_enabled;
     let Some(actor) = actor.filter(|actor| is_session(actor)) else {
         return base;

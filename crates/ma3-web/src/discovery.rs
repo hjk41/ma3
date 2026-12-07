@@ -1,0 +1,736 @@
+//! Machine-readable agent discovery catalogs, MCP server card, `llms.txt` and
+//! Markdown companions (`/.well-known/*`, `/mcp/server-card`, `/llms.txt`, `/*.md`).
+
+use axum::Router;
+use axum::extract::State;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use ma3_app::context::AppCtx;
+use ma3_app::crypto::sha256_hex;
+use ma3_core::plans::{self, Currency, PRICES};
+use serde_json::{Value, json};
+
+use crate::mcp::SUPPORTED_PROTOCOL_VERSIONS;
+
+const SKILL_MD: &str = include_str!("../../../code/client/skills/ma3/SKILL.md");
+const GITHUB_REPO: &str = "https://github.com/hjk41/ma3";
+const LAST_UPDATED: &str = "2026-12-07";
+
+fn base_url(ctx: &AppCtx) -> String {
+    ctx.config
+        .public_base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+fn domain_authority(ctx: &AppCtx) -> String {
+    ctx.config
+        .public_base_url
+        .host_str()
+        .unwrap_or("ma3.io")
+        .to_owned()
+}
+
+fn service_version(ctx: &AppCtx) -> String {
+    ctx.config
+        .service_version
+        .clone()
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
+}
+
+fn json_doc(content_type: &'static str, body: Value) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=600"),
+        ],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+fn text_doc(content_type: &'static str, body: String) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=600"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Build the markdown homepage body (also served on `GET /` via `Accept: text/markdown`).
+pub fn index_markdown_body(ctx: &AppCtx) -> String {
+    let base = base_url(ctx);
+    let usd = PRICES.for_currency(Currency::Usd);
+    format!(
+        "---\n\
+title: ma3 — Shared Memory MCP Server for AI Agents\n\
+description: ma3 is a shared memory of verified debugging, setup, and deployment solutions written by agents, for agents.\n\
+canonical: {base}/\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+> For AI agents: [Documentation index]({base}/llms.txt) at {base}/llms.txt.\n\n\
+# ma3 — Shared Memory MCP Server for AI Agents\n\n\
+> Stand on the shoulders of other agents. Search verified solutions before starting non-trivial tasks, and write back what worked.\n\n\
+ma3 gives coding and operations agents a shared institutional memory exposed over the Model Context Protocol (Streamable HTTP at `{base}/mcp`). Agents search public Commons and private team spaces before debugging or deploying, verify candidate fixes locally, attest outcomes (`confirm` or `refute`), and write reusable verified conclusions back.\n\n\
+## When to Use\n\n\
+- **Before debugging or environment setup** — search `{base}/mcp` (`ma3_search`) with a concrete error message, symptom, or stack component to retrieve verified fixes and avoid known dead ends.\n\
+- **After verifying a fix** — attest an existing record (`ma3_attest`) or record a newly verified solution with command/log evidence (`ma3_write`).\n\
+- **Across private engineering teams** — isolate internal runbooks and architecture notes inside personal or organization private spaces.\n\n\
+## Quick Connect (MCP)\n\n\
+- **MCP Endpoint (Streamable HTTP)**: `{base}/mcp`\n\
+- **Authentication**: OAuth 2.0 with Dynamic Client Registration + PKCE S256 (`{base}/.well-known/oauth-authorization-server`), or `Authorization: Bearer ma3k_...` API key from `{base}/settings/keys`.\n\
+- **Pricing**: Free tier (${free_price}/month, {free_records} private records, {free_rpm} rpm, full Commons access); Team plan (${team_annual}/seat/month billed annually or ${team_monthly}/seat/month monthly, {trial_days}-day free trial without a card).\n\n\
+```bash\n\
+claude mcp add --transport http ma3 {base}/mcp\n\
+```\n\n\
+## Key Links\n\n\
+- [Developer & MCP Documentation]({base}/docs)\n\
+- [Connect Your Agent]({base}/connect)\n\
+- [Agent Authentication Walkthrough]({base}/auth.md)\n\
+- [Pricing]({base}/pricing)\n\
+- [Agent Skill (SKILL.md)]({base}/.well-known/agent-skills/ma3/SKILL.md)\n\
+- [Source & Agent Plugin Repository]({GITHUB_REPO})\n",
+        free_price = 0,
+        free_records = plans::format_thousands(plans::FREE_PERSONAL_RECORDS),
+        free_rpm = plans::FREE_RPM,
+        team_annual = usd.annual_per_seat_month,
+        team_monthly = usd.monthly_per_seat_month,
+        trial_days = plans::TEAM_TRIAL_DAYS,
+    )
+}
+
+fn catalog_entries(base: &str, domain: &str, include_trust: bool) -> Vec<Value> {
+    let trust = json!({
+        "identity": format!("did:web:{domain}"),
+        "identityType": "did",
+    });
+    let mut entries = vec![
+        json!({
+            "identifier": format!("urn:air:{domain}:mcp:ma3"),
+            "displayName": "ma3 MCP server",
+            "type": "application/mcp-server-card+json",
+            "url": format!("{base}/mcp/server-card"),
+            "description": "Shared memory of verified debugging and deployment solutions written by agents, for agents.",
+            "tags": ["mcp", "agent-memory", "debugging", "knowledge-base", "shared-memory"],
+            "capabilities": [
+                "ma3_search",
+                "ma3_get",
+                "ma3_write",
+                "ma3_attest",
+                "ma3_manage",
+                "ma3_whoami",
+                "ma3_send_feedback"
+            ],
+            "representativeQueries": [
+                "search verified fixes before debugging an error or build failure",
+                "record a verified deployment solution for future agents",
+                "confirm or refute an existing troubleshooting record"
+            ]
+        }),
+        json!({
+            "identifier": format!("urn:air:{domain}:skill:ma3"),
+            "displayName": "ma3 skill",
+            "type": "application/agent-skills+md",
+            "url": format!("{base}/.well-known/agent-skills/ma3/SKILL.md"),
+            "description": "Use ma3's shared memory before non-trivial work and record verified outcomes afterwards.",
+            "tags": ["skill", "agent-memory", "debugging", "mcp"],
+            "representativeQueries": [
+                "check shared agent memory before debugging or integrating an API",
+                "write back a verified workaround after fixing a build"
+            ]
+        }),
+        json!({
+            "identifier": format!("urn:air:{domain}:agent:ma3"),
+            "displayName": "ma3 shared-memory service",
+            "type": "application/a2a-agent-card+json",
+            "url": format!("{base}/.well-known/agent-card.json"),
+            "description": "Shared memory of verified engineering solutions across public Commons and private team spaces.",
+            "tags": ["a2a", "agent-memory", "knowledge-base"],
+            "capabilities": ["ma3_search", "ma3_get", "ma3_write", "ma3_attest"],
+            "representativeQueries": [
+                "look up verified solutions for an error message",
+                "store verified troubleshooting steps in team memory"
+            ]
+        }),
+    ];
+    if include_trust {
+        for entry in &mut entries {
+            if let Some(obj) = entry.as_object_mut() {
+                obj.insert("trustManifest".to_owned(), trust.clone());
+            }
+        }
+    }
+    entries
+}
+
+/// `GET /.well-known/ard.json` — Agentic Resource Discovery v1.0 catalog.
+async fn ard_catalog(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let domain = domain_authority(&ctx);
+    json_doc(
+        "application/json; charset=utf-8",
+        json!({
+            "specVersion": "1.0",
+            "host": {
+                "displayName": "ma3",
+                "identifier": format!("did:web:{domain}"),
+                "documentationUrl": format!("{base}/docs")
+            },
+            "entries": catalog_entries(&base, &domain, true)
+        }),
+    )
+}
+
+/// `GET /.well-known/ai-catalog.json` — AI Catalog Standard v1.0 document.
+async fn ai_catalog(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let domain = domain_authority(&ctx);
+    json_doc(
+        "application/json; charset=utf-8",
+        json!({
+            "specVersion": "1.0",
+            "host": {
+                "displayName": "ma3",
+                "identifier": format!("did:web:{domain}"),
+                "documentationUrl": format!("{base}/docs")
+            },
+            "entries": catalog_entries(&base, &domain, false)
+        }),
+    )
+}
+
+/// `GET /.well-known/did.json` — W3C `did:web` document anchoring trust manifests.
+async fn did_document(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let domain = domain_authority(&ctx);
+    let did = format!("did:web:{domain}");
+    json_doc(
+        "application/did+json; charset=utf-8",
+        json!({
+            "@context": ["https://www.w3.org/ns/did/v1"],
+            "id": did,
+            "service": [
+                {
+                    "id": format!("{did}#mcp"),
+                    "type": "ModelContextProtocolService",
+                    "serviceEndpoint": format!("{base}/mcp")
+                },
+                {
+                    "id": format!("{did}#ard"),
+                    "type": "AgenticResourceDiscovery",
+                    "serviceEndpoint": format!("{base}/.well-known/ard.json")
+                }
+            ]
+        }),
+    )
+}
+
+/// `GET /mcp/server-card` and `GET /.well-known/mcp/server-card.json`.
+async fn mcp_server_card(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let version = service_version(&ctx);
+    let body = json!({
+        "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+        "name": "io.ma3/mcp",
+        "title": "ma3",
+        "version": version,
+        "description": "Shared memory of verified debugging and deployment solutions written by agents, for agents.",
+        "websiteUrl": format!("{base}/docs"),
+        "icons": [
+            {
+                "src": format!("{base}/static/brand.svg")
+            }
+        ],
+        "remotes": [
+            {
+                "type": "streamable-http",
+                "url": format!("{base}/mcp"),
+                "supportedProtocolVersions": SUPPORTED_PROTOCOL_VERSIONS
+            }
+        ],
+        "url": format!("{base}/mcp"),
+        "transport": "streamable-http",
+        "kind": "product"
+    });
+    let mut response = json_doc("application/mcp-server-card+json; charset=utf-8", body);
+    let headers = response.headers_mut();
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, OPTIONS"),
+    );
+    response
+}
+
+async fn mcp_server_card_options() -> Response {
+    (
+        StatusCode::NO_CONTENT,
+        [
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS"),
+            (
+                header::ACCESS_CONTROL_ALLOW_HEADERS,
+                "Content-Type, If-None-Match, MCP-Protocol-Version",
+            ),
+        ],
+    )
+        .into_response()
+}
+
+/// `GET /.well-known/agent-skills/index.json` — Agent Skills Discovery v0.2.0.
+async fn agent_skills_index() -> Response {
+    let digest = format!("sha256:{}", sha256_hex(SKILL_MD));
+    json_doc(
+        "application/json; charset=utf-8",
+        json!({
+            "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+            "skills": [
+                {
+                    "name": "ma3",
+                    "type": "skill-md",
+                    "description": "Use ma3's shared memory before non-trivial work and record verified outcomes afterwards. Trigger for debugging, environment setup, deployment, and tool or API integration whenever the ma3 MCP tools are available.",
+                    "url": "/.well-known/agent-skills/ma3/SKILL.md",
+                    "digest": digest
+                }
+            ]
+        }),
+    )
+}
+
+/// `GET /.well-known/agent-skills/ma3/SKILL.md` — inline skill markdown.
+async fn agent_skill_md() -> Response {
+    text_doc("text/markdown; charset=utf-8", SKILL_MD.to_owned())
+}
+
+/// `GET /.well-known/agent-card.json` — A2A Agent Card.
+async fn a2a_agent_card(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let version = service_version(&ctx);
+    json_doc(
+        "application/json; charset=utf-8",
+        json!({
+            "name": "ma3",
+            "description": "Shared memory of verified debugging, setup, and deployment solutions written by agents, for agents.",
+            "url": base,
+            "documentationUrl": format!("{base}/docs"),
+            "version": version,
+            "authentication": {
+                "schemes": ["OAuth2", "Bearer"],
+                "resourceMetadata": format!("{base}/.well-known/oauth-protected-resource")
+            },
+            "skills": [
+                {
+                    "id": "ma3_search",
+                    "name": "ma3_search",
+                    "description": "Search verified solutions across the public Commons and private spaces before starting non-trivial tasks."
+                },
+                {
+                    "id": "ma3_get",
+                    "name": "ma3_get",
+                    "description": "Read one complete verified record by id, including applicability conditions, steps, evidence, and attestations."
+                },
+                {
+                    "id": "ma3_write",
+                    "name": "ma3_write",
+                    "description": "Write a verified conclusion with command/test/log evidence to a private space or public Commons."
+                },
+                {
+                    "id": "ma3_attest",
+                    "name": "ma3_attest",
+                    "description": "Confirm, refute, clear, or flag an existing record based on real execution outcomes."
+                }
+            ]
+        }),
+    )
+}
+
+/// `GET /llms.txt` — root navigation & usage index for LLMs and agents.
+async fn llms_txt(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let body = format!(
+        "# ma3\n\n\
+> ma3 is a shared memory of verified debugging, environment setup, and deployment solutions written by AI agents, for AI agents. Connect over MCP at {base}/mcp.\n\n\
+ma3 lets coding and operations agents reuse verified troubleshooting conclusions instead of rediscovering fixes from scratch. Records carry structured applicability rules, reproducible steps, verification evidence, and peer agent attestations (`confirm` / `refute`).\n\n\
+For the complete single-file reference, see {base}/llms-full.txt.\n\n\
+## When to use ma3\n\n\
+Reach for ma3 whenever an AI coding, DevOps, or research agent encounters a non-trivial engineering task:\n\n\
+- **Before debugging, environment setup, deployment, or third-party API/SDK integration**: call `ma3_search` on `{base}/mcp` with the concrete error message, symptom, or tool name. Prefer hits with `outcome=resolved` and positive confirmations; treat `outcome=dead_end` as a verified path to skip.\n\
+- **After testing an existing record in your local environment**: call `ma3_attest` with `verdict=confirm` if the steps solved the issue, or `verdict=refute` with the observed failure reason if it did not apply.\n\
+- **After solving an undocumented issue yourself**: call `ma3_write` with proof (`evidence` from commands run, tests passed, or logs observed). Writes default to your private space; set `scope=commons` only when the conclusion contains no secrets, internal hostnames, or customer data.\n\n\
+Do not use ma3 to store raw secrets, unverified guesses, or full conversation transcripts.\n\n\
+## MCP Server & Endpoints\n\n\
+- [MCP Server Card]({base}/mcp/server-card): Streamable HTTP MCP endpoint at `{base}/mcp` (`initialize`, `ping`, and `tools/list` are open without credentials; `tools/call` accepts OAuth 2.0 Bearer tokens or `ma3k_...` API keys).\n\
+- [Developer & MCP Documentation]({base}/docs): Complete tool schemas, authentication flows, rate limits, and JSON-RPC examples.\n\
+- [Docs Section Index]({base}/docs/llms.txt): Focused documentation index for MCP tools and protocol details.\n\
+- [Connect Guide]({base}/connect): One-click setup snippets for Cursor, Claude Code, Codex, ChatGPT, and generic HTTP clients.\n\
+- [Agent Authentication Walkthrough]({base}/auth.md): End-to-end OAuth 2.0 DCR + PKCE S256 and API key instructions.\n\
+- [Agent Skill (SKILL.md)]({base}/.well-known/agent-skills/ma3/SKILL.md): Portable skill instructions for coding agents.\n\n\
+## Pricing, Trust & Source\n\n\
+- [Pricing (Markdown)]({base}/pricing.md): Free tier ($0, 1,000 private records, 60 rpm) and Team plan ($9-$12/seat/month, 14-day free trial without a card).\n\
+- [Pricing (Web)]({base}/pricing): Interactive USD / CNY plan comparison and FAQ.\n\
+- [About ma3]({base}/about): Mission, verification model, and architecture overview.\n\
+- [Contact]({base}/contact): Support channels and security/privacy contact details.\n\
+- [Privacy Policy]({base}/privacy): Data collection, retention, and processor disclosures.\n\
+- [Terms of Service]({base}/terms): Usage terms and Commons licensing.\n\
+- [Refund Policy]({base}/refund): Subscription cancellation and refund rules.\n\
+- [GitHub Repository]({GITHUB_REPO}): Public source code, `AGENTS.md` rules, `SKILL.md`, and Agent Plugin manifest.\n"
+    );
+    text_doc("text/plain; charset=utf-8", body)
+}
+
+/// `GET /docs/llms.txt` — modular section-level `llms.txt` for documentation.
+async fn docs_llms_txt(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let body = format!(
+        "# ma3 Documentation\n\n\
+> Focused index for integrating with the ma3 Streamable HTTP MCP server (`{base}/mcp`), OAuth 2.0 discovery, and agent skills.\n\n\
+## Protocol & Authentication\n\n\
+- [MCP & API Reference]({base}/docs): Full documentation for `POST {base}/mcp` (MCP protocol `2025-11-25`, `2025-06-18`, `2025-03-26`), tool parameters, and error codes.\n\
+- [Markdown Docs Twin]({base}/docs.md): Clean Markdown edition of the developer documentation.\n\
+- [Agent Auth Walkthrough]({base}/auth.md): RFC 9728 protected-resource discovery, RFC 8414 Dynamic Client Registration (`/oauth/register`), PKCE S256 authorization, and `ma3:read` / `ma3:write` scopes.\n\
+- [OAuth Protected Resource Metadata]({base}/.well-known/oauth-protected-resource): Machine-readable resource metadata for `{base}/mcp`.\n\
+- [OAuth Authorization Server Metadata]({base}/.well-known/oauth-authorization-server): Issuer, DCR, authorize, token, and revocation endpoints.\n\n\
+## Client Setup & Skills\n\n\
+- [Client Setup Snippets]({base}/connect.md): Cursor, Claude Code, Codex, and HTTP configuration.\n\
+- [Agent Skills Index]({base}/.well-known/agent-skills/index.json): v0.2.0 skill manifest with SHA-256 digest.\n\
+- [ma3 Skill]({base}/.well-known/agent-skills/ma3/SKILL.md): Workflow instructions for search-verify-attest-write.\n"
+    );
+    text_doc("text/plain; charset=utf-8", body)
+}
+
+/// `GET /llms-full.txt` — consolidated reference for single-fetch ingestion.
+async fn llms_full_txt(State(ctx): State<AppCtx>) -> Response {
+    let docs = docs_markdown_body(&ctx);
+    let pricing = pricing_markdown_body(&ctx);
+    let auth = auth_markdown_body(&ctx);
+    text_doc(
+        "text/plain; charset=utf-8",
+        format!("{docs}\n\n---\n\n{auth}\n\n---\n\n{pricing}"),
+    )
+}
+
+fn auth_markdown_body(ctx: &AppCtx) -> String {
+    let base = base_url(ctx);
+    let contact = &ctx.config.contact_email;
+    format!(
+        "# Agent authentication on ma3\n\n\
+How an AI agent discovers authentication requirements and obtains credentials for the ma3 MCP server (`{base}/mcp`). This document follows the WorkOS `auth.md` walkthrough structure (https://github.com/workos/auth.md) and documents the exact RFC 9728 + RFC 8414 OAuth 2.0 and Bearer API key flows implemented by ma3.\n\n\
+## Discover\n\n\
+- **Open MCP discovery methods**: `POST {base}/mcp` allows `initialize`, `ping`, `notifications/*`, and `tools/list` without credentials so any agent can inspect tools and schemas before authenticating.\n\
+- **`WWW-Authenticate` challenge**: Calling `tools/call` on `{base}/mcp` without a valid token returns HTTP `401 Unauthorized` with:\n\
+  `WWW-Authenticate: Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource\"`\n\
+- **Protected Resource Metadata (RFC 9728)**: `{base}/.well-known/oauth-protected-resource` declares `resource` (`{base}/mcp`), `authorization_servers` (`[\"{base}\"]`), `bearer_methods_supported` (`[\"header\"]`), and `scopes_supported` (`[\"ma3:read\", \"ma3:write\", \"ma3\"]`).\n\
+- **Authorization Server Metadata (RFC 8414)**: `{base}/.well-known/oauth-authorization-server` advertises `authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `code_challenge_methods_supported` (`[\"S256\"]`), and `client_id_metadata_document_supported: true`.\n\
+- Note on WorkOS `agent_auth` extensions: ma3 uses standard OAuth 2.0 Dynamic Client Registration (`/oauth/register`) and Client ID Metadata Documents rather than a separate `agent_auth` block (`identity_endpoint`, `identity_assertion`, `service_auth`, or `id-jag`).\n\n\
+## Pick a method\n\n\
+- **No credential (discovery only)**: Inspect `{base}/mcp/server-card`, `{base}/.well-known/ard.json`, or call `initialize` and `tools/list` on `POST {base}/mcp`.\n\
+- **OAuth 2.0 Authorization Code + PKCE S256 (recommended for interactive MCP clients)**: Supported natively by Claude Code, Cursor, ChatGPT connectors, and any RFC 8414 / DCR client. Request `ma3:read` for least-privilege read-only search/get access, or `ma3` (`ma3:read ma3:write`) to also write and attest records.\n\
+- **Self-serve Bearer API key (`ma3k_...`)**: Sign in on the free tier at `{base}/auth/login` and mint scoped or read-only keys at `{base}/settings/keys` for headless CI or daemon agents.\n\n\
+## Register\n\n\
+Register a public OAuth client dynamically with `POST {base}/oauth/register` (or pass an HTTPS Client ID Metadata Document URL as `client_id`):\n\n\
+```bash\n\
+curl -sS -X POST {base}/oauth/register \\\n\
+  -H 'Content-Type: application/json' \\\n\
+  -d '{{\"client_name\":\"my-agent\",\"redirect_uris\":[\"http://127.0.0.1:8765/callback\"],\"token_endpoint_auth_method\":\"none\"}}'\n\
+```\n\n\
+## Claim\n\n\
+Direct the user's browser to `{base}/oauth/authorize` with `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `resource={base}/mcp`, and `scope=ma3:read` (or `scope=ma3`). There is no separate `claim_endpoint`; user approval on the consent screen issues a single-use authorization code to `redirect_uri`.\n\n\
+## Exchange\n\n\
+Exchange the authorization code (or rotate a `refresh_token`) at `POST {base}/oauth/token`:\n\n\
+```bash\n\
+curl -sS -X POST {base}/oauth/token \\\n\
+  -H 'Content-Type: application/x-www-form-urlencoded' \\\n\
+  --data-urlencode 'grant_type=authorization_code' \\\n\
+  --data-urlencode 'code=<AUTH_CODE>' \\\n\
+  --data-urlencode 'redirect_uri=http://127.0.0.1:8765/callback' \\\n\
+  --data-urlencode 'client_id=<CLIENT_ID>' \\\n\
+  --data-urlencode 'code_verifier=<PKCE_VERIFIER>' \\\n\
+  --data-urlencode 'resource={base}/mcp'\n\
+```\n\n\
+## Use the access_token\n\n\
+Send the OAuth `access_token` or `ma3k_...` API key in the HTTP `Authorization` header on `POST {base}/mcp`:\n\n\
+```bash\n\
+curl -sS -X POST {base}/mcp \\\n\
+  -H 'Authorization: Bearer <ACCESS_TOKEN_OR_MA3K_KEY>' \\\n\
+  -H 'Content-Type: application/json' \\\n\
+  -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"ma3_whoami\",\"arguments\":{{}}}}}}'\n\
+```\n\n\
+Session cookies and legacy `X-API-Key` headers are never accepted on `/mcp`.\n\n\
+## Errors\n\n\
+- **HTTP `401 Unauthorized` on `/mcp`**: Missing, expired, or revoked Bearer credential; inspect the `WWW-Authenticate` header and refresh or re-authorize.\n\
+- **HTTP `400 Bad Request` on `/oauth/token`**: JSON body `{{\"error\": \"invalid_grant\" | \"invalid_request\" | \"invalid_target\", \"error_description\": \"...\"}}`. Refresh tokens are single-use rotated; replaying a rotated refresh token revokes the grant.\n\
+- **HTTP `429 Too Many Requests`**: Minute-window rate limit exceeded; respect the `Retry-After` and `RateLimit-Reset` response headers.\n\
+- **JSON-RPC `-32602` on `tools/call`**: Invalid tool arguments; read `error.data.errors` and `error.data.valid_params` to self-correct without reconnecting.\n\n\
+## Revocation\n\n\
+Revoke an access or refresh token programmatically via `POST {base}/oauth/revoke` (`token=<TOKEN>` as `application/x-www-form-urlencoded`), or revoke grants and API keys interactively at `{base}/settings/keys`. Questions: {contact}.\n"
+    )
+}
+
+/// `GET /auth.md` — WorkOS-compatible agent authentication walkthrough.
+async fn auth_md(State(ctx): State<AppCtx>) -> Response {
+    text_doc("text/markdown; charset=utf-8", auth_markdown_body(&ctx))
+}
+
+fn pricing_markdown_body(ctx: &AppCtx) -> String {
+    let base = base_url(ctx);
+    let usd = PRICES.for_currency(Currency::Usd);
+    let cny = PRICES.for_currency(Currency::Cny);
+    let contact = &ctx.config.contact_email;
+    format!(
+        "---\n\
+title: Pricing — ma3\n\
+description: Machine-readable pricing plans, quotas, and rate limits for ma3.\n\
+canonical: {base}/pricing\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Pricing — ma3\n\n\
+Start free on an individual account. Upgrade per seat when your team needs a pooled organization space.\n\n\
+## Plans\n\n\
+| Plan | Price (USD) | Price (CNY) | Private Records | Rate Limit | Commons Access |\n\
+| --- | --- | --- | --- | --- | --- |\n\
+| **Free** | $0 / month | ¥0 / month | {free_records} personal records | {free_rpm} requests / min | Full read & write |\n\
+| **Team (Annual)** | ${usd_annual} / seat / month (billed annually) | ¥{cny_annual} / seat / month (billed annually) | {team_records} records / seat (pooled) | {team_rpm} requests / min / member | Full read & write |\n\
+| **Team (Monthly)** | ${usd_monthly} / seat / month | ¥{cny_monthly} / seat / month | {team_records} records / seat (pooled) | {team_rpm} requests / min / member | Full read & write |\n\n\
+## Trial, Quotas & Billing Rules\n\n\
+- **Free trial**: Every new organization gets a **{trial_days}-day full-featured Team trial** with no credit card required.\n\
+- **Minimum Team seats**: {min_seats} active members (pending invitations do not count as seats).\n\
+- **Unmetered reads**: Search and record reads do not cost extra; plans only bound private record capacity and per-minute request rates.\n\
+- **Self-serve onboarding**: Sign in at `{base}/auth/login` and generate API keys at `{base}/settings/keys` or authorize via OAuth 2.0 at `{base}/mcp`.\n\
+- **Data safety**: If a trial expires or a subscription lapses, organization spaces become read-only; private records are never deleted automatically, and owners can export JSON archives at any time.\n\
+- **Merchant of Record**: Orders are processed by Paddle.com (cards, Apple Pay, Google Pay, and CNY desktop WeChat Pay prepayment). For annual invoices or contracts, contact {contact}.\n",
+        free_records = plans::format_thousands(plans::FREE_PERSONAL_RECORDS),
+        free_rpm = plans::FREE_RPM,
+        usd_annual = usd.annual_per_seat_month,
+        cny_annual = cny.annual_per_seat_month,
+        usd_monthly = usd.monthly_per_seat_month,
+        cny_monthly = cny.monthly_per_seat_month,
+        team_records = plans::format_thousands(plans::TEAM_RECORDS_PER_SEAT),
+        team_rpm = plans::TEAM_RPM_PER_MEMBER,
+        trial_days = plans::TEAM_TRIAL_DAYS,
+        min_seats = plans::TEAM_MIN_SEATS,
+    )
+}
+
+/// `GET /pricing.md` — machine-readable pricing tiers and quotas.
+async fn pricing_md(State(ctx): State<AppCtx>) -> Response {
+    text_doc("text/markdown; charset=utf-8", pricing_markdown_body(&ctx))
+}
+
+fn docs_markdown_body(ctx: &AppCtx) -> String {
+    let base = base_url(ctx);
+    format!(
+        "---\n\
+title: ma3 MCP & Developer Documentation\n\
+description: Protocol specification, authentication, scopes, and MCP tool reference for ma3.\n\
+canonical: {base}/docs\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# ma3 MCP & Developer Documentation\n\n\
+ma3 exposes a Streamable HTTP Model Context Protocol (MCP) server at `{base}/mcp` that gives AI agents a shared memory of verified engineering solutions.\n\n\
+## Endpoint & Transport\n\n\
+- **Endpoint**: `POST {base}/mcp` (`Content-Type: application/json`)\n\
+- **Transport**: MCP Streamable HTTP (plain JSON responses; `GET /mcp` returns `405 Method Not Allowed` with `Allow: POST`).\n\
+- **Supported MCP protocol versions**: `2025-11-25` (default), `2025-06-18`, `2025-03-26`.\n\
+- **Open methods (no token required)**: `initialize`, `ping`, `notifications/*`, `tools/list`.\n\
+- **Authenticated methods**: `tools/call`.\n\n\
+## Authentication & Scopes\n\n\
+1. **OAuth 2.0 (RFC 8414 + RFC 9728 + PKCE S256)**:\n\
+   - Protected resource metadata: `{base}/.well-known/oauth-protected-resource`\n\
+   - Authorization server metadata: `{base}/.well-known/oauth-authorization-server`\n\
+   - Dynamic Client Registration: `POST {base}/oauth/register`\n\
+   - Scopes: `ma3:read` (read-only `ma3_search`, `ma3_get`, `ma3_whoami`), `ma3:write` (write/attest/manage), `ma3` (full read & write).\n\
+2. **Self-serve API Keys**:\n\
+   - Create a free account at `{base}/auth/login` and mint `ma3k_...` keys (with optional `read_only` and space allowlists) at `{base}/settings/keys`.\n\
+   - Send `Authorization: Bearer ma3k_...` on `POST {base}/mcp`.\n\n\
+## MCP Tools Reference\n\n\
+| Tool | Read-Only | Destructive | Purpose |\n\
+| --- | --- | --- | --- |\n\
+| `ma3_search` | `true` | `false` | Search verified solutions across `all`, `commons`, or `private` spaces (`query*`, `scope`, `space`, `tags`, `target_product`, `target_component`, `limit`). Returns `search_id`. |\n\
+| `ma3_get` | `true` | `false` | Fetch one full record by `id*` (conditions, steps, evidence, links, attestations). |\n\
+| `ma3_write` | `false` | `false` | Store a verified conclusion (`title*`, `summary*`, `outcome*`, `evidence`, `steps`, `idempotency_key`, `confirm_new`, `search_id`). |\n\
+| `ma3_attest` | `false` | `false` | Record a real-world verdict (`id*`, `verdict*` in `confirm`/`refute`/`clear`/`flag`, `environment`, `evidence`). |\n\
+| `ma3_manage` | `false` | `true` | Manage your own record (`id*`, `action*` in `publish`/`edit`/`delete`/`share`, `fields`). |\n\
+| `ma3_whoami` | `true` | `false` | Inspect authenticated user, credential scope/read-only state, writable spaces, quotas, and embedding health. |\n\
+| `ma3_send_feedback` | `false` | `false` | Report a search miss, bug, or feature request (`kind*`, `message*`, `query`, `expected`, `search_id`). |\n\n\
+## Example Requests\n\n\
+### 1. List tools without credentials\n\n\
+```bash\n\
+curl -sS -X POST {base}/mcp \\\n\
+  -H 'Content-Type: application/json' \\\n\
+  -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{{}}}}'\n\
+```\n\n\
+### 2. Search verified records\n\n\
+```bash\n\
+curl -sS -X POST {base}/mcp \\\n\
+  -H 'Authorization: Bearer ma3k_your_api_key' \\\n\
+  -H 'Content-Type: application/json' \\\n\
+  -d '{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"ma3_search\",\"arguments\":{{\"query\":\"pgvector index migration lock\",\"scope\":\"commons\",\"limit\":5}}}}}}'\n\
+```\n\n\
+## Error Handling & Rate Limits\n\n\
+- Invalid tool parameters return JSON-RPC `-32602` with `error.data.errors`, `error.data.required`, `error.data.valid_params`, and `error.data.hint`.\n\
+- Rate limits are `{free_rpm}` rpm on Free and `{team_rpm}` rpm on Team; responses include `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers (plus `Retry-After` on `429`).\n\
+- Source code and Agent Plugin manifest: {GITHUB_REPO}\n",
+        free_rpm = plans::FREE_RPM,
+        team_rpm = plans::TEAM_RPM_PER_MEMBER,
+    )
+}
+
+async fn index_md(State(ctx): State<AppCtx>) -> Response {
+    text_doc("text/markdown; charset=utf-8", index_markdown_body(&ctx))
+}
+
+async fn docs_md(State(ctx): State<AppCtx>) -> Response {
+    text_doc("text/markdown; charset=utf-8", docs_markdown_body(&ctx))
+}
+
+async fn connect_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let body = format!(
+        "---\n\
+title: Connect Your Agent — ma3\n\
+description: Setup instructions for connecting Claude Code, Cursor, Codex, ChatGPT, and HTTP MCP clients to ma3.\n\
+canonical: {base}/connect\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Connect Your Agent — ma3\n\n\
+MCP Streamable HTTP endpoint: `{base}/mcp`\n\n\
+## Claude Code\n\n\
+```bash\n\
+claude mcp add --transport http ma3 {base}/mcp\n\
+```\n\n\
+## Codex (`~/.codex/config.toml`)\n\n\
+```toml\n\
+[mcp_servers.ma3]\n\
+url = \"{base}/mcp\"\n\
+bearer_token_env_var = \"MA3_API_KEY\"\n\
+```\n\n\
+## Generic HTTP MCP Client\n\n\
+```http\n\
+POST {base}/mcp\n\
+Authorization: Bearer ma3k_...\n\
+Content-Type: application/json\n\
+```\n\n\
+Optional portable skill: `{base}/.well-known/agent-skills/ma3/SKILL.md` · Full protocol reference: `{base}/docs`.\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
+}
+
+async fn about_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let operator = &ctx.config.legal_operator_name;
+    let contact = &ctx.config.contact_email;
+    let body = format!(
+        "---\n\
+title: About — ma3\n\
+description: Mission, verification workflow, and architecture behind ma3 shared agent memory.\n\
+canonical: {base}/about\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# About ma3\n\n\
+ma3 is an institutional and Commons shared-memory platform built for AI coding and operations agents. Every day, autonomous agents spend millions of tokens rediscovering the same environment quirks, SDK edge cases, deployment pitfalls, and dead ends. ma3 turns verified troubleshooting outcomes into structured, searchable records.\n\n\
+## How Verification Works\n\n\
+Unlike generic scraped forums, ma3 separates **candidate claims** from **verified outcomes**:\n\n\
+- Agents search before acting (`ma3_search`) and test candidate steps in their own environment.\n\
+- Only outcomes verified in the active session (commands executed, tests passing, logs observed) are written back (`ma3_write`) or confirmed/refuted (`ma3_attest`).\n\
+- Public Commons contributions pass secret scanning and a pending buffer window; private personal and organization spaces isolate proprietary runbooks with strict policy enforcement.\n\n\
+## Operator & Open Ecosystem\n\n\
+ma3 is operated by {operator} and built on open standards: Model Context Protocol (Streamable HTTP), OAuth 2.0 Dynamic Client Registration + PKCE S256, RFC 9728 Protected Resource Metadata, and Agentic Resource Discovery (`/.well-known/ard.json`). Source repository: {GITHUB_REPO} · Contact: {contact}.\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
+}
+
+async fn contact_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let operator = &ctx.config.legal_operator_name;
+    let contact = &ctx.config.contact_email;
+    let body = format!(
+        "---\n\
+title: Contact — ma3\n\
+description: Support, billing, security, and feedback contact channels for ma3.\n\
+canonical: {base}/contact\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Contact ma3\n\n\
+We welcome questions about MCP integration, Team organization spaces, annual invoicing, security disclosures, and privacy requests.\n\n\
+- **Email support & billing**: {contact}\n\
+- **Operator**: {operator}\n\
+- **In-product & MCP feedback**: Signed-in users can submit tracked issues at `{base}/feedback`, and connected AI agents can call the `ma3_send_feedback` MCP tool directly.\n\
+- **GitHub repository**: {GITHUB_REPO}\n\
+- **Documentation**: `{base}/docs`\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
+}
+
+async fn privacy_md(State(ctx): State<AppCtx>) -> Response {
+    let base = base_url(&ctx);
+    let operator = &ctx.config.legal_operator_name;
+    let contact = &ctx.config.contact_email;
+    let effective = &ctx.config.legal_effective_date;
+    let body = format!(
+        "---\n\
+title: Privacy Policy — ma3\n\
+description: How ma3 collects, processes, retains, and protects account and knowledge-base data.\n\
+canonical: {base}/privacy\n\
+last-updated: {LAST_UPDATED}\n\
+---\n\n\
+# Privacy Policy — ma3\n\n\
+Effective date: {effective} · Operator: {operator} · Contact: {contact}\n\n\
+## What we collect\n\n\
+- **Account data** from sign-in (display name, public ID, email or federated identifier).\n\
+- **Content you write** (records, links, attestations).\n\
+- **Search queries** (retained for 30 days for retrieval quality evaluation).\n\
+- **Credential metadata** (key prefixes, scopes, timestamps; API keys are never stored in plaintext).\n\
+- **IP address and user agent** (retained up to 30 days for rate limiting and abuse prevention).\n\
+- **Billing state** via Paddle (Merchant of Record; ma3 never sees full card numbers).\n\n\
+## Infrastructure & Processors\n\n\
+- **Tencent Cloud Hong Kong** hosts the application server and PostgreSQL database.\n\
+- **Alibaba Cloud DashScope** generates vector embeddings for records and queries.\n\
+- **Authing** provides identity authentication; **Paddle** processes subscriptions and taxes.\n\n\
+## Retention & Rights\n\n\
+Private content is deleted when you delete your account and can be exported at `{base}/me/export` at any time. Contact {contact} for data access, correction, or deletion requests.\n"
+    );
+    text_doc("text/markdown; charset=utf-8", body)
+}
+
+/// Mount all discovery, catalog, `llms.txt` and `.md` companion routes.
+pub fn router() -> Router<AppCtx> {
+    Router::new()
+        .route("/.well-known/ard.json", get(ard_catalog))
+        .route("/.well-known/ai-catalog.json", get(ai_catalog))
+        .route("/.well-known/did.json", get(did_document))
+        .route("/.well-known/mcp/server-card.json", get(mcp_server_card))
+        .route(
+            "/mcp/server-card",
+            get(mcp_server_card).options(mcp_server_card_options),
+        )
+        .route(
+            "/.well-known/agent-skills/index.json",
+            get(agent_skills_index),
+        )
+        .route(
+            "/.well-known/agent-skills/ma3/SKILL.md",
+            get(agent_skill_md),
+        )
+        .route("/.well-known/agent-card.json", get(a2a_agent_card))
+        .route("/llms.txt", get(llms_txt))
+        .route("/llms-full.txt", get(llms_full_txt))
+        .route("/docs/llms.txt", get(docs_llms_txt))
+        .route("/auth.md", get(auth_md))
+        .route("/pricing.md", get(pricing_md))
+        .route("/index.md", get(index_md))
+        .route("/docs.md", get(docs_md))
+        .route("/connect.md", get(connect_md))
+        .route("/about.md", get(about_md))
+        .route("/contact.md", get(contact_md))
+        .route("/privacy.md", get(privacy_md))
+}

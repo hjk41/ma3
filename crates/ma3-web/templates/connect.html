@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ base.t.t("connect.title") }} — {{ base.t.t("app.name") }}{% endblock %}
+{% block canonical_path %}/connect{% endblock %}
+{% block head %}
+  <link rel="alternate" type="text/markdown" href="/connect.md">
+{% endblock %}
 {% block content %}
 <header class="page-head">
   <h1>{{ base.t.t("connect.title") }}</h1>

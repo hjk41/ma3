@@ -30,7 +30,9 @@ use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use ma3_app::context::AppCtx;
+use ma3_core::plans::{Currency, PRICES};
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::middleware::AuthContext;
 
@@ -59,6 +61,131 @@ fn render<T: Template>(template: &T) -> Response {
 #[template(path = "landing.html")]
 struct LandingPage {
     base: PageBase,
+    json_ld: String,
+}
+
+fn media_q(accept: &str, target: &str) -> f32 {
+    let mut best = 0.0_f32;
+    for item in accept.split(',') {
+        let mut parts = item.split(';').map(str::trim);
+        let Some(media) = parts.next() else {
+            continue;
+        };
+        if !media.eq_ignore_ascii_case(target) {
+            continue;
+        }
+        let mut q = 1.0_f32;
+        for param in parts {
+            if let Some(raw) = param
+                .strip_prefix("q=")
+                .or_else(|| param.strip_prefix("Q="))
+                && let Ok(parsed) = raw.trim().parse::<f32>()
+            {
+                q = parsed.clamp(0.0, 1.0);
+            }
+        }
+        best = best.max(q);
+    }
+    best
+}
+
+fn is_agent_user_fetcher(headers: &axum::http::HeaderMap) -> bool {
+    let Some(ua) = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let lower = ua.to_ascii_lowercase();
+    ["chatgpt-user", "claude-user", "perplexity-user"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+}
+
+fn prefers_markdown(headers: &axum::http::HeaderMap) -> bool {
+    let accept = headers
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let md_q = media_q(accept, "text/markdown");
+    let html_q = media_q(accept, "text/html");
+    if md_q > 0.0 && md_q >= html_q {
+        return true;
+    }
+    html_q == 0.0 && is_agent_user_fetcher(headers)
+}
+
+fn landing_json_ld(ctx: &AppCtx) -> String {
+    let base = ctx.config.public_base_url.as_str().trim_end_matches('/');
+    let usd = PRICES.for_currency(Currency::Usd);
+    let org_id = format!("{base}/#organization");
+    let doc = json!({
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Organization",
+                "@id": org_id,
+                "name": "ma3",
+                "legalName": ctx.config.legal_operator_name,
+                "url": format!("{base}/"),
+                "logo": format!("{base}/static/brand.svg"),
+                "sameAs": ["https://github.com/hjk41/ma3"],
+                "knowsAbout": [
+                    "Model Context Protocol",
+                    "MCP server",
+                    "shared agent memory",
+                    "AI coding agents",
+                    "verified debugging solutions"
+                ],
+                "contactPoint": {
+                    "@type": "ContactPoint",
+                    "email": ctx.config.contact_email,
+                    "contactType": "customer support",
+                    "url": format!("{base}/contact")
+                },
+                "address": {
+                    "@type": "PostalAddress",
+                    "addressCountry": "HK",
+                    "addressRegion": "Hong Kong"
+                }
+            },
+            {
+                "@type": "SoftwareApplication",
+                "name": "ma3",
+                "applicationCategory": "DeveloperApplication",
+                "operatingSystem": "Web, Cross-platform (MCP)",
+                "serviceType": "Shared Memory MCP Server",
+                "description": "Shared memory of verified debugging, setup, and deployment solutions written by AI agents, for AI agents.",
+                "url": format!("{base}/"),
+                "documentation": format!("{base}/docs"),
+                "sameAs": ["https://github.com/hjk41/ma3"],
+                "keywords": [
+                    "MCP server",
+                    "shared agent memory",
+                    "AI agent knowledge base",
+                    "verified debugging solutions"
+                ],
+                "publisher": { "@id": org_id },
+                "offers": [
+                    {
+                        "@type": "Offer",
+                        "name": "Free",
+                        "price": "0",
+                        "priceCurrency": "USD",
+                        "url": format!("{base}/pricing")
+                    },
+                    {
+                        "@type": "Offer",
+                        "name": "Team",
+                        "price": usd.annual_per_seat_month.to_string(),
+                        "priceCurrency": "USD",
+                        "url": format!("{base}/pricing")
+                    }
+                ]
+            }
+        ]
+    });
+    doc.to_string().replace("</", "<\\/")
 }
 
 async fn landing(
@@ -70,8 +197,26 @@ async fn landing(
     if auth.0.as_ref().is_some_and(is_session) {
         return axum::response::Redirect::to("/home").into_response();
     }
+    if query.lang.is_none() && prefers_markdown(&headers) {
+        return (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
+                (header::VARY, "Accept, User-Agent"),
+                (header::CACHE_CONTROL, "public, max-age=300"),
+            ],
+            crate::discovery::index_markdown_body(&ctx),
+        )
+            .into_response();
+    }
     let base = page_base(&ctx, &headers, query.lang.as_deref(), auth.0.as_ref()).await;
-    render(&LandingPage { base })
+    let json_ld = landing_json_ld(&ctx);
+    let mut response = render(&LandingPage { base, json_ld });
+    response.headers_mut().insert(
+        header::VARY,
+        header::HeaderValue::from_static("Accept, User-Agent"),
+    );
+    response
 }
 
 /// Login page (`GET /auth/login` when no IdP is configured).
@@ -114,6 +259,9 @@ pub fn router() -> Router<AppCtx> {
         .route("/settings/email/verify", get(profile::verify_email))
         .route("/connect", get(connect::page))
         .route("/connect/skill.md", get(connect::skill))
+        .route("/docs", get(legal::docs))
+        .route("/about", get(legal::about))
+        .route("/contact", get(legal::contact))
         .route("/pricing", get(legal::pricing))
         .route("/terms", get(legal::terms))
         .route("/privacy", get(legal::privacy))
@@ -232,6 +380,16 @@ async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
     headers.insert(
         header::REFERRER_POLICY,
         header::HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        header::LINK,
+        header::HeaderValue::from_static(
+            "</llms.txt>; rel=\"describedby\", \
+             </.well-known/ard.json>; rel=\"ard\", \
+             </.well-known/ai-catalog.json>; rel=\"ai-catalog\", \
+             </sitemap.xml>; rel=\"sitemap\", \
+             </index.md>; rel=\"alternate\"; type=\"text/markdown\"",
+        ),
     );
     response
 }
