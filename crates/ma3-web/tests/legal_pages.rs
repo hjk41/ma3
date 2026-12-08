@@ -59,7 +59,7 @@ async fn anonymous_pages_render_in_both_locales(pool: PgPool) {
 
     let en = body(&app, "/privacy?lang=en-US").await;
     assert!(en.contains("Privacy Policy"));
-    assert!(en.contains("Authing"));
+    assert!(en.contains("Casdoor"));
     let zh = body(&app, "/privacy?lang=zh-CN").await;
     assert!(zh.contains("隐私政策"));
 

@@ -43,10 +43,32 @@ pub async fn login_or_signup(ctx: &AppCtx, identity: ExternalIdentity) -> AppRes
         ]));
     }
     let now = ctx.clock.now();
+    let verified_email = identity
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty() && identity.email_verified);
 
-    if let Some(user) = users::find_by_identity(&ctx.pool, &provider, subject).await? {
+    if let Some(mut user) = users::find_by_identity(&ctx.pool, &provider, subject).await? {
+        if user.email.as_deref().is_none_or(|e| e.trim().is_empty())
+            && let Some(email) = verified_email
+            && users::backfill_email_if_empty(&ctx.pool, &user.id, email).await?
+        {
+            user.email = Some(email.to_owned());
+        }
         ensure_personal_space(&ctx.pool, &user.id, &new_id("sp_")).await?;
         return Ok(LoginOutcome { user });
+    }
+
+    // Link a newly migrated IdP identity (e.g. Casdoor OIDC replacing Authing) to an
+    // existing user account when the IdP vouches that the email is verified and the
+    // address uniquely identifies one existing user.
+    if let Some(email) = verified_email
+        && let Some(existing) = users::find_unique_by_email(&ctx.pool, email).await?
+    {
+        users::insert_identity(&ctx.pool, &provider, subject, &existing.id, now).await?;
+        ensure_personal_space(&ctx.pool, &existing.id, &new_id("sp_")).await?;
+        return Ok(LoginOutcome { user: existing });
     }
 
     let user_id = user_id_for(&provider, subject);
@@ -66,7 +88,7 @@ pub async fn login_or_signup(ctx: &AppCtx, identity: ExternalIdentity) -> AppRes
             &user_id,
             &public_id,
             &display_name,
-            identity.email.as_deref(),
+            verified_email,
             now,
         )
         .await

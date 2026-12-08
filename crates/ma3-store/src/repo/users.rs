@@ -51,6 +51,39 @@ pub async fn find_by_identity(
         .await
 }
 
+/// Find a single unambiguous user matching a verified email (case-insensitive).
+///
+/// Returns `None` if zero or more than one user shares that email.
+pub async fn find_unique_by_email(pool: &PgPool, email: &str) -> Result<Option<UserRow>> {
+    let sql = format!(
+        "SELECT {USER_COLUMNS} FROM users \
+         WHERE email IS NOT NULL AND LOWER(BTRIM(email)) = LOWER(BTRIM($1)) \
+         LIMIT 2"
+    );
+    let mut rows = sqlx::query_as::<_, UserRow>(&sql)
+        .bind(email)
+        .fetch_all(pool)
+        .await?;
+    if rows.len() == 1 {
+        Ok(rows.pop())
+    } else {
+        Ok(None)
+    }
+}
+
+/// Populate `users.email` only when the user currently has no email set.
+pub async fn backfill_email_if_empty(pool: &PgPool, user_id: &str, email: &str) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE users SET email = $2 \
+         WHERE id = $1 AND (email IS NULL OR BTRIM(email) = '')",
+    )
+    .bind(user_id)
+    .bind(email)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 /// Insert a user. Fails on a duplicate id or public id.
 pub async fn insert(
     pool: &PgPool,

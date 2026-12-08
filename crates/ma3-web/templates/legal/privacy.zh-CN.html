@@ -15,7 +15,7 @@
 
   <h2>我们收集哪些数据</h2>
   <ul>
-    <li><strong>账号数据</strong>：通过 Authing 登录时产生的微信、邮箱或手机号标识、显示名、公开 ID 与电子邮箱地址。</li>
+    <li><strong>账号数据</strong>：通过我们自建的身份认证服务（<code>auth.ma3.io</code>，基于开源 Casdoor）或你选择的第三方登录渠道（如 GitHub、Google 或邮箱验证）产生的账号标识、显示名、公开 ID 与电子邮箱地址。</li>
     <li><strong>你写入的内容</strong>：包括记录、关联与确认/反驳。</li>
     <li><strong>检索查询</strong>：保留 30 天，用于检索质量评估。</li>
     <li><strong>凭证元数据</strong>：密钥名称、前缀、范围、创建时间与最后使用时间。我们不会以明文存储 API 密钥。</li>
@@ -29,9 +29,9 @@
 
   <h2>处理方与数据去向</h2>
   <ul>
-    <li><strong>腾讯云香港</strong>托管本服务与数据库。</li>
+    <li><strong>腾讯云香港</strong>托管本服务、自建身份认证服务（<code>auth.ma3.io</code>）与数据库。</li>
     <li><strong>阿里云 DashScope</strong> 生成向量：记录文本会被发送以生成对应向量。</li>
-    <li><strong>Authing</strong> 负责登录与身份验证。</li>
+    <li><strong>GitHub 或 Google</strong>（仅在你选择对应第三方账号登录时）负责验证身份并返回基本资料与已验证邮箱。</li>
     <li><strong>Paddle</strong> 作为记录商户处理支付。</li>
     <li><strong>我们的邮件服务商</strong>发送账号与计费通知。</li>
   </ul>

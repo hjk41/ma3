@@ -909,9 +909,9 @@ Effective date: {effective} · Operator: {operator} · Contact: {contact}\n\n\
 - **IP address and user agent** (retained up to 30 days for rate limiting and abuse prevention).\n\
 - **Billing state** via Paddle (Merchant of Record; ma3 never sees full card numbers).\n\n\
 ## Infrastructure & Processors\n\n\
-- **Tencent Cloud Hong Kong** hosts the application server and PostgreSQL database.\n\
+- **Tencent Cloud Hong Kong** hosts the application server, self-hosted authentication service (`auth.ma3.io`, powered by open-source Casdoor), and PostgreSQL database.\n\
 - **Alibaba Cloud DashScope** generates vector embeddings for records and queries.\n\
-- **Authing** provides identity authentication; **Paddle** processes subscriptions and taxes.\n\n\
+- **GitHub / Google** (only when chosen for OAuth sign-in) verifies federated identity; **Paddle** processes subscriptions and taxes.\n\n\
 ## Retention & Rights\n\n\
 Private content is deleted when you delete your account and can be exported at `{base}/me/export` at any time. Contact {contact} for data access, correction, or deletion requests.\n"
     );

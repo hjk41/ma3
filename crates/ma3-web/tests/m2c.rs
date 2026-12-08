@@ -31,6 +31,7 @@ async fn user(ctx: &AppCtx, subject: &str) -> (UserRow, account::CreatedSession)
             provider: "oidc".to_owned(),
             subject: subject.to_owned(),
             email: Some(format!("{subject}@example.com")),
+            email_verified: true,
             name: Some(subject.to_owned()),
         },
     )

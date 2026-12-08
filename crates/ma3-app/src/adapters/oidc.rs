@@ -151,7 +151,7 @@ impl OidcProvider {
             None => None,
         };
 
-        userinfo
+        let mut identity = userinfo
             .as_ref()
             .and_then(|claims| identity_from_claims(&self.provider, claims))
             .or_else(|| {
@@ -159,7 +159,18 @@ impl OidcProvider {
                     .as_ref()
                     .and_then(|claims| identity_from_claims(&self.provider, claims))
             })
-            .ok_or_else(|| anyhow::anyhow!("OIDC response contains no usable claims"))
+            .ok_or_else(|| anyhow::anyhow!("OIDC response contains no usable claims"))?;
+
+        // If userinfo omitted `email_verified` while id_token attested the same email, honor it.
+        if !identity.email_verified
+            && let (Some(email), Some(id_c)) = (identity.email.as_deref(), id_claims.as_ref())
+            && claim_str(id_c, &["email"])
+                .is_some_and(|id_email| id_email.eq_ignore_ascii_case(email))
+            && claim_bool(id_c, &["email_verified", "emailVerified"]) == Some(true)
+        {
+            identity.email_verified = true;
+        }
+        Ok(identity)
     }
 
     async fn fetch_userinfo(&self, discovery: &Value, access_token: &str) -> PortResult<Value> {
@@ -249,7 +260,18 @@ fn claim_str(claims: &Value, keys: &[&str]) -> Option<String> {
     })
 }
 
-/// Map OIDC claims (`sub`, `email`, `name`/`nickname`/`preferred_username`) to
+fn claim_bool(claims: &Value, keys: &[&str]) -> Option<bool> {
+    keys.iter().find_map(|key| {
+        let val = claims.get(*key)?;
+        val.as_bool().or_else(|| match val.as_str()?.trim() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        })
+    })
+}
+
+/// Map OIDC claims (`sub`, `email`, `email_verified`, `name`/`nickname`/`preferred_username`) to
 /// the provider-neutral identity.
 pub fn identity_from_claims(provider: &str, claims: &Value) -> Option<ExternalIdentity> {
     let subject = claim_str(claims, &["sub", "userId", "id"])?;
@@ -258,10 +280,13 @@ pub fn identity_from_claims(provider: &str, claims: &Value) -> Option<ExternalId
         &["name", "nickname", "preferred_username", "username"],
     );
     let email = claim_str(claims, &["email"]);
+    let email_verified =
+        email.is_some() && claim_bool(claims, &["email_verified", "emailVerified"]) == Some(true);
     Some(ExternalIdentity {
         provider: provider.to_owned(),
         subject,
         email,
+        email_verified,
         name,
     })
 }
@@ -276,6 +301,7 @@ mod tests {
         let claims = json!({
             "sub": "abc",
             "email": "a@example.com",
+            "email_verified": true,
             "name": "Alice",
             "nickname": "alice"
         });
@@ -283,6 +309,7 @@ mod tests {
         assert_eq!(identity.subject, "abc");
         assert_eq!(identity.name.as_deref(), Some("Alice"));
         assert_eq!(identity.email.as_deref(), Some("a@example.com"));
+        assert!(identity.email_verified);
     }
 
     #[test]

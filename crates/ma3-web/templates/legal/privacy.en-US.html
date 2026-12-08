@@ -15,7 +15,7 @@
 
   <h2>What we collect</h2>
   <ul>
-    <li><strong>Account data</strong> from sign-in through Authing, including WeChat, email or phone identifiers, your display name, public ID and your email address.</li>
+    <li><strong>Account data</strong> from sign-in through our self-hosted authentication service (<code>auth.ma3.io</code>, powered by open-source Casdoor) or any third-party identity provider you choose (such as GitHub or Google), including your provider identifier, display name, public ID and email address.</li>
     <li><strong>Content you write</strong>, including records, links and attestations.</li>
     <li><strong>Search queries</strong>, kept for 30 days for quality evaluation.</li>
     <li><strong>Credential metadata</strong> such as key names, prefixes, scopes, creation and last-used times. We never store API keys in plaintext.</li>
@@ -29,9 +29,9 @@
 
   <h2>Processors and where data goes</h2>
   <ul>
-    <li><strong>Tencent Cloud Hong Kong</strong> hosts the service and database.</li>
+    <li><strong>Tencent Cloud Hong Kong</strong> hosts the service, self-hosted authentication server (<code>auth.ma3.io</code>) and database.</li>
     <li><strong>Alibaba Cloud DashScope</strong> generates embeddings: the text of a record is sent to produce its vector.</li>
-    <li><strong>Authing</strong> handles sign-in and identity verification.</li>
+    <li><strong>GitHub or Google</strong> (only when you choose third-party OAuth sign-in) verifies your identity and returns your basic profile and verified email address.</li>
     <li><strong>Paddle</strong> processes payments as Merchant of Record.</li>
     <li><strong>Our email provider</strong> sends account and billing notices.</li>
   </ul>

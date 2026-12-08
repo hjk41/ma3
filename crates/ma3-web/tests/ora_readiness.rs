@@ -395,6 +395,7 @@ async fn oauth_read_scope_enforces_read_only_on_mcp(pool: PgPool) {
             provider: "oidc".to_owned(),
             subject: "oauth-scope-user".to_owned(),
             email: Some("scope@example.com".to_owned()),
+            email_verified: true,
             name: Some("Scope User".to_owned()),
         },
     )
@@ -578,6 +579,7 @@ async fn openapi_rest_v1_nlweb_and_webmcp_work_end_to_end(pool: PgPool) {
             provider: "oidc".to_owned(),
             subject: "p1-api-user".to_owned(),
             email: Some("p1@example.com".to_owned()),
+            email_verified: true,
             name: Some("P1 Author".to_owned()),
         },
     )

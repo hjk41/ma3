@@ -28,6 +28,7 @@ fn identity(subject: &str, name: &str) -> ExternalIdentity {
         provider: "oidc".to_owned(),
         subject: subject.to_owned(),
         email: Some(format!("{subject}@example.com")),
+        email_verified: true,
         name: Some(name.to_owned()),
     }
 }
@@ -592,4 +593,107 @@ async fn oauth_consent_default_is_stored_on_the_grant(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(actor.default_space_id.as_deref(), Some(personal.as_str()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn verified_email_links_new_oidc_identity_to_existing_authing_user(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+
+    // Legacy user originally signed up through Authing with a verified email.
+    let legacy = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "authing".to_owned(),
+            subject: "legacy-authing-sub".to_owned(),
+            email: Some("Owner@Example.com".to_owned()),
+            email_verified: true,
+            name: Some("Owner".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(legacy.user.id, "user:legacy-authing-sub");
+    let legacy_space = spaces::personal_space_id(&ctx.pool, &legacy.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+
+    // After migrating IdP to Casdoor (`oidc`), logging in with the same verified email
+    // links to the existing user row, preserving `user.id`, `public_id`, and personal space.
+    let relinked = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: "casdoor-uuid-999".to_owned(),
+            email: Some("owner@example.com".to_owned()),
+            email_verified: true,
+            name: Some("Owner Casdoor".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(relinked.user.id, legacy.user.id);
+    assert_eq!(relinked.user.public_id, legacy.user.public_id);
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM users").await, 1);
+    assert_eq!(count(&ctx.pool, "SELECT count(*) FROM identities").await, 2);
+    let after_space = spaces::personal_space_id(&ctx.pool, &relinked.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_space, legacy_space);
+}
+
+#[sqlx::test(migrations = false)]
+async fn unverified_email_never_links_or_squats_existing_account(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = fixed_ctx(pool);
+
+    // 1. Pre-account-takeover attempt: attacker signs up with unverified victim email first.
+    let squatter = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: "attacker-sub-1".to_owned(),
+            email: Some("victim@example.com".to_owned()),
+            email_verified: false,
+            name: Some("Attacker".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(squatter.user.email, None);
+
+    // 2. Victim signs in with verified email -> gets a separate clean account, NOT the squatter's.
+    let victim = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: "victim-sub-real".to_owned(),
+            email: Some("victim@example.com".to_owned()),
+            email_verified: true,
+            name: Some("Real Victim".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_ne!(victim.user.id, squatter.user.id);
+    assert_eq!(victim.user.email.as_deref(), Some("victim@example.com"));
+
+    // 3. Post-account-takeover attempt: another unverified login claiming victim@example.com
+    // must NOT link to victim's account.
+    let attacker2 = account::login_or_signup(
+        &ctx,
+        ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: "attacker-sub-2".to_owned(),
+            email: Some("victim@example.com".to_owned()),
+            email_verified: false,
+            name: Some("Attacker 2".to_owned()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_ne!(attacker2.user.id, victim.user.id);
+    assert_eq!(attacker2.user.email, None);
 }
