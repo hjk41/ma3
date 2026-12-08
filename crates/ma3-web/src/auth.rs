@@ -14,7 +14,7 @@ use serde::Deserialize;
 use crate::middleware::cookies::{self, LoginState};
 use crate::middleware::{AuthContext, append_set_cookie};
 
-const LOGIN_STATE_TTL_SECS: i64 = 600;
+const LOGIN_STATE_TTL_SECS: i64 = 1800;
 const SESSION_COOKIE_MAX_AGE: i64 = 30 * 24 * 60 * 60;
 
 fn random_token() -> String {
@@ -60,6 +60,45 @@ pub struct NextQuery {
     pub next: Option<String>,
     #[serde(default)]
     pub lang: Option<String>,
+    #[serde(default)]
+    pub retry: Option<String>,
+}
+
+fn canonical_login_redirect(
+    ctx: &AppCtx,
+    headers: &HeaderMap,
+    query: &NextQuery,
+) -> Option<Response> {
+    if ctx.config.public_base_url.scheme() != "https" {
+        return None;
+    }
+    let canonical_host = ctx.config.public_base_url.host_str()?;
+    let raw_host = headers.get(axum::http::header::HOST)?.to_str().ok()?.trim();
+    let req_host = raw_host
+        .parse::<axum::http::uri::Authority>()
+        .ok()
+        .map(|authority| authority.host().to_owned())?;
+    if req_host.eq_ignore_ascii_case(canonical_host) {
+        return None;
+    }
+
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    if let Some(next) = query.next.as_deref() {
+        params.append_pair("next", next);
+    }
+    if let Some(lang) = query.lang.as_deref() {
+        params.append_pair("lang", lang);
+    }
+    if let Some(retry) = query.retry.as_deref() {
+        params.append_pair("retry", retry);
+    }
+    let qs = params.finish();
+    let target = if qs.is_empty() {
+        format!("{}/auth/login", base(ctx))
+    } else {
+        format!("{}/auth/login?{qs}", base(ctx))
+    };
+    Some(Redirect::to(&target).into_response())
 }
 
 /// `GET /auth/login` — redirect to the configured IdP (or the local form).
@@ -68,6 +107,9 @@ pub async fn login(
     headers: HeaderMap,
     Query(query): Query<NextQuery>,
 ) -> Response {
+    if let Some(redirect) = canonical_login_redirect(&ctx, &headers, &query) {
+        return redirect;
+    }
     let next = cookies::safe_next(query.next.as_deref());
     let Some(idp) = ctx.idp.as_ref() else {
         if ctx.config.mode == Mode::SelfHost {
@@ -76,7 +118,11 @@ pub async fn login(
         return Redirect::to(&format!("/auth/local?next={}", encode(&next))).into_response();
     };
 
-    let state = random_token();
+    let state = if query.retry.as_deref() == Some("1") {
+        format!("r.{}", random_token())
+    } else {
+        random_token()
+    };
     let verifier = random_token();
     let nonce = random_token();
     let challenge = account::oauth::s256_challenge(&verifier);
@@ -143,15 +189,28 @@ pub async fn callback(
     let (Some(code), Some(state)) = (query.code, query.state) else {
         return (StatusCode::BAD_REQUEST, "missing code or state").into_response();
     };
-    let Some(raw) = cookies::read(&headers, cookies::LOGIN_COOKIE_NAME) else {
-        return (StatusCode::BAD_REQUEST, "login state cookie is missing").into_response();
+    let verified_state = cookies::read(&headers, cookies::LOGIN_COOKIE_NAME)
+        .and_then(|raw| cookies::open(&ctx, &raw))
+        .filter(|ls| ls.state == state);
+    let Some(login_state) = verified_state else {
+        if matches!(
+            crate::middleware::resolve_actor(&ctx, &headers, "/auth/callback").await,
+            Ok(Some(_))
+        ) {
+            return redirect_with_cookies("/home", vec![cookies::cleared_login_cookie(&ctx)]);
+        }
+        if !state.starts_with("r.") {
+            return redirect_with_cookies(
+                "/auth/login?retry=1",
+                vec![cookies::cleared_login_cookie(&ctx)],
+            );
+        }
+        return (
+            StatusCode::BAD_REQUEST,
+            "login state cookie is missing or expired; please enable cookies for ma3.io and sign in from /auth/login",
+        )
+            .into_response();
     };
-    let Some(login_state) = cookies::open(&ctx, &raw) else {
-        return (StatusCode::BAD_REQUEST, "login state cookie is invalid").into_response();
-    };
-    if login_state.state != state {
-        return (StatusCode::BAD_REQUEST, "login state mismatch").into_response();
-    }
     let Some(idp) = ctx.idp.as_ref() else {
         return (StatusCode::BAD_REQUEST, "login provider is not configured").into_response();
     };

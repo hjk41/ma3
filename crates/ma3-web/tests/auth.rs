@@ -583,3 +583,219 @@ async fn cimd_client_metadata_is_fetched_and_validated(pool: PgPool) {
             .starts_with("/auth/login")
     );
 }
+
+struct FakeIdp;
+
+#[async_trait::async_trait]
+impl ma3_app::ports::IdentityProvider for FakeIdp {
+    async fn authorize_url(
+        &self,
+        redirect_uri: &str,
+        state: &str,
+        code_challenge: &str,
+    ) -> ma3_app::ports::PortResult<url::Url> {
+        let mut url = url::Url::parse("https://auth.ma3.io/login/oauth/authorize").unwrap();
+        url.query_pairs_mut()
+            .append_pair("redirect_uri", redirect_uri)
+            .append_pair("state", state)
+            .append_pair("code_challenge", code_challenge);
+        Ok(url)
+    }
+
+    async fn exchange_code(
+        &self,
+        code: &str,
+        _code_verifier: &str,
+        _redirect_uri: &str,
+    ) -> ma3_app::ports::PortResult<ExternalIdentity> {
+        Ok(ExternalIdentity {
+            provider: "oidc".to_owned(),
+            subject: format!("gh-{code}"),
+            email: Some("octocat@example.com".to_owned()),
+            email_verified: true,
+            name: Some("Octocat".to_owned()),
+        })
+    }
+}
+
+fn https_idp_ctx(pool: PgPool) -> AppCtx {
+    let mut cfg = ma3_app::context::AppConfig::for_tests();
+    cfg.public_base_url = url::Url::parse("https://ma3.io").unwrap();
+    fixed_ctx(pool).with_config(cfg).with_idp(Arc::new(FakeIdp))
+}
+
+#[sqlx::test(migrations = false)]
+async fn non_canonical_www_host_redirects_to_canonical_login_before_setting_cookie(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let app = ma3_web::router(https_idp_ctx(pool));
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/auth/login?next=%2Fhome")
+                .header("host", "www.ma3.io")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert!(response.status().is_redirection());
+    assert_eq!(
+        response
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "https://ma3.io/auth/login?next=%2Fhome"
+    );
+    assert!(
+        response.headers().get("set-cookie").is_none(),
+        "must not set host-only ma3_login cookie on www.ma3.io"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn callback_missing_cookie_recovers_via_single_retry_and_never_loops(pool: PgPool) {
+    ma3_store::migrate(&pool).await.unwrap();
+    let ctx = https_idp_ctx(pool);
+    let app = ma3_web::router(ctx.clone());
+
+    // 1. Callback without ma3_login cookie (e.g. www->apex split or IdP-initiated login)
+    // initiates a fresh /auth/login?retry=1 handshake instead of failing with a raw 400.
+    let first_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/auth/callback?code=stale-code&state=initial-state")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(first_cb.status().is_redirection());
+    assert_eq!(
+        first_cb
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "/auth/login?retry=1"
+    );
+
+    // 2. Following /auth/login?retry=1 issues a SameSite=Lax ma3_login cookie and an `r.` state.
+    let retry_login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/auth/login?retry=1")
+                .header("host", "ma3.io")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(retry_login.status().is_redirection());
+    let set_cookie = retry_login
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(set_cookie.contains("SameSite=Lax"));
+    assert!(set_cookie.contains("Secure"));
+    let cookie_pair = set_cookie.split(';').next().unwrap().to_owned();
+
+    let authorize_loc = retry_login
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let retry_state = url::Url::parse(authorize_loc)
+        .unwrap()
+        .query_pairs()
+        .find(|(k, _)| k == "state")
+        .map(|(_, v)| v.into_owned())
+        .unwrap();
+    assert!(retry_state.starts_with("r."));
+
+    // 3. If cookies are blocked by the browser (still missing on `r.` state), stop with 400.
+    let blocked_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/auth/callback?code=fresh-code&state={}",
+                    url::form_urlencoded::byte_serialize(retry_state.as_bytes())
+                        .collect::<String>()
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(blocked_cb.status(), StatusCode::BAD_REQUEST);
+
+    // 4. With cookies enabled, the retry callback succeeds and sets ma3_session.
+    let ok_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/auth/callback?code=fresh-code&state={}",
+                    url::form_urlencoded::byte_serialize(retry_state.as_bytes())
+                        .collect::<String>()
+                ))
+                .header("cookie", &cookie_pair)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(ok_cb.status().is_redirection());
+    assert_eq!(
+        ok_cb.headers().get("location").unwrap().to_str().unwrap(),
+        "/"
+    );
+    let all_cookies: Vec<&str> = ok_cb
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .collect();
+    assert!(
+        all_cookies
+            .iter()
+            .any(|c| c.starts_with("ma3_session=") && !c.starts_with("ma3_session=;"))
+    );
+
+    // 5. Refreshing /auth/callback when already authenticated redirects cleanly to /home.
+    let (_user, existing_session) = user_and_session(&ctx, "already-signed-in").await;
+    let refreshed_cb = app
+        .oneshot(
+            Request::builder()
+                .uri("/auth/callback?code=used&state=r.expired")
+                .header(
+                    "cookie",
+                    format!("ma3_session={}", existing_session.session_id),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(refreshed_cb.status().is_redirection());
+    assert_eq!(
+        refreshed_cb
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "/home"
+    );
+}

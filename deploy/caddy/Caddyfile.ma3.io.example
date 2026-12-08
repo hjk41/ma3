@@ -15,7 +15,11 @@
 #
 # Metrics: scrape uvicorn loopback directly; do NOT expose /metrics via this site.
 
-ma3.io, www.ma3.io {
+www.ma3.io {
+	redir https://ma3.io{uri} permanent
+}
+
+ma3.io {
 	# Observability: scrape only via loopback on the app host.
 	handle /metrics* {
 		respond "Not Found" 404
